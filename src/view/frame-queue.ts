@@ -6,6 +6,18 @@ export class FrameQueue {
   private start = 0
   private frames = 0
   fps = 0
+  p95 = 0
+  private last?: number
+  private cursor = 0
+  private samples = 0
+  private readonly intervals = new Float32Array(120)
+  private readonly sorted = new Float32Array(this.intervals.length)
+  get size() {
+    return this.samples
+  }
+  interval(index: number) {
+    return this.intervals[(this.cursor - this.samples + index + this.intervals.length) % this.intervals.length]
+  }
   get busy() {
     return this.work.length >= 2
   }
@@ -15,13 +27,31 @@ export class FrameQueue {
   reset() {
     this.start = 0
     this.frames = 0
-    this.fps = 0
+    this.fps = this.p95 = this.cursor = this.samples = 0
+    this.last = undefined
   }
-  submit(queue: Pick<GPUQueue, 'onSubmittedWorkDone'>, now: number) {
+  submit(queue: Pick<GPUQueue, 'onSubmittedWorkDone'>, now: number, timing = false) {
+    if (timing) {
+      if (this.last !== undefined) {
+        this.intervals[this.cursor] = now - this.last
+        this.cursor = (this.cursor + 1) % this.intervals.length
+        this.samples = Math.min(this.intervals.length, this.samples + 1)
+      }
+      this.last = now
+    } else if (this.last !== undefined) {
+      this.last = undefined
+      this.samples = this.p95 = this.cursor = 0
+    }
     if (!this.frames) this.start = now
     this.frames++
     if (now - this.start >= 500) {
       this.fps = ((this.frames - 1) * 1000) / (now - this.start)
+      if (this.samples) {
+        const recent = this.sorted.subarray(0, this.samples)
+        recent.set(this.intervals.subarray(0, this.samples))
+        recent.sort()
+        this.p95 = recent[Math.floor((this.samples - 1) * 0.95)]
+      }
       this.start = now
       this.frames = 1
     }

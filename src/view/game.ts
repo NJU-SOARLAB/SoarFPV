@@ -516,14 +516,14 @@ export class Game {
     this.scene.cull(this.renderer)
     if (this.lens) this.lens.render()
     else this.renderer.render(this.scene, this.camera)
-    this.frames.submit(this.renderer.device.queue, now)
+    this.frames.submit(this.renderer.device.queue, now, prefs.fps)
     this.hud.draw({
       ship: this.ship,
       camera: this.camera,
       controls: this.controls,
       mission: this.mission,
       net: this.net,
-      fps: this.frames.fps,
+      timing: this.frames,
       seconds: this.mission?.elapsed ?? this.net?.state?.elapsed ?? this.ship.time,
       damage: this.damage,
       hit: this.hit,

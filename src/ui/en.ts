@@ -114,6 +114,8 @@ export const english: Readonly<Record<string, string>> = {
   个人最佳影子: 'Personal best ghost',
   '穿门计时中显示同场地、同机型的最佳航迹': 'Follow your fastest run at this site in this aircraft.',
   显示帧率: 'Show frame rate',
+  '宽屏同时显示最近 120 帧的间隔曲线和 P95 耗时':
+    'Wide screens also show the last 120 frame intervals and their 95th percentile.',
   音量: 'Volume',
   首次起飞: 'First flight',
   按: 'Press',

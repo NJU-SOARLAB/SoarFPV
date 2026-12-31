@@ -1,3 +1,4 @@
+import type { FrameQueue } from './frame-queue'
 import { ladder, projectTrack } from './navigation'
 import { climbText, packReading } from '../sim/telemetry'
 import { tr } from '../ui/i18n'
@@ -34,7 +35,7 @@ export type HudFrame = {
   controls: Inputs
   mission?: Mission
   net?: ArenaClient
-  fps: number
+  timing: FrameQueue
   seconds: number
   hit: number
   damage: number
@@ -111,6 +112,35 @@ export class Instruments {
     g.strokeStyle = c
     g.lineWidth = width
     g.stroke()
+  }
+  private frameTime(q: FrameQueue) {
+    const w = this.w
+    if (this.small || w < 886) {
+      this.txt(q.fps.toFixed(0) + ' FPS', w - 17, this.small ? 121 : 64, 12, lime, 'right')
+      return
+    }
+    const g = this.g
+    g.save()
+    g.shadowColor = 'transparent'
+    const x = w - 273,
+      y = 71
+    this.rect(x, y - 13, 250, 26, card, 5)
+    this.txt(q.fps.toFixed(0) + ' FPS', x + 10, y, 12, lime, 'left')
+    this.txt('P95 ' + q.p95.toFixed(1) + ' ms', x + 239, y, 12, white, 'right')
+    const start = x + 65,
+      end = x + 148
+    this.line(start, y + 3, end, y + 3, '#99bfd073', 1)
+    g.beginPath()
+    for (let i = 0; i < q.size; i++) {
+      const px = end - (q.size - i - 1) * 0.689
+      const py = y + 8 - Math.min(16, q.interval(i) * 0.3)
+      if (i === 0) g.moveTo(px, py)
+      else g.lineTo(px, py)
+    }
+    g.strokeStyle = cyan
+    g.lineWidth = 1.25
+    g.stroke()
+    g.restore()
   }
   private compass(heading: number) {
     const g = this.g,
@@ -547,7 +577,7 @@ export class Instruments {
       )
       g.globalAlpha = 1
     }
-    if (prefs.fps && s.fps > 0) this.txt(s.fps.toFixed(0) + ' FPS', w - 17, small ? 121 : 64, 12, lime, 'right')
+    if (prefs.fps && s.timing.fps > 0) this.frameTime(s.timing)
     g.restore()
   }
 }

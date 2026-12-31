@@ -149,7 +149,7 @@ export function settings(f: Frame, p: Locale, inGame = false) {
       ${toggle('ghost', tr('个人最佳影子'), prefs.ghost, tr('穿门计时中显示同场地、同机型的最佳航迹'))}`
         : ''
     }
-    ${toggle('fps', tr('显示帧率'), prefs.fps)}
+    ${toggle('fps', tr('显示帧率'), prefs.fps, tr('宽屏同时显示最近 120 帧的间隔曲线和 P95 耗时'))}
     ${slider('volume', tr('音量'), prefs.volume, 0, 100, '%')}
   </div>`
 }

@@ -38,3 +38,29 @@ test('FPS is a wall-clock ratio and includes the long frames', async () => {
   q.reset()
   assert.equal(q.fps, 0)
 })
+
+test('optional frame history wraps and keeps real stalls in its 95th percentile', async () => {
+  const q = new FrameQueue()
+  let t = 0
+  const push = async (dt: number, enabled = true) => {
+    q.submit({ onSubmittedWorkDone: () => Promise.resolve() }, (t += dt), enabled)
+    await q.next
+  }
+  await push(1)
+  for (let i = 0; i < 160; i++) await push(25)
+  for (let i = 0; i < 10; i++) await push(50)
+  assert.equal(q.size, 120)
+  assert.equal(q.interval(109), 25)
+  assert.equal(q.interval(110), 50)
+  assert.equal(q.interval(119), 50)
+  assert.equal(q.p95, 50)
+  await push(50, false)
+  assert.equal(q.size, 0)
+  assert.equal(q.p95, 0)
+  await push(3200)
+  await push(10)
+  assert.equal(q.interval(0), 10)
+  q.reset()
+  assert.equal(q.size, 0)
+  assert.equal(q.p95, 0)
+})
