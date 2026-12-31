@@ -59,7 +59,7 @@ export class Stage extends T.Scene {
         if(quality!=='low'&&p.id!=='canyon')this.add(grass(site,quality))
       }
       if(p.water!==undefined){
-        this.water=sea(p)
+        this.water=sea(site,this.assets)
         this.add(this.water)
       }
     }

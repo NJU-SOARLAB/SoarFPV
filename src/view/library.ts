@@ -13,7 +13,7 @@ type Batch={spots:Placement[];parts:Part[];budget:number; nearby:Placement[]; vi
 const turn=Math.PI/2
 const byKind:Record<string,string>={
   tower:'mesh-tower',fire:'mesh-fire',van:'mesh-van',tug:'mesh-tug',utility:'mesh-utility',cabinet:'mesh-cabinet',
-  rack:'racking',hangar:'shed',forklift:'forklift',radar:'mesh-satel',beacon:'mesh-lighthouse',house:'mesh-villa',ship:'mesh-cargo',
+  pendant:'pendant',cart:'cart',hydrant:'hydrant',rack:'racking',hangar:'shed',forklift:'forklift',radar:'mesh-satel',beacon:'mesh-lighthouse',house:'mesh-villa',ship:'mesh-cargo',
   crane:'mesh-crane',barrier:'barrier',dolly:'dolly',barrel:'barrel',lamp:'street',extinguisher:'extinguisher'
 }
 
@@ -106,16 +106,30 @@ export class Library extends T.Group {
         this.addModel(model,x,y+floor*h/tiers,z,w,h/tiers,d,t*.07,87,.73+t*.48)
       }
     }else if(kind==='car'){
-      this.addModel(id%3? 'mesh-coupe':'mesh-hatch',x,y,z,d,h,w,quarter,126,.72+.46*t)
+      const city=this.site.place.id==='metro'
+      const sign=Math.sign(x-29-Math.round((x-29)/58)*58)
+      this.addModel(id%3?'mesh-coupe':'mesh-hatch',x,y,z,d,h,w,city?sign*turn:quarter,city?210:126,.72+.46*t,48)
     }else if(kind==='tree'&&this.quality!=='low'){
       const near=(this.quality==='high'?47:33)
-      const model=h<8?'sapling':id%2?'fir':'pine'
+      const model=this.site.place.id==='islands'?id%2?'coastal':'coastal2':h<8?'sapling':id%2?'fir':'pine'
       this.addModel(model,x,y,z,w,h,w,t*6.28,near,.85+t*.28,model==='sapling'?11:8)
     }else if(kind==='boulder'){
       const model=this.site.place.id==='canyon'?id%3?'sandstone':'mesh-rock':this.site.place.id==='islands'?'reef':'stone'
       this.addModel(model,x,y,z,w,h,d,t*6.28,84*level,.77+t*.39,this.quality==='high'?105:60)
+    }else if(kind==='factory'){
+      for(let j=-2;j<=2;j++)for(let i=1;i<h/5;i++)
+        this.addModel('factory-window',x-w/2-.07,y+5*i-2,z+j*d*.173,5.2,3.1,.35,-turn,420,.98,140)
+    }else if(kind==='tank'){
+      this.addModel('valve',x-w/2-.48,y+.45,z-1.1,.83,1.34,.72,turn,355)
+    }else if(kind==='office'){
+      for(let j=-1;j<=1;j++){
+        this.addModel('cooler',x+j*2.21,y+h+1.67,z,2.01,1.94,1.06,0,218,1,42)
+      }
+    }else if(kind==='column'&&this.site.place.id==='garage'){
+      this.addModel('sconce',x,y+2.8,z+d*.5+.051,.46,.36,.29,0,54,1,20)
     }else if(kind==='hangar'){
       this.addModel('shed',x,y,z,d,h,w,Math.sign(x)*turn,1800,.9+.17*t)
+      for(const q of [-1,1])this.addModel('cooler',x+Math.sign(x)*3.26,1.86,z+q*(d/2+.13),1.22,1.13,.48,q<0?Math.PI:0,145)
     }else if(kind==='rack'){
       this.addModel('racking',x,y,z,d,h,w,Math.sign(x)*turn,120,.84+.28*t)
     }else if(kind==='forklift'&&x>0){

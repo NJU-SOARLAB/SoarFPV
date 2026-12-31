@@ -1,7 +1,7 @@
 import {TilePool, quadtree} from './terrain-grid'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import * as T from 'three/webgpu'
-import {wgslFn,positionWorld,normalWorldGeometry,cameraPosition,color,texture,vec2,vec3,uniform,mix,smoothstep,atan,positionLocal} from 'three/tsl'
+import {float,wgslFn,positionWorld,normalWorldGeometry,cameraPosition,color,texture,vec2,vec3,uniform,mix,smoothstep,atan,positionLocal} from 'three/tsl'
 import type { Site } from '../world/site'
 import { random } from '../sim/math'
 import type { Locale } from '../world/terrain'
@@ -11,6 +11,7 @@ export class Resources {
   private files=new Map<string,T.Texture>()
   private loading:Promise<void>[]=[]
   sky(id:string) {
+    if(this.files.has(id))return this.files.get(id)!
     let loaded!:()=>void
     this.loading.push(new Promise<void>(done=>{loaded=done}))
     const t=new HDRLoader().load('./sky/'+id+'.hdr',loaded,undefined,loaded)
@@ -22,7 +23,7 @@ export class Resources {
     if(!this.files.has(id)){
       let loaded!:()=>void
       this.loading.push(new Promise<void>(done=>{loaded=done}))
-      const t=new T.TextureLoader().load('./textures/'+id+(['fir','pine'].includes(id)?'.webp':'.jpg'),loaded,undefined,loaded)
+      const t=new T.TextureLoader().load('./textures/'+id+(['fir','pine','island_tree_01','island_tree_02'].includes(id)?'.webp':'.jpg'),loaded,undefined,loaded)
       t.colorSpace=/-(rough|normal)$/.test(id)?T.NoColorSpace:T.SRGBColorSpace
       t.wrapS=t.wrapT=T.RepeatWrapping
       t.anisotropy=4
@@ -30,6 +31,7 @@ export class Resources {
     }
     return this.files.get(id)!
   }
+  keep(id:string,t:T.Texture){this.files.set(id,t);return t}
   add(promise:Promise<void>){this.loading.push(promise)}
   ready(){return Promise.all(this.loading)}
   dispose(){this.files.forEach(t=>t.dispose());this.files.clear()}
@@ -44,49 +46,119 @@ export function skyDome(p:Locale,assets:Resources) {
   const dir=positionLocal.normalize()
   const skyUV=vec2(atan(dir.z,dir.x).div(Math.PI*2).add(angle).fract(),dir.y.asin().div(Math.PI).add(.5))
   const mat=new T.MeshBasicNodeMaterial({side:T.BackSide,depthWrite:false,depthTest:false,fog:false})
-  mat.colorNode=mix(color(p.haze),texture(atlas,skyUV).rgb.mul(tint),smoothstep(-.04,.114,dir.y))
+  mat.colorNode=mix(color(p.haze),texture(atlas,skyUV).rgb.mul(tint).min(9),smoothstep(-.04,.114,dir.y))
   const sky=new T.Mesh(new T.SphereGeometry(12,32,24),mat)
   sky.frustumCulled=false
   sky.renderOrder=-999
   return sky
 }
 
-const seascape=wgslFn<T.Node[]>(`
-  fn seascape(point:vec3f, eyePosition:vec3f, sun:vec3f, water:vec3f, haze:vec3f, time:f32)->vec3f{
-    let dist=distance(eyePosition,point);
-    let eye=normalize(eyePosition-point);
-    let p=point.xz+vec2f(sin(point.z*.35),cos(point.x*.34))*.37;
-    var slope=vec2f(0.0);
-    var direction=vec2f(.76,.62);
-    var k=.36;
-    var amplitude=.105;
-    var phase=time*.83;
-    var h=0.0;
-    for(var i=0;i<7;i++){
-      let theta=dot(direction,p)*k+phase+h;
-      let wave=sin(theta);
-      slope+=direction*cos(theta)*amplitude;
-      h+=wave*amplitude*1.43;
-      direction=mat2x2f(.263,.964,-.964,.263)*direction;
-      k*=1.812;
-      amplitude*=.81;
-      phase=phase*1.297+3.61;
+// Split the surface into independent directional swell and finer capillary
+// waves. Filter the spectrum against the projected pixel footprint to avoid
+// a stationary checkerboard at the horizon.
+const waves=wgslFn<T.Node[]>(`
+  fn swell(point:vec3f,time:f32)->vec3f{
+    let footprint=fwidth(point.xz);
+    let p=point.xz;
+    let q=p+vec2f(sin(p.y*.049+p.x*.033)+sin(p.y*.157),cos(p.x*.058+p.y*.021)+sin(p.x*.116))*.69;
+    var slope=vec2f(0.);
+    var dir=vec2f(.841,.541);
+    var k=.26;
+    var weight=.016;
+    var height=0.;
+    var phase=.17;
+    for(var i=0;i<6;i++){
+      let band=1.-smoothstep(.55,2.4,dot(abs(dir),footprint)*k);
+      let theta=dot(dir,q)*k+phase-sqrt(9.81*k)*time*.64+height*2.14;
+      let b=sin(theta);
+      slope+=dir*cos(theta)*weight*band;
+      height+=b*weight*band*1.38;
+      dir=mat2x2f(.137,.99057,-.99057,.137)*dir;
+      phase=phase*1.17+3.2687;
+      k*=1.659;
+      weight*=.945;
     }
-    let n=normalize(mix(vec3f(slope.x,1.,slope.y),vec3f(0.,1.,0.),smoothstep(155.,1300.,dist)*.9));
-    let reflected=reflect(-eye,n);
-    let f=pow(1.-max(dot(eye,n),0.),3.);
-    let sparkle=pow(max(dot(sun,reflected),0.),164.);
-    let sky=mix(haze,vec3f(.067,.276,.54),smoothstep(0.,.71,reflected.y));
-    let teal=mix(water*(.54+h*.46),sky,f*.86)+sparkle*vec3f(3.25,2.7,1.8);
-    return mix(teal,haze,smoothstep(300.,2600.,dist));
+    return vec3f(slope,height);
   }
 `)
-export function sea(p:Locale){
+// Periodic wind-wave slopes. A sum of integer lattice modes gives a
+// seamless field, with its high frequencies filtered by hardware mipmaps.
+function windWaves(assets:Resources){
+  const n=256,mask=n-1
+  const rng=random(71175)
+  const cosine=Float32Array.from({length:n},(_,i)=>Math.cos(i*2*Math.PI/n))
+  const field=new Float32Array(n*n*2)
+  let amplitude=0
+  for(let k=0;k<120;k++){
+    const dir=(rng()-.5)*2.83+.46
+    const length=2+Math.pow(rng(),1.7)*66
+    const x=Math.round(Math.cos(dir)*length),z=Math.round(Math.sin(dir)*length)
+    const weight=Math.pow(length,-.21)*(.5+rng()*.68)
+    const phase=Math.floor(n*rng())
+    amplitude+=.5*weight*weight
+    for(let j=0,p=0;j<n;j++)for(let i=0;i<n;i++,p+=2){
+      const v=cosine[(phase+i*x+j*z)&mask]*weight/length
+      field[p]+=v*x;field[p+1]+=v*z
+    }
+  }
+  const data=new Uint8Array(n*n*2)
+  const norm=54/Math.sqrt(amplitude)
+  for(let i=0;i<field.length;i++)data[i]=Math.min(255,Math.max(0,Math.round(128+field[i]*norm)))
+  const map=new T.DataTexture(data,n,n,T.RGFormat)
+  map.generateMipmaps=true
+  map.wrapS=map.wrapT=T.RepeatWrapping
+  map.magFilter=T.LinearFilter
+  map.minFilter=T.LinearMipmapLinearFilter
+  map.anisotropy=4
+  map.needsUpdate=true
+  return assets.keep('swell',map)
+}
+function bathymetry(site:Site,assets:Resources){
+  const n=512,scale=5120/n
+  const data=new Uint8Array(n*n)
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+    const depth=site.water!-site.height((i+.5-n/2)*scale,(j+.5-n/2)*scale)
+    data[j*n+i]=Math.max(0,Math.min(255,Math.round((depth+2)*12)))
+  }
+  const map=new T.DataTexture(data,n,n,T.RedFormat)
+  map.minFilter=map.magFilter=T.LinearFilter
+  map.needsUpdate=true
+  return assets.keep('bathymetry',map)
+}
+export function sea(site:Site,assets:Resources){
+  const p=site.place,port=p.id==='docks',river=p.id==='field'
   const clock=uniform(0)
   const m=new T.MeshBasicNodeMaterial({fog:false})
-  m.colorNode=seascape(positionWorld,cameraPosition,vec3(...p.angle).normalize(),color(p.id==='docks'?0x33485a:0x0ba8b3),color(p.haze),clock) as T.Node<'vec3'>
+  const w=waves(positionWorld,clock) as T.Node<'vec3'>
+  const spectrum=windWaves(assets)
+  const p0=positionWorld.xz
+  const p1=vec2(p0.x.mul(.882).add(p0.y.mul(.471)),p0.x.mul(-.471).add(p0.y.mul(.882)))
+  const p2=vec2(p0.x.mul(.633).sub(p0.y.mul(.774)),p0.x.mul(.774).add(p0.y.mul(.633)))
+  const a=texture(spectrum,p1.div(69).sub(clock.mul(vec2(.036,.009)))).rg.sub(.5)
+  const b=texture(spectrum,p2.div(22).add(clock.mul(vec2(.057,-.025)))).rg.sub(.5)
+  const detail=texture(spectrum,p0.div(6.3).sub(clock.mul(vec2(.072,.033)))).rg.sub(.5)
+  const swell=a.mul(.28).add(b.mul(.23)).add(detail.mul(.171)).add(w.xy)
+  const n=vec3(swell.x,1,swell.y).normalize()
+  const toEye=cameraPosition.sub(positionWorld)
+  const reflected=toEye.normalize().negate().reflect(n)
+  const atlas=assets.sky((port?'qwantani_sunset':'kloofendal_48d_partly_cloudy')+'_puresky')
+  const offset=(port?.6:.595)-Math.atan2(p.angle[2],p.angle[0])/(2*Math.PI)
+  const skyUV=vec2(atan(reflected.z,reflected.x).div(Math.PI*2).add(offset).fract(),reflected.y.abs().asin().div(Math.PI).add(.5))
+  const sky=texture(atlas,skyUV).level(float(2.65)).rgb.mul(port?vec3(.69,.39,.21):vec3(.95,1,1.07)).min(6)
+  const uv=positionWorld.xz.div(5120).add(.5)
+  const depth=texture(bathymetry(site,assets),uv).r.mul(21.25).sub(2)
+  const shallow=port?color(0x244351):river?color(0x46847f):color(0x48b9ae)
+  const deep=port?color(0x182838):river?color(0x145565):color(0x075079)
+  const base=mix(shallow,deep,smoothstep(0,river?5:13,depth)).mul(w.z.mul(1.27).add(.78))
+  const f=toEye.normalize().dot(n).max(.0).oneMinus().pow(4).mul(.89).add(.053)
+  const light=reflected.dot(vec3(...p.angle).normalize()).max(0).pow(590).mul(port?5.1:3.4)
+  const glitter=mix(base,sky,f).add(vec3(1,.87,.68).mul(light))
+  const foam=smoothstep(.19,2.8,depth.add(w.z.mul(3.2))).oneMinus().mul(smoothstep(-.12,.42,a.x.add(detail.y))).mul(.46)
+  const seaColor=port?glitter:mix(glitter,vec3(.79,.88,.89),foam)
+  m.colorNode=mix(seaColor,color(p.haze),smoothstep(440,3030,toEye.length()))
   const mesh=Object.assign(new T.Mesh(new T.PlaneGeometry(10000,10000),m),{clock})
   mesh.rotation.x=-Math.PI/2;mesh.position.y=p.water??-10
+  mesh.renderOrder=1
   return mesh
 }
 
@@ -114,8 +186,12 @@ function surface(p:Locale,assets:Resources){
       var low=mix(fine,wide,.28+.62*smoothstep(14.,230.,dist))*(1.+variation*.12);
       low*=.9+smoothstep(-.05,.28,wide.g)*.53;
       var rock=east*axis.x+top*axis.y+north*axis.z;
-      rock*=.79+.7*macroRock.r;
-      ${desert?`rock*=vec3f(1.23,.71,.48)*(.98+.16*sin(c.y*.58+c.x*.028+sin(c.z*.12))+.05*sin(c.y*3.2));
+      let grain=dot(macroRock,vec3f(.29,.57,.14));
+      rock*=.67+1.3*grain;
+      ${desert?`let bed=c.y+2.3*sin(c.x*.044+c.z*.019)+grain*1.2;
+        let layers=.94+.105*sin(bed*.41+sin(bed*.09))+.051*sin(2.1*bed+.13*c.z)+.038*sin(.96*bed);
+        rock=mix(rock,cover,.19)*vec3f(1.04,.635,.46)*layers*(.72+.46*grain);
+        rock*=vec3f(1.,.86+.084*variation,.84+.081*variation);
         low=mix(low,cover*vec3f(1.12,.87,.68),.48);`:
         snow?`let snowline=smoothstep(380.,680.,c.y+38.*variation);
         low=mix(low,cover*.9,snowline);
@@ -126,8 +202,10 @@ function surface(p:Locale,assets:Resources){
       var paint=mix(low*tint,rock,smoothstep(.072,.46,slope+variation*.046));
       ${p.dem?`
         let shade=dot(mosaic,vec3f(.25,.65,.1));
-        let ortho=pow(max(mix(vec3f(shade),mosaic,1.13),vec3f(.002)),vec3f(.89));
-        let textured=ortho*(.75+1.42*dot(paint,vec3f(.27,.55,.18)));
+        let clear=smoothstep(.011,.125,shade);
+        let ortho=pow(max(mix(vec3f(shade),mosaic,.25+.81*clear),vec3f(.004)),vec3f(.86));
+        let texel=ortho*(.75+1.42*dot(paint,vec3f(.27,.55,.18)));
+        let textured=mix(paint*.52,texel,.24+.76*clear);
         let farMix=smoothstep(19.,178.,dist);
         let apron=smoothstep(16.,72.,max(abs(c.x),abs(c.z)-160.));
         paint=mix(paint,textured,(.37+.58*farMix)*(1.-smoothstep(.31,.73,slope)*.96)*apron);
@@ -135,10 +213,12 @@ function surface(p:Locale,assets:Resources){
       return paint;
     }
   `)
+  const distortion=texture(other,macro.mul(.69)).rg.sub(.38).mul(8.7)
+  const off=c.add(vec3(distortion.x,distortion.y.mul(.57),distortion.x))
   mat.colorNode=land(c,normalWorldGeometry,cameraPosition,tint,texture(ground,c.xz.div(7)).rgb,
     texture(ground,macro).rgb,texture(other,c.xz.div(39)).rgb,
-    texture(cliff,c.zy.div(27)).rgb,texture(cliff,c.xz.div(34)).rgb,texture(cliff,c.xy.div(27)).rgb,
-    texture(cliff,c.xz.div(151)).rgb,texture(ortho,orthoUV).rgb) as T.Node<'vec3'>
+    texture(cliff,off.zy.div(37)).rgb,texture(cliff,off.xz.div(24)).rgb,texture(cliff,off.xy.div(29)).rgb,
+    texture(cliff,vec2(c.x.add(c.z.mul(.76)),c.y.mul(1.38).add(c.z.mul(.28))).div(124)).rgb,texture(ortho,orthoUV).rgb) as T.Node<'vec3'>
   return mat
 }
 

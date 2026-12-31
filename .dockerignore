@@ -1,4 +1,6 @@
 .git
+build
+__pycache__
 node_modules
 dist
 playwright-report

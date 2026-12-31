@@ -8,7 +8,7 @@ export interface Locale {
 const open = {indoor:false, half:2400,depth:2400,ceiling:1800, elevation:0}
 export const places: Locale[] = [
   {
-    ...open,id:'field',name:'云溪航校',sub:'Green Valley',notes:'沿山谷跑道起飞，越过机棚、野草地与溪谷村庄。',
+    ...open,id:'field',water:-3.5,name:'云溪航校',sub:'Green Valley',notes:'沿山谷跑道起飞，越过机棚、野草地与溪谷村庄。',
     sky:'#3982ce',haze:'#e1edf5',sun:'#fff2cf',angle:[.47,.73,-.45],vis:3500,
   },
   {
@@ -97,6 +97,7 @@ export function relief(x:number,z:number,iterations=6) {
 
 // One height function drives contact, planners, obstacle placement and every LOD.
 // Keep the runway and apron smooth. The surrounding real terrain keeps its relief.
+export function creek(z:number){return -357+42*Math.sin(z/152)+32*Math.sin(z/81+.31)}
 export function terrain(place:Locale):HeightMap {
   if(place.indoor||place.id==='metro')return ()=>0
   if(place.id==='docks')return (x,z)=>x < -64 || x>395||Math.abs(z)>366 ? -12 : 0
@@ -116,7 +117,13 @@ export function terrain(place:Locale):HeightMap {
       const r=Math.hypot(x,z*.49)
       const hills=relief(x/420,z/420)
       const range=1-Math.abs(2*relief(x/761+42,z/760-21,7)-1)
-      h=(hills-.45)*(13+smooth(260,750,r)*114)+smooth(315,1400,r)*(range*range*520+70)
+      h=Math.max(-2.6,(hills-.45)*(13+smooth(260,750,r)*114)+smooth(315,1400,r)*(range*range*520+70))
+      // A riverbed runs down the valley. At its banks blend the noise out
+      // gradually so the water plane and collision height agree at the edge.
+      const distance=Math.abs(x-creek(z))
+      const reach=1-smooth(480,780,Math.abs(z))
+      const width=13+5*Math.sin(.026*z)+4*Math.sin(.009*z)
+      h=mix(h,-8+smooth(width*.52,width+10,distance)*9.5,reach*(1-smooth(width+10,width+67,distance)))
     }
     return h*smooth(0,dem?58:49,edge)
   }

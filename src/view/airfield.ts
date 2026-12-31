@@ -140,12 +140,41 @@ export function airfield(s:Scenery){
     const dock=p.id==='docks'
     const w=dock?459:5400,d=dock?732:5400,x=dock?165.5:0
     panel(s,dock?'concrete_wall_004':'asphalt_02',dock?'#a8a29e':'#556579',w,d,x,0,0,-Math.PI/2,0,26)
-    if(dock)b('#6a6971',x,-3.02,0,w,6,d)
-    else for(let k=-13;k<14;k++){
-      b('#435567',k*58+29,.001,0,12,.006,2000)
-      for(let j=-8;j<8;j++){
-        b('#b08444',k*58+29,.014,j*61,.17,.01,36,'shine')
-        if(rng()>.5)b('#ffc572',k*58+31,.042,j*61+8,.51,.1,2.4,'shine')
+    if(dock){
+      b('#6a6971',x,-3.02,0,w,6,d)
+      for(let j=-27;j<=27;j++){
+        b('#dce3df',-60,.028,j*13,1.18,.048,9)
+        b(j%2?'#485660':'#e8b433',-63.68,.29,j*13,.51,.63,13)
+        for(const x of [-52,-48])b('#313b46',x,.037,j*13,.29,.074,13)
+        for(const x of [-21,25,134])b('#ece5c2',x,.026,j*13,.2,.042,6)
+      }
+    }
+    else{
+      for(let k=-13;k<=13;k++){
+        const avenue=k*58+29
+        b('#293544',avenue,.004,0,14,.009,1720)
+        for(let j=-13;j<=13;j++){
+          const z=61*j
+          if(k===0){
+            if(Math.abs(z+30.5)<160){
+              for(const side of [-1,1])b('#293544',side*411,.009,z+30.5,768,.01,11.4)
+            }else b('#293544',0,.009,z+30.5,1590,.01,11.4)
+          }
+          const length=44.1
+          for(const sign of [-1,1]){
+            b('#778391',avenue+sign*6.94,.17,z,.29,.33,length+3)
+            b('#69675c',avenue+sign*6.06,.02,z,.13,.01,length)
+            b('#d69646',avenue+sign*.145,.022,z,.078,.012,length,'shine')
+            const x=avenue+sign*5.94,offset=z+sign*15
+            if((j+k)%2===0){
+              s.round('#586573',x,3.57,offset,.088,7.14)
+              b('#ffc779',x-sign*.61,7.14,offset,1.41,.18,.35,'shine')
+            }
+          }
+          for(let m=-6;m<=6;m++){
+            b('#adb1a7',avenue+m*.92,.022,z+22,.51,.01,2.36)
+          }
+        }
       }
     }
   }

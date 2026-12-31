@@ -1,5 +1,5 @@
 """Use Blender Cycles to bake distant representations of Poly Haven trees.
-Example: python tools/forest.py source/fir_tree_01/selected.gltf public/models/fir.png
+Example: python tools/forest.py source/fir_tree_01/selected.gltf build/fir.png
 """
 import sys
 from pathlib import Path
@@ -34,6 +34,9 @@ if prefs.get_devices_for_type('CUDA'):
         scene.cycles.device='GPU'
 scene.render.resolution_x=1024
 scene.render.resolution_y=2048
+if '--broad' in sys.argv:
+    scene.render.resolution_x=scene.render.resolution_y=1536
+    height=max(height,hi.x-lo.x,hi.y-lo.y)*1.05
 scene.render.resolution_percentage=100
 scene.render.film_transparent=True
 scene.render.image_settings.file_format='PNG'

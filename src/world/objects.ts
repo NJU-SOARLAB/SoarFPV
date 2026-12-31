@@ -1,9 +1,9 @@
 import type { Vector3 } from 'three'
 import { random } from '../sim/math'
-import type { Locale } from './terrain'
+import {relief,type Locale} from './terrain'
 import { nearLine, type Gate } from './course'
 
-export type ObjectKind = 'crate'|'container'|'column'|'car'|'rack'|'beam'|'barrier'|'factory'|'tank'|'pipe'|'crane'|'tower'|'hangar'|'windsock'|'turbine'|'house'|'tree'|'boulder'|'beacon'|'ship'|'bridge'|'pier'|'office'|'lamp'|'gantry'|'cactus'|'antenna'|'fire'|'van'|'forklift'|'tug'|'cabinet'|'radar'|'utility'|'dolly'|'barrel'
+export type ObjectKind = 'crate'|'container'|'column'|'car'|'rack'|'beam'|'barrier'|'factory'|'tank'|'pipe'|'crane'|'tower'|'hangar'|'windsock'|'turbine'|'house'|'tree'|'boulder'|'beacon'|'ship'|'bridge'|'pier'|'office'|'lamp'|'gantry'|'cactus'|'antenna'|'fire'|'van'|'forklift'|'tug'|'cabinet'|'radar'|'utility'|'dolly'|'barrel'|'cart'|'hydrant'|'pendant'
 export type Prop = {
   kind:ObjectKind; x:number; y:number; z:number; w:number; h:number; d:number; seed:number
 }
@@ -48,6 +48,9 @@ export function objects(place:Locale,height:(x:number,z:number)=>number,gates:Ga
     if(place.id==='hangar'){
       add('forklift',4.65,16.8,1.33,2.19,3.29,0)
       add('forklift',-5.7,-25,1.33,2.19,3.29,0)
+      add('cart',-11,24.6,1.61,1.38,1.1,0,true)
+      add('cart',10.9,-25,1.61,1.38,1.1,0,true)
+      for(const side of [-1,1])for(let i=-3;i<=3;i++)add('pendant',side*13.5,i*9,.64,1.57,.64,9.2)
       add('utility',-5.2,15,1.4,1.47,2.27,0)
       add('cabinet',-5.9,29,1.27,1.43,.74,0)
       add('dolly',4.75,25,.63,1.28,.62,0)
@@ -100,6 +103,9 @@ export function objects(place:Locale,height:(x:number,z:number)=>number,gates:Ga
   add('radar',-21,141,8,12,13,0,true)
   for(let i=0;i<18;i++)add('crate',-14-rng()*6,13+rng()*22,1.4,1.15+rng(),1.4,0,true)
 
+  for(const sign of [-1,1]){
+    for(const z of [-83,12,33])add('hydrant',sign*22.8,z,.42,.95,.44,0,true)
+  }
   if(place.id==='docks'){
     for(let row=0;row<10;row++){
       for(let col=0;col<20;col++){
@@ -146,6 +152,10 @@ export function objects(place:Locale,height:(x:number,z:number)=>number,gates:Ga
         for(const x of [-33,33])add('lamp',x,i*17,.24,7,.24)
       }
       for(const x of [125,-145])add('antenna',x,0,6,128,6)
+      for(let i=-13;i<=13;i++)for(let j=-13;j<=13;j++)for(const side of [-1,1]){
+        const x=i*58+29+side*3.15,z=j*61+side*rng()*16
+        if(rng()<.39&&!(Math.abs(x)<32&&Math.abs(z)<174))add('car',x,z,1.79,1.47,4.23,0,true)
+      }
     }
   }
   if(place.id==='field'){
@@ -159,16 +169,22 @@ export function objects(place:Locale,height:(x:number,z:number)=>number,gates:Ga
   }
   if(place.id!=='docks'&&place.id!=='metro'){
     const desert=place.id==='canyon'
-    for(let i=0;i<(desert?4100:8600);i++){
-      const a=rng()*Math.PI*2,r=35+Math.pow(rng(),1.47)*1700
+    const island=place.id==='islands'
+    const attempts=desert?5800:island?16000:place.dem?22500:27100
+    for(let i=0;i<attempts;i++){
+      const a=rng()*Math.PI*2,r=35+Math.pow(rng(),1.27)*1830
       const x=Math.cos(a)*r,z=Math.sin(a)*r
       if(Math.abs(x)<30 && Math.abs(z)<200 || x< -95 && x> -285 && Math.abs(z)<120 && place.id==='field')continue
+      // Broad patches of canopy with meadows between them. Keep the open
+      // approach, runway shoulders and the margins of all gates clear.
+      if(!desert&&r>105&&relief(x/192+36.1,z/192,3)<.275+rng()*.27)continue
       const h=height(x,z)
       if(h<(place.water??-Infinity)+1.4)continue
       const slope=Math.abs(height(x+2,z+1)-h)
-      const stone=slope>1.45||h>410||rng()<(desert?.84:.17)
-      const size=stone?.9+rng()**2*6.8:desert?1.65+rng()*3.3:5+rng()*15
-      const w=stone?size*1.35:size*.45
+      if(!desert&&(h>500||slope>4)&&rng()>.18)continue
+      const stone=slope>1.45||h>410||rng()<(desert?.84:.12)
+      const size=stone?.9+rng()**2*6.8:desert?1.65+rng()*3.3:island?3+rng()*7.3:5.6+rng()*16
+      const w=stone?size*1.35:island?size*.91:size*.45
       add(stone?'boulder':desert?'cactus':'tree',x,z,w,size,w,h-(stone?size*.35:.28),true)
     }
   }

@@ -14,7 +14,7 @@ import {prefs} from '../src/ui/common.ts'
 const quantile=(a,p)=>a.length?+a.slice().sort((a,b)=>a-b)[Math.floor((a.length-1)*p)].toFixed(3):null
 const summary=a=>({p50:quantile(a,.5),p95:quantile(a,.95),max:quantile(a,1)})
 const raf=()=>new Promise(requestAnimationFrame)
-export async function benchmark({siteId,cycles,width,height,trace=false}){
+export async function benchmark({siteId,cycles,width,height,trace=false,sampleEvery=6}){
   const place=placeById(siteId)
   const frame=frameById(place.indoor?'whoop3':'spark5')
   Object.assign(prefs,{quality:'high',air:true,assist:true,camera:'chase',hud:true,mode:'free',fps:false,frame:frame.id,place:siteId})
@@ -45,21 +45,22 @@ export async function benchmark({siteId,cycles,width,height,trace=false}){
     s.pos.set(x,place.indoor?2.7+Math.sin(t)*.47:9+3*Math.sin(t),z)
     s.q.setFromEuler(game.aircraft.rotation.set(.035*Math.sin(t*2),-.18*Math.sin(t*1.33),.085*Math.cos(2*t),'YXZ'))
     s.vel.set(0,0,place.indoor?-6:-17)
-    s.omega?.setScalar(0)
+    s.dyn.omega.setScalar(0)
     renderer.info.reset()
     const now=performance.now()
     if(tick===0)first=now
     if(tick===cycles){last=now;intervals.push(now-previous);break}
     if(tick>0)intervals.push(now-previous)
     previous=now
-    if(tick>=0)timer.begin()
+    const measure=tick>=0&&sampleEvery>0&&tick%sampleEvery===0
+    if(measure)timer.begin()
     game.loop(1000+i*(1000/60))
     cancelAnimationFrame(game.frameHandle)
     const end=performance.now()
     if(!renderer.info.render.drawCalls)throw Error('No WebGPU draw commands in measured frame '+i)
     if(game.paused)throw Error('Unexpected scene pause at frame '+i+' '+game.ship.phase)
     if(tick>=0){
-      jobs.push(timer.end().then(r=>{if(r?.delta>0)gpu.push(r.delta)}))
+      if(measure)jobs.push(timer.end().then(r=>{if(r?.delta>0)gpu.push(r.delta)}))
       calls.push(renderer.info.render.drawCalls)
       triangles.push(renderer.info.render.triangles)
       cpu.push(end-now)
@@ -69,7 +70,7 @@ export async function benchmark({siteId,cycles,width,height,trace=false}){
   const drained=performance.now()
   await Promise.all(jobs)
   const {vendor,architecture,description,isFallbackAdapter}=device.adapterInfo
-  const result={site:siteId,frame:frame.id,width,height,quality:prefs.quality,cycles,
+  const result={site:siteId,frame:frame.id,width,height,quality:prefs.quality,cycles,sampleEvery,
     adapter:{vendor,architecture,description,isFallbackAdapter},fps:+(cycles*1000/(last-first)).toFixed(2),
     completedFps:+(cycles*1000/(drained-first)).toFixed(2),drainMs:+(drained-last).toFixed(2),
     frameMs:summary(intervals),cpuMs:summary(cpu),gpuMs:summary(gpu),gpuSamples:gpu.length,
