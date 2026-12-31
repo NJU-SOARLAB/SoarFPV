@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Vector3, BufferGeometry, Float32BufferAttribute } from 'three'
+import { TerrainPins, triangleHeight } from '../src/view/terrain-pins'
 import { quadtree, samplePatch } from '../src/view/terrain-grid'
 
 test('resident terrain capacity covers the apron, boundaries and moving LOD transitions', () => {
@@ -48,4 +49,51 @@ test('streamed terrain uses the original heights, border skirts and area-weighte
     assert.ok(Math.abs(data[top] - data[bottom] - (2.7 * tile.size) / n) < 0.00001)
     assert.deepEqual(data.slice(top + 1, top + 4), data.slice(bottom + 1, bottom + 4))
   }
+})
+
+test('surface attachment reads the two drawn triangles, including a nonzero slot and a shared diagonal', () => {
+  const data = new Float32Array(28)
+  data.set([0, 0, 0, 0, 4, 0, 0, 0, 8, 0, 0, 0, 32, 0, 0, 0], 12)
+  assert.equal(triangleHeight(data, 12, 1, 0.25, 0.25), 3)
+  assert.equal(triangleHeight(data, 12, 1, 0.75, 0.75), 19)
+  assert.equal(triangleHeight(data, 12, 1, 0.75, 0.25), 5)
+  assert.equal(triangleHeight(data, 12, 1, 1, 1), 32)
+})
+
+test('cached coarse and fine grids keep a tree rooted without moving the flight model', () => {
+  const prop = Object.freeze({ kind: 'tree' as const, x: 40, y: 39, z: 20, h: 20, d: 10, w: 10, seed: 0.7 })
+  const site = {
+    props: [prop, { ...prop, kind: 'house' as const }],
+    height: (x: number, _z: number) => 0.02 * x * x,
+  }
+  const pins = new TerrainPins(site)
+  function patch(x: number, size: number) {
+    const n = 2
+    const data = new Float32Array(36)
+    const tile = { x, z: 0, size, bounds: new Box3(), slot: 0 }
+    samplePatch(site.height, n, [], tile, data, 0)
+    return () => {
+      pins.apply(tile, n, data, 0)
+      pins.flush()
+    }
+  }
+  const coarse = patch(0, 160),
+    fine = patch(40, 40),
+    adjacent = patch(0, 40)
+  coarse()
+  // On the coarse triangle the tree sits halfway to the 128 m corner.
+  assert.equal(pins.shifts.array[1] + pins.ground[0], 64)
+  const v = pins.shifts.version
+  adjacent()
+  coarse()
+  assert.equal(pins.shifts.version, v)
+  fine()
+  assert.equal(pins.shifts.array[1], 0)
+  assert.equal(pins.shifts.version, v + 1)
+  coarse()
+  assert.equal(pins.shifts.version, v + 2)
+  assert.equal(pins.shifts.array[0], 0)
+  assert.equal(pins.shifts.array[2], 0)
+  assert.equal(prop.y, 39)
+  pins.shifts.dispose()
 })

@@ -1,3 +1,4 @@
+import type { TerrainPins } from './terrain-pins'
 import * as T from 'three/webgpu'
 import { texture } from 'three/tsl'
 import { blade as rotorBlade, batch, ball, rod as modelRod, paint, group } from './models/parts'
@@ -13,7 +14,7 @@ import type { Vec } from '../sim/arena'
 import type { Quality, Resources } from './landscape'
 
 type Shape = 'box' | 'cylinder' | 'shadow' | 'trunk' | 'crown'
-type Instance = { transform: T.Matrix4; color: T.Color }
+type Instance = { transform: T.Matrix4; color: T.Color; pin: number }
 const yUp = new T.Vector3(0, 1, 0)
 const none = new T.Quaternion()
 const unit = new T.Vector3()
@@ -76,14 +77,17 @@ export class Scenery extends T.Group {
   }
   private rotating: T.Group[] = []
   private socks: Windsock[] = []
-  readonly visibility = new Visibility()
+  private pin = 0
+  readonly visibility: Visibility
   readonly signs = new Signs()
   constructor(
     readonly site: Site,
     readonly quality: Quality,
     readonly resources: Resources,
+    pins?: TerrainPins,
   ) {
     super()
+    this.visibility = new Visibility(pins?.shifts)
     if (!site.indoor && site.place.id !== 'docks') {
       for (const k of site.place.id === 'islands' ? ['island_tree_01', 'island_tree_02'] : ['fir', 'pine']) {
         const map = resources.texture(k)
@@ -101,7 +105,11 @@ export class Scenery extends T.Group {
       new T.MeshBasicMaterial({ toneMapped: false, color: new T.Color().setScalar(site.indoor ? 4.1 : 2.65) }),
     )
     this.materials.set('shadow', shadow())
-    for (const prop of site.props) this.addProp(prop)
+    for (let i = 0; i < site.props.length; i++) {
+      this.pin = pins && Number.isFinite(pins.ground[i]) ? i + 1 : 0
+      this.addProp(site.props[i])
+    }
+    this.pin = 0
   }
   private instance(
     shape: Shape,
@@ -122,6 +130,7 @@ export class Scenery extends T.Group {
       this.batches.set(key, list)
     }
     list.push({
+      pin: this.pin,
       transform: new T.Matrix4().compose(unit.set(x, y, z), q, size.set(w, h, d)),
       color: new T.Color(c).multiplyScalar(this.resources.sunlight(x, z)),
     })
@@ -164,8 +173,8 @@ export class Scenery extends T.Group {
       }
       const lit = tex !== 'shadow' && tex !== 'shine'
       // A standalone compute pass costs more than a small direct draw.
-      // Compact only large material groups such as forests and city blocks.
-      if (items.length >= 1536) {
+      // Terrain attachments also need a pass to shift their matrices.
+      if (items.length >= 1536 || items.some((item) => item.pin)) {
         this.visibility.add(this, this.geometries[s], material, items, lit && this.quality !== 'low', lit)
         continue
       }

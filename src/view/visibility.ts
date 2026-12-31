@@ -2,7 +2,7 @@ import * as T from 'three/webgpu'
 import { Fn, If, atomicAdd, atomicStore, instanceIndex, storage, uint, uniform, uniformArray } from 'three/tsl'
 
 type Band = { min: number; max: number }
-type Instance = { transform: T.Matrix4; color: T.Color }
+type Instance = { transform: T.Matrix4; color: T.Color; pin: number }
 const makePlanes = () => Array.from({ length: 6 }, () => new T.Vector4())
 function setPlanes(planes: T.Vector4[], frustum: T.Frustum) {
   for (let j = 0; j < 6; j++) {
@@ -20,6 +20,7 @@ function culler(
   eye: T.Vector4[],
   light: T.Vector4[],
   origin: T.Vector3,
+  shifts?: T.StorageBufferAttribute,
   band?: Band,
 ) {
   const count = items.length
@@ -35,7 +36,7 @@ function culler(
   for (let i = 0; i < count; i++) {
     const { transform, color } = items[i]
     transform.toArray(matrices.array, i * 16)
-    colors.setXYZW(i, color.r, color.g, color.b, 1)
+    colors.setXYZW(i, color.r, color.g, color.b, items[i].pin)
     sphere.copy(geometry.boundingSphere!).applyMatrix4(transform)
     bounds.setXYZW(i, sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius)
   }
@@ -43,6 +44,9 @@ function culler(
   const models = storage(matrices, 'mat4').toReadOnly()
   const paint = storage(colors, 'vec4').toReadOnly()
   const spheres = storage(bounds, 'vec4').toReadOnly()
+  // W in the read-only colour buffer is a shared one-based terrain slot.
+  // The eight storage bindings fit the core WebGPU per-stage limit.
+  const offsets = shifts ? storage(shifts, 'float').toReadOnly() : undefined
   const counts = storage(args, 'uint').toAtomic()
   const view = new T.InstancedMesh(geometry.clone().setIndirect(args, 0), material, count)
   view.frustumCulled = false
@@ -69,6 +73,16 @@ function culler(
     .setName('Reset indirect draws')
   const compact = Fn(() => {
     const bound = spheres.element(instanceIndex).toVar()
+    const shift = offsets?.element(uint(paint.element(instanceIndex).w)).toVar()
+    if (shift) bound.y.addAssign(shift)
+    const model = () => {
+      if (!shift) return models.element(instanceIndex)
+      const m = models.element(instanceIndex).toVar()
+      // TSL exposes matrix columns by index through its node proxy.
+      const translation = (m as typeof m & { 3: T.Node<'vec4'> })[3]
+      translation.y.addAssign(shift)
+      return m
+    }
     const distance = band ? bound.xyz.sub(observer).length().toVar() : undefined
     const inside = (planes: typeof viewPlanes) => {
       const planeTest = (i: number) => {
@@ -83,13 +97,13 @@ function culler(
     }
     If(inside(viewPlanes), () => {
       const i = atomicAdd(counts.element(1), uint(1)).toVar()
-      cameraMatrices.element(i).assign(models.element(instanceIndex))
+      cameraMatrices.element(i).assign(model())
       cameraColors.element(i).assign(paint.element(instanceIndex).xyz)
     })
     if (shadowMatrices)
       If(inside(lightPlanes), () => {
         const i = atomicAdd(counts.element(6), uint(1)).toVar()
-        shadowMatrices.element(i).assign(models.element(instanceIndex))
+        shadowMatrices.element(i).assign(model())
       })
   })()
     .compute(count, [128])
@@ -97,13 +111,14 @@ function culler(
   const dispose = () => {
     for (const item of [reset, compact, matrices, colors, bounds, args]) item.dispose()
   }
-  return { view, caster, args, bounds, matrices, colors, band, reset, compact, dispose }
+  return { view, caster, args, bounds, matrices, colors, shifts, band, reset, compact, dispose }
 }
 
 // Large static populations stay in VRAM. One compute submission builds
 // independent compacted buffers and indirect counts for the main and sun
 // cameras. The simulation uses the unabridged collision grid throughout.
 export class Visibility {
+  constructor(readonly shifts?: T.StorageBufferAttribute) {}
   private readonly eye = makePlanes()
   private readonly light = makePlanes()
   private readonly origin = new T.Vector3()
@@ -118,7 +133,18 @@ export class Visibility {
     receive: boolean,
     band?: Band,
   ) {
-    const batch = culler(geometry, material, items, cast, receive, this.eye, this.light, this.origin, band)
+    const batch = culler(
+      geometry,
+      material,
+      items,
+      cast,
+      receive,
+      this.eye,
+      this.light,
+      this.origin,
+      items.some((it) => it.pin) ? this.shifts : undefined,
+      band,
+    )
     this.commands.push(batch.reset, batch.compact)
     this.batches.push(batch)
     group.add(batch.view)

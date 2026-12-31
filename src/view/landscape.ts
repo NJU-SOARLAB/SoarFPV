@@ -1,3 +1,4 @@
+import { TerrainPins } from './terrain-pins'
 import { AssetError } from '../ui/errors'
 import { reflectedStructures } from './water-light'
 import { groundCover } from './ground-light'
@@ -484,6 +485,7 @@ function surface(p: Locale, assets: Resources, coverMap: T.Texture, lightMap: T.
 
 export class Terrain extends T.Group {
   private last = new T.Vector3(Infinity, Infinity, Infinity)
+  readonly pins: TerrainPins
   private readonly near: TilePool
   private readonly far: TilePool
   constructor(
@@ -494,7 +496,11 @@ export class Terrain extends T.Group {
     super()
     const detail = quality === 'high' ? 40 : quality === 'medium' ? 24 : 14
     const n = quality === 'high' ? 2048 : 1024
-    const canopy = assets.keep('ground-occlusion', maskTexture(groundCover(site, n), n, T.RGFormat))
+    this.pins = new TerrainPins(site)
+    const canopy = assets.keep(
+      'ground-occlusion',
+      maskTexture(groundCover(site, n, this.pins.ground), n, T.RGFormat),
+    )
     const sunlight = assets.terrainLight(site)
     const material = () => surface(site.place, assets, canopy, sunlight, quality)
     // At the 160→320 m boundary, match the high-detail vertex spacing
@@ -509,8 +515,9 @@ export class Terrain extends T.Group {
     if (this.last.distanceToSquared(p) >= 169) {
       this.last.copy(p)
       quadtree(p, this.site.place.vis, (x, z, size) => (size >= 320 ? this.far : this.near).request(x, z, size))
-      this.near.resolve()
-      if (this.far !== this.near) this.far.resolve()
+      this.near.resolve(this.pins)
+      if (this.far !== this.near) this.far.resolve(this.pins)
+      this.pins.flush()
     }
     this.near.cull(frustum)
     if (this.far !== this.near) this.far.cull(frustum)

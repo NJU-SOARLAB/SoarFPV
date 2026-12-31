@@ -10,6 +10,7 @@ import { batchPaint } from './models/palette'
 import { disposeTree } from './studio'
 
 type Placement = {
+  pin: number
   tilt?: T.Quaternion
   x: number
   y: number
@@ -86,16 +87,23 @@ function stream(src: T.Mesh, capacity: number, shadow = false) {
 
 // Keep the camera and the sun's visibility lists independent. Objects outside
 // the FPV frustum can still cast shadows into the frame.
-function submit(batch: Batch, frustum: T.Frustum, shadow: boolean) {
+function submit(
+  batch: Batch,
+  frustum: T.Frustum,
+  shadow: boolean,
+  shifts: T.StorageBufferAttribute | undefined,
+  terrainChanged: boolean,
+) {
   const prior = shadow ? batch.casting : batch.visible
   let i = 0,
     dirty = false
   for (const item of batch.nearby) {
-    const { x, y, z, w, h, d, yaw, shade: sh, radius } = item
+    const { x, z, w, h, d, yaw, shade: sh, radius } = item
+    const y = item.y + (item.pin && shifts ? shifts.array[item.pin] : 0)
     bounds.center.set(x, y + 0.5 * h, z)
     bounds.radius = radius
     if (!frustum.intersectsSphere(bounds)) continue
-    if (item !== prior[i]) {
+    if (item !== prior[i] || (item.pin && terrainChanged)) {
       prior[i] = item
       dirty = true
       quat.setFromAxisAngle(axis, yaw)
@@ -136,6 +144,7 @@ export class Library extends T.Group {
   // Fixed vertex/index buffers and GPU-written draw counts are safe to
   // record. Other materials and the foliage shadow pass stay unbundled.
   readonly rocks = new T.BundleGroup()
+  private terrainVersion = -1
   private readonly rockIds = new Set<string>()
   private indexData?: Promise<Record<string, [number[], number[]]>>
   constructor(
@@ -145,7 +154,7 @@ export class Library extends T.Group {
     private assets: Resources,
   ) {
     super()
-    for (const prop of site.props) this.collect(prop)
+    site.props.forEach((prop, i) => this.collect(prop, this.visibility.shifts ? i + 1 : 0))
     this.extras()
     if (this.rockIds.size) this.add(this.rocks)
     for (const [name, batch] of this.batches) assets.add(this.load(name, batch))
@@ -162,6 +171,7 @@ export class Library extends T.Group {
     distance = 230,
     variation = 1,
     budget = 256,
+    pin = 0,
   ) {
     let batch = this.batches.get(id)
     if (!batch) {
@@ -177,6 +187,7 @@ export class Library extends T.Group {
     }
     const shade = variation * this.assets.sunlight(x, z)
     batch.spots.push({
+      pin,
       x,
       y,
       z,
@@ -191,7 +202,7 @@ export class Library extends T.Group {
       range: 0,
     })
   }
-  private collect(o: Prop) {
+  private collect(o: Prop, pin: number) {
     const { kind, x, z, w, h, d, seed: t } = o,
       y = o.y - o.h * 0.5
     const id = Math.floor(t * 1000)
@@ -231,7 +242,7 @@ export class Library extends T.Group {
             : id % 2
               ? 'fir'
               : 'pine'
-      this.addModel(model, x, y, z, w, h, w, t * 6.28, near, 0.85 + t * 0.28, model === 'sapling' ? 11 : 8)
+      this.addModel(model, x, y, z, w, h, w, t * 6.28, near, 0.85 + t * 0.28, model === 'sapling' ? 11 : 8, pin)
     } else if (kind === 'boulder') {
       const pool =
         this.site.place.id === 'canyon'
@@ -241,7 +252,7 @@ export class Library extends T.Group {
             : ['stone', 'lichen']
       const model = pool[id % pool.length]
       this.rockIds.add(model)
-      this.addModel(model, x, y, z, w, h, d, t * 6.28, 106 * level, 0.77 + t * 0.37)
+      this.addModel(model, x, y, z, w, h, d, t * 6.28, 106 * level, 0.77 + t * 0.37, 256, pin)
     } else if (kind === 'factory') {
       for (let j = -2; j <= 2; j++)
         for (let i = 1; i < h / 5; i++)
@@ -459,13 +470,14 @@ export class Library extends T.Group {
             ? [0.39, 0.21, 0.11]
             : [0.56, 0.35, 0.19]
           : [0.62, 0.67, 0.69]
-    const items = b.spots.map(({ x, y, z, w, h, d, yaw, shade }) => {
+    const items = b.spots.map(({ x, y, z, w, h, d, yaw, shade, pin }) => {
       const transformWorld = new T.Matrix4().compose(
         v.set(x, y, z),
         quat.setFromAxisAngle(axis, yaw),
         size.set(w, h, d),
       )
       return {
+        pin,
         transform: transformWorld.multiply(transform),
         color: new T.Color(tones[0] * shade, tones[1] * shade, tones[2] * shade),
       }
@@ -578,7 +590,10 @@ export class Library extends T.Group {
     this.last.setScalar(Infinity)
   }
   focus(pos: T.Vector3, view: T.Frustum, sun?: T.Frustum) {
-    const moved = this.last.distanceToSquared(pos) >= 5
+    const shifts = this.visibility.shifts
+    const terrainChanged = !!shifts && this.terrainVersion !== shifts.version
+    if (shifts) this.terrainVersion = shifts.version
+    const moved = terrainChanged || this.last.distanceToSquared(pos) >= 5
     if (moved) this.last.copy(pos)
     for (const b of this.batches.values()) {
       if (!b.parts.length) continue
@@ -597,8 +612,8 @@ export class Library extends T.Group {
           list.length = b.budget
         }
       }
-      submit(b, view, false)
-      if (sun && b.parts[0].shadow) submit(b, sun, true)
+      submit(b, view, false, shifts, terrainChanged)
+      if (sun && b.parts[0].shadow) submit(b, sun, true, shifts, terrainChanged)
     }
   }
   release() {

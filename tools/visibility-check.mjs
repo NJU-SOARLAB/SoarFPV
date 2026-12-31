@@ -28,7 +28,15 @@ function reference(bounds, planes, band, eye) {
 }
 
 async function validate(renderer, b, mesh, n, planes, withColor, deep, eye) {
-  const ref = reference(b.bounds.array, planes, b.band, eye)
+  const bounds = b.bounds.array.slice()
+  const matrices = b.matrices.array.slice()
+  if (b.shifts)
+    for (let i = 0; i < b.bounds.count; i++) {
+      const dy = b.shifts.array[b.colors.array[i * 4 + 3]]
+      bounds[4 * i + 1] += dy
+      matrices[16 * i + 13] += dy
+    }
+  const ref = reference(bounds, planes, b.band, eye)
   const min = ref.filter((x) => x === 1).length,
     max = ref.filter((x) => x !== -1).length
   if (n < min || n > max)
@@ -54,7 +62,7 @@ async function validate(renderer, b, mesh, n, planes, withColor, deep, eye) {
   const pool = new Map()
   for (let i = 0; i < ref.length; i++) {
     if (ref[i] === -1) continue
-    const k = key(b.matrices.array, i, withColor ? b.colors.array : null)
+    const k = key(matrices, i, withColor ? b.colors.array : null)
     const item = pool.get(k) ?? { min: 0, max: 0 }
     item.max++
     if (ref[i] === 1) item.min++

@@ -87,7 +87,7 @@ export class Stage extends T.Scene {
         this.add(this.water)
       }
     }
-    this.decor = new Scenery(site, quality, this.assets)
+    this.decor = new Scenery(site, quality, this.assets, this.terrain?.pins)
     this.library = new Library(site, quality, this.decor.visibility, this.assets)
     this.add(this.library)
     airfield(this.decor)
@@ -143,6 +143,7 @@ export class Stage extends T.Scene {
   }
   dispose() {
     this.decor.visibility.dispose()
+    this.terrain?.pins.shifts.dispose()
     this.library.release()
     this.assets.dispose()
     disposeTree(this)

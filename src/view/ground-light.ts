@@ -4,7 +4,11 @@ import type { Site } from '../world/site'
 // The obstacles in a level depend on aircraft and gate clearances. Bake their
 // footprints from this flight's objects, never from a different aircraft's
 // layout. R is contact occlusion and G is the projected, distant shadow.
-export function groundCover(site: Pick<Site, 'props' | 'place' | 'height'>, n: number) {
+export function groundCover(
+  site: Pick<Site, 'props' | 'place' | 'height'>,
+  n: number,
+  groundHeights?: Float64Array,
+) {
   const data = new Uint8Array(n * n * 2).fill(255)
   const scale = n / 5120
   const [sunX, sunY, sunZ] = site.place.angle
@@ -13,7 +17,8 @@ export function groundCover(site: Pick<Site, 'props' | 'place' | 'height'>, n: n
     dz = -sunZ / (horizontal || 1)
   const stretch = horizontal / Math.max(sunY, 0.1)
   const coastal = site.place.id === 'islands'
-  for (const p of site.props) {
+  for (let slot = 0; slot < site.props.length; slot++) {
+    const p = site.props[slot]
     const tree = p.kind === 'tree'
     if (!tree && p.kind !== 'boulder' && p.kind !== 'cactus') continue
     const x = (p.x + 2560) * scale - 0.5,
@@ -36,7 +41,7 @@ export function groundCover(site: Pick<Site, 'props' | 'place' | 'height'>, n: n
     // Project the top against a secant of the height field. An uphill
     // receiver shortens the silhouette. Suppress it where terrain falls
     // away faster than the sun ray, instead of painting the next cliff.
-    const ground = site.height(p.x, p.z)
+    const ground = groundHeights?.[slot] ?? site.height(p.x, p.z)
     const tip = p.y + p.h * 0.5 - ground
     if (tip <= 0) continue
     const flat = tip * stretch

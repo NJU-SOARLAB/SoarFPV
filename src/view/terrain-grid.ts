@@ -1,3 +1,4 @@
+import type { TerrainPins } from './terrain-pins'
 import * as T from 'three/webgpu'
 import { Fn, attribute, normalLocal, positionLocal, storage, uint, vec3, vertexIndex } from 'three/tsl'
 import type { Site } from '../world/site'
@@ -169,7 +170,7 @@ export class TilePool extends T.Mesh<T.InstancedBufferGeometry, T.MeshLambertNod
     this.next.add(key)
     if (!this.used.has(key)) this.visits.push({ x, z, size, key })
   }
-  resolve() {
+  resolve(pins: TerrainPins) {
     for (const [key, patch] of this.used)
       if (!this.next.has(key)) {
         this.used.delete(key)
@@ -192,6 +193,7 @@ export class TilePool extends T.Mesh<T.InstancedBufferGeometry, T.MeshLambertNod
         this.data.addUpdateRange(base, 4 * this.stride)
         this.dirty = true
       }
+      pins.apply(patch, this.n, this.data.array as Float32Array, 4 * patch.slot * this.stride)
       this.used.set(key, patch)
     }
     if (this.dirty) this.data.needsUpdate = true
