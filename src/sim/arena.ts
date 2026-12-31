@@ -1,0 +1,27 @@
+/** Simulation boundary used by the arena server and prediction in the browser.
+ * SI units, x right, y up, forward is quaternion * (0,0,-1).
+ * All functions are synchronous. Implemented by the flight simulation. */
+export type Vec = [number, number, number]
+export type Quat = [number, number, number, number]
+export type Sticks = { throttle: number; yaw: number; pitch: number; roll: number; assist: boolean }
+export type Pose = {
+  p: Vec
+  q: Quat
+  v: Vec
+  w: Vec
+  rpm: number
+  energy: number
+  crashed: boolean
+}
+export type CourseGate = { p: Vec; forward: Vec; radius: number }
+export type Ship = { pose: () => Pose; step: (controls: Sticks, seconds: number) => void }
+export type Arena = {
+  gates: CourseGate[]
+  neutral: Sticks
+  hitRadius: number
+  // slot is zero based. For race, next is the index of the next gate.
+  spawn: (slot: number, next: number, mode: 'race' | 'battle') => Ship
+  // Returns true if terrain/obstacles obstruct a straight shot
+  obstructed: (from: Vec, to: Vec) => boolean
+}
+export type ArenaFactory = (map: string, airframe: string) => Arena | undefined

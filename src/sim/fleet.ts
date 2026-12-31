@@ -1,0 +1,337 @@
+// Dimensions in metres, mass in kg, force in newtons, inertia in kg·m².
+// These are original simulated airframes. See docs/flight-model.md for assumptions.
+type Base = {
+  id: string
+  name: string
+  title: string
+  role: string
+  notes: string
+  paint: string
+  mass: number
+  span: number
+  length: number
+  clearance: number
+  thrust: number
+  inertia: [number, number, number]
+  maxRPM: number
+  power: number
+  capacity: number
+  cells: number
+  spool: number
+  startTime: number
+  tilt: number
+  drag: [number, number, number]
+  rates: [number, number, number]
+  cruise: number
+}
+export type Quad = Base & {
+  kind: 'quad'
+  prop: number
+  guarded?: boolean
+  yawArm: number
+}
+export type Heli = Base & {
+  kind: 'heli'
+  blade: number
+  cyclic: number
+}
+export type Wing = Base & {
+  kind: 'wing'
+  engine: 'prop' | 'edf' | 'jet'
+  area: number
+  cl0: number
+  slope: number
+  stall: number
+  cd0: number
+  efficiency: number
+  dihedral: number
+  stability: number
+  tip: number
+}
+export type Frame = Quad | Heli | Wing
+
+export const fleet: Frame[] = [
+  {
+    id: 'spark5',
+    name: 'VOLT 5',
+    title: '疾电',
+    role: '5″ 花飞',
+    kind: 'quad',
+    paint: '#d5ff26',
+    notes: '真 X 碳板、三叶桨与高推重比，适合穿门、俯冲和翻滚。',
+    mass: 0.732,
+    span: 0.236,
+    length: 0.238,
+    clearance: 0.04,
+    thrust: 48,
+    inertia: [0.0036, 0.0062, 0.0031],
+    maxRPM: 29200,
+    power: 2210,
+    capacity: 32.2,
+    cells: 6,
+    spool: 0.027,
+    startTime: 1.45,
+    tilt: 18,
+    drag: [0.019, 0.039, 0.014],
+    rates: [710, 520, 730],
+    cruise: 22,
+    prop: 5,
+    yawArm: 0.016,
+  },
+  {
+    id: 'whoop3',
+    name: 'MICA 3',
+    title: '云雀',
+    role: '3″ 室内',
+    kind: 'quad',
+    paint: '#ff712c',
+    notes: '全包围桨保、低机位与柔和的响应，适合练习窄门和定点悬停。',
+    mass: 0.321,
+    span: 0.148,
+    length: 0.204,
+    clearance: 0.034,
+    thrust: 12.4,
+    inertia: [0.00078, 0.00131, 0.00072],
+    maxRPM: 34300,
+    power: 552,
+    capacity: 12.6,
+    cells: 4,
+    spool: 0.033,
+    startTime: 1.6,
+    tilt: 9,
+    drag: [0.014, 0.031, 0.012],
+    rates: [425, 320, 445],
+    cruise: 9,
+    prop: 3,
+    guarded: true,
+    yawArm: 0.011,
+  },
+  {
+    id: 'atlas7',
+    name: 'ATLAS 7',
+    title: '逐风',
+    role: '7″ 长航时',
+    kind: 'quad',
+    paint: '#55dacd',
+    notes: '拉长轴距、双天线与大容量电池，惯性明显，适合贴山巡航。',
+    mass: 1.48,
+    span: 0.335,
+    length: 0.368,
+    clearance: 0.052,
+    thrust: 58.7,
+    inertia: [0.019, 0.03, 0.014],
+    maxRPM: 17800,
+    power: 2090,
+    capacity: 148,
+    cells: 6,
+    spool: 0.052,
+    startTime: 2,
+    tilt: 14,
+    drag: [0.026, 0.071, 0.02],
+    rates: [445, 295, 470],
+    cruise: 24,
+    prop: 7,
+    yawArm: 0.024,
+  },
+  {
+    id: 'trainer',
+    name: 'SCOUT 1200',
+    title: '领航员',
+    role: '上单翼练习机',
+    kind: 'wing',
+    engine: 'prop',
+    paint: '#ffc123',
+    notes: '1.2 米上单翼、翼撑和前三点起落架。低翼载，适合第一条起落航线。',
+    mass: 1.12,
+    span: 1.2,
+    length: 0.94,
+    clearance: 0.151,
+    thrust: 12,
+    inertia: [0.081, 0.129, 0.097],
+    maxRPM: 10100,
+    power: 315,
+    capacity: 21,
+    cells: 3,
+    spool: 0.18,
+    startTime: 2.4,
+    tilt: 0,
+    drag: [0.06, 0.08, 0.023],
+    rates: [90, 76, 173],
+    cruise: 14,
+    area: 0.292,
+    cl0: 0.32,
+    slope: 4.5,
+    stall: 16.5,
+    cd0: 0.049,
+    efficiency: 0.78,
+    dihedral: 0.087,
+    stability: 0.92,
+    tip: 0.71,
+  },
+  {
+    id: 'vector',
+    name: 'VECTOR 80',
+    title: '长空',
+    role: '80 mm 电涵道',
+    kind: 'wing',
+    engine: 'edf',
+    paint: '#ff5546',
+    notes: '后掠翼、双侧进气口与 80 毫米电涵道。需要更长的滑跑和进近。',
+    mass: 2.66,
+    span: 1.03,
+    length: 1.317,
+    clearance: 0.175,
+    thrust: 30,
+    inertia: [0.295, 0.357, 0.154],
+    maxRPM: 40200,
+    power: 2520,
+    capacity: 104,
+    cells: 6,
+    spool: 0.38,
+    startTime: 3.2,
+    tilt: 0,
+    drag: [0.09, 0.13, 0.04],
+    rates: [143, 80, 252],
+    cruise: 33,
+    area: 0.255,
+    cl0: 0.13,
+    slope: 3.86,
+    stall: 20,
+    cd0: 0.034,
+    efficiency: 0.72,
+    dihedral: 0.034,
+    stability: 0.68,
+    tip: 0.38,
+  },
+  {
+    id: 'turbine',
+    name: 'STRIX T85',
+    title: '隼',
+    role: '85 N 涡喷',
+    kind: 'wing',
+    engine: 'jet',
+    paint: '#42caff',
+    notes: '双垂尾涡喷运动机，模拟点火、怠速和涡轮迟滞。提前规划推力变化。',
+    mass: 7.36,
+    span: 1.65,
+    length: 1.92,
+    clearance: 0.245,
+    thrust: 85,
+    inertia: [1.44, 1.93, 0.84],
+    maxRPM: 153000,
+    power: 14800,
+    capacity: 1480,
+    cells: 0,
+    spool: 1.48,
+    startTime: 11,
+    tilt: 0,
+    drag: [0.2, 0.22, 0.078],
+    rates: [120, 65, 215],
+    cruise: 48,
+    area: 0.54,
+    cl0: 0.092,
+    slope: 3.96,
+    stall: 19,
+    cd0: 0.025,
+    efficiency: 0.78,
+    dihedral: 0.03,
+    stability: 0.72,
+    tip: 0.32,
+  },
+  {
+    id: 'pattern',
+    name: 'PRISM F3A',
+    title: '棱镜',
+    role: 'F3A 特技机',
+    kind: 'wing',
+    engine: 'prop',
+    paint: '#ff3973',
+    notes: '近对称翼型与大舵面，适合练习筋斗、倒飞、滚转和航线修正。',
+    mass: 4.79,
+    span: 1.94,
+    length: 1.99,
+    clearance: 0.303,
+    thrust: 72,
+    inertia: [0.841, 1.34, 0.77],
+    maxRPM: 7460,
+    power: 2790,
+    capacity: 187,
+    cells: 10,
+    spool: 0.16,
+    startTime: 2.65,
+    tilt: 0,
+    drag: [0.19, 0.23, 0.07],
+    rates: [199, 155, 325],
+    cruise: 25,
+    area: 0.69,
+    cl0: 0.03,
+    slope: 4.54,
+    stall: 16,
+    cd0: 0.044,
+    efficiency: 0.84,
+    dihedral: 0.006,
+    stability: 0.42,
+    tip: 0.47,
+  },
+  {
+    id: 'zen550',
+    name: 'ZEN 550',
+    title: '青羽',
+    role: 'F3C 550 级',
+    kind: 'heli',
+    paint: '#22c4ff',
+    notes: '轻量无副翼直升机，循迹灵敏。练习四面悬停、侧移和慢速自旋。',
+    mass: 3.16,
+    span: 1.242,
+    length: 1.151,
+    clearance: 0.19,
+    thrust: 77,
+    inertia: [0.259, 0.22, 0.074],
+    maxRPM: 2150,
+    power: 2460,
+    capacity: 117,
+    cells: 6,
+    spool: 0.61,
+    startTime: 5.4,
+    tilt: 0,
+    drag: [0.15, 0.2, 0.044],
+    rates: [225, 330, 252],
+    cruise: 18,
+    blade: 0.55,
+    cyclic: 0.046,
+  },
+  {
+    id: 'zen700',
+    name: 'ZEN 700',
+    title: '白鹭',
+    role: 'F3C 700 级',
+    kind: 'heli',
+    paint: '#f9c642',
+    notes: '长尾管、流线机罩与 700 毫米主桨。转动惯量更高，擅长精确悬停。',
+    mass: 5.27,
+    span: 1.568,
+    length: 1.42,
+    clearance: 0.237,
+    thrust: 116,
+    inertia: [0.528, 0.588, 0.123],
+    maxRPM: 1850,
+    power: 3880,
+    capacity: 222,
+    cells: 12,
+    spool: 0.94,
+    startTime: 7,
+    tilt: 0,
+    drag: [0.19, 0.26, 0.06],
+    rates: [179, 280, 210],
+    cruise: 21,
+    blade: 0.7,
+    cyclic: 0.073,
+  },
+]
+export const types = { quad: '多旋翼', wing: '固定翼', heli: '直升机' }
+export const frameById = (id: string) => fleet.find((f) => f.id === id)
+export const wingspeed = (f: Wing) =>
+  Math.sqrt((2 * f.mass * 9.81) / (1.225 * f.area * (f.cl0 + (f.slope * f.stall * Math.PI) / 180)))
+export const spanLabel = (f: Frame) =>
+  (f.kind === 'quad' ? '轴距 ' : f.kind === 'wing' ? '翼展 ' : '旋翼直径 ') + Math.round(f.span * 1000) + ' mm'
+export const supported = (f: Frame, indoor: boolean) => !indoor || (f.kind === 'quad' && f.prop <= 5)

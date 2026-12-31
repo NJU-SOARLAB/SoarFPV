@@ -1,0 +1,267 @@
+import { Euler, Quaternion, Vector3 } from 'three'
+import { attitude, Dynamics, G, SEA_LEVEL } from './aero'
+import type { Frame } from './fleet'
+import type { Pose, Ship, Sticks } from './arena'
+import { clamp, DEG, mix, track } from './math'
+
+export const STEP = 1 / 120
+export type Phase = 'off' | 'check' | 'ready' | 'start' | 'live' | 'cut' | 'crashed'
+export interface Airspace {
+  height(x: number, z: number): number
+  windAt(pos: Vector3, time: number, out: Vector3): void
+  collision(a: Vector3, b: Vector3, r: number): string | null
+  water?: number
+  elevation: number
+  indoor: boolean
+}
+export type Controls = Sticks & { brake?: boolean; flaps?: boolean }
+export const level = (yaw = 0, pitch = 0, bank = 0) =>
+  new Quaternion().setFromEuler(new Euler(pitch, -yaw, -bank, 'YXZ'))
+
+export class Flight implements Ship {
+  readonly pos = new Vector3()
+  readonly vel = new Vector3()
+  readonly q = new Quaternion()
+  readonly dyn: Dynamics
+  readonly wind = new Vector3()
+  private readonly old = new Vector3()
+  private readonly inv = new Quaternion()
+  private readonly force = new Vector3()
+  private readonly right = new Vector3()
+  phase: Phase = 'off'
+  fault = ''
+  time = 0
+  elapsed = 0
+  airTime = 0
+  distance = 0
+  touchdown = 0
+  spawnElevation = 0
+  agl = 0
+  throttle = 0
+  flown = false
+  private automatic = false
+
+  constructor(
+    readonly f: Frame,
+    readonly world: Airspace,
+  ) {
+    this.dyn = new Dynamics(f)
+    this.place(0, 0, 0)
+  }
+
+  place(x: number, z: number, heading: number) {
+    this.spawnElevation = this.world.height(x, z)
+    this.pos.set(x, this.spawnElevation + this.f.clearance, z)
+    this.old.copy(this.pos)
+    this.q.copy(level(heading))
+    return this
+  }
+
+  launch(height: number, speed: number) {
+    const d = this.dyn,
+      f = this.f
+    this.enter('live')
+    d.onGround = false
+    this.flown = true
+    this.pos.y = height
+    this.agl = height - this.world.height(this.pos.x, this.pos.z) - f.clearance
+    this.vel.set(0, 0, -speed).applyQuaternion(this.q)
+    const density = Math.exp(-Math.max(0, this.world.elevation + height) / 9000)
+    if (f.kind === 'quad') {
+      d.rotor = Math.sqrt((f.mass * G) / (f.thrust * density))
+      d.motors.fill(d.rotor)
+    } else if (f.kind === 'heli') {
+      d.rotor = 1
+      d.collective = (f.mass * G) / (f.thrust * density)
+    } else {
+      const angle = ((2 * f.mass * G) / (density * SEA_LEVEL * f.area * speed ** 2) - f.cl0) / f.slope
+      this.q.multiply(level(0, angle))
+      d.rotor = f.engine === 'jet' ? 0.66 : 0.59
+    }
+    return this
+  }
+
+  pose(): Pose {
+    return {
+      p: this.pos.toArray(),
+      q: this.q.toArray(),
+      v: this.vel.toArray(),
+      w: this.dyn.omega.toArray(),
+      rpm: this.dyn.rotor,
+      energy: this.dyn.energy,
+      crashed: this.phase === 'crashed',
+    }
+  }
+
+  private enter(p: Phase) {
+    this.elapsed = 0
+    this.phase = p
+    this.dyn.running = p === 'live'
+  }
+
+  // One-button assisted and manual starts use exactly the same interlocks.
+  power(auto = false) {
+    if (this.phase === 'crashed') return
+    this.automatic = auto
+    if (this.phase === 'off') this.enter('check')
+    else if (!auto) this.enter('off')
+  }
+
+  arm(throttle: number) {
+    if (this.phase === 'off') {
+      this.power(true)
+      return
+    }
+    if (this.phase === 'check') {
+      this.automatic = true
+      return
+    }
+    if (this.phase === 'live' || this.phase === 'start') {
+      this.enter('ready')
+      this.automatic = false
+    } else if (this.phase === 'ready' && throttle <= 0.04 && this.dyn.energy > 0) {
+      this.automatic = false
+      this.enter('start')
+    }
+  }
+
+  status() {
+    const f = this.f,
+      t = this.elapsed / f.startTime
+    const jet = f.kind === 'wing' && f.engine === 'jet'
+    switch (this.phase) {
+      case 'off':
+        return '电源关闭'
+      case 'check':
+        return jet ? 'ECU 通电自检' : f.kind === 'wing' ? '舵面自检' : '飞控自检'
+      case 'ready':
+        return this.throttle > 0.04 ? '请将油门降至最低' : '等待解锁'
+      case 'start':
+        if (jet) return t < 0.21 ? '起动电机' : t < 0.41 ? '点火确认' : t < 0.73 ? '涡轮加速' : '稳定怠速'
+        if (f.kind === 'heli') return t < 0.22 ? '尾陀螺就绪' : '主旋翼缓启'
+        return t < 0.5 ? '电调初始化' : '动力解锁'
+      case 'live':
+        return f.kind === 'heli' ? '定速运行' : jet ? '涡轮运行' : '已解锁'
+      case 'crashed':
+        return this.fault
+      case 'cut':
+        return jet ? '燃油耗尽' : '电池耗尽'
+    }
+  }
+
+  private startup(dt: number) {
+    const f = this.f,
+      d = this.dyn
+    if (this.phase === 'check' && this.elapsed >= 1.2) this.enter('ready')
+    if (this.phase === 'ready' && this.automatic && this.throttle <= 0.04) this.arm(this.throttle)
+    if (this.phase !== 'start') return
+    if (this.throttle > 0.04) {
+      d.rotor = 0
+      d.motors.fill(0)
+      this.enter('ready')
+      return
+    }
+    const t = clamp(this.elapsed / f.startTime)
+    if (f.kind === 'heli') d.rotor = t * t * (3 - 2 * t)
+    if (f.kind === 'wing' && f.engine === 'jet') d.rotor = t < 0.34 ? 0.19 * t : mix(0.0646, 0.29, (t - 0.34) / 0.66)
+    if (f.kind === 'quad') d.motors.fill((d.rotor = t * 0.076))
+    if (t >= 1) this.enter('live')
+  }
+
+  crash(reason: string) {
+    this.enter('crashed')
+    this.fault = reason
+    this.vel.setScalar(0)
+    this.dyn.omega.setScalar(0)
+    this.dyn.rotor = 0
+    this.dyn.motors.fill(0)
+  }
+
+  private gear(s: Controls, dt: number) {
+    const d = this.dyn,
+      f = this.f,
+      wing = f.kind === 'wing'
+    const a = attitude(this.q)
+    if (this.world.water !== undefined && this.pos.y <= this.world.water + f.clearance) return this.crash('触水')
+    if (!d.onGround) {
+      this.touchdown = -this.vel.y
+      if (-this.vel.y > (wing ? 3.3 : f.kind === 'heli' ? 2.7 : 4.2)) return this.crash('着陆下沉过快')
+      if (Math.abs(a.roll) > (wing ? 14 : 32) * DEG || a.pitch < -(wing ? 11 : 32) * DEG || a.pitch > 33 * DEG)
+        return this.crash('接地姿态过大')
+      if (!wing && Math.hypot(this.vel.x, this.vel.z) > 7.2) return this.crash('接地速度过高')
+    }
+    d.onGround = true
+    this.pos.y -= this.agl
+    this.agl = 0
+    this.vel.y = Math.max(0, this.vel.y)
+    const groundSpeed = this.vel.length()
+    if (wing) {
+      const steer = clamp(groundSpeed * 0.36, 0, 1)
+      const pitch = clamp(a.pitch, 0, 0.255)
+      const heading = a.heading
+      this.q.copy(level(heading, pitch))
+      this.right.set(Math.cos(heading), 0, Math.sin(heading))
+      const side = this.vel.dot(this.right)
+      this.vel.addScaledVector(this.right, -side * (1 - Math.exp(-18 * dt)))
+      const friction = s.brake ? 5.8 : 0.33
+      this.vel.multiplyScalar(Math.max(0, 1 - (dt * friction) / Math.max(0.001, groundSpeed)))
+      d.omega.z = 0
+      if ((pitch <= 0 && d.omega.x < 0) || (pitch >= 0.255 && d.omega.x > 0)) d.omega.x = 0
+      d.omega.y = track(d.omega.y, -s.yaw * steer * 1.18, dt, 0.05)
+    } else {
+      this.vel.multiplyScalar(Math.max(0, 1 - (dt * 5) / Math.max(0.001, groundSpeed)))
+      this.q.copy(level(a.heading))
+      d.omega.setScalar(0)
+      if (groundSpeed < 0.12) this.vel.setScalar(0)
+    }
+  }
+
+  step(s: Controls, dt = STEP) {
+    if (this.phase === 'crashed') return
+    this.time += dt
+    this.elapsed += dt
+    this.throttle = s.throttle
+    this.startup(dt)
+    const d = this.dyn,
+      f = this.f,
+      world = this.world
+    if (d.onGround && this.phase !== 'live' && this.vel.lengthSq() < 0.0001) {
+      if (this.phase !== 'start') {
+        d.rotor = track(d.rotor, 0, dt, f.spool)
+        d.motors.fill(d.rotor)
+      }
+      return
+    }
+    if (d.energy <= 0) this.enter('cut')
+    const a = attitude(this.q)
+    d.pitch = a.pitch
+    d.roll = a.roll
+    d.vertical = this.vel.y
+    d.clearance = this.agl + f.clearance
+    d.rho = SEA_LEVEL * Math.exp(-Math.max(0, world.elevation + this.pos.y) / 9000)
+    world.windAt(this.pos, this.time, this.wind)
+    d.bodyAir.copy(this.vel).sub(this.wind).applyQuaternion(this.inv.copy(this.q).invert())
+    if (f.kind === 'wing') d.flap = track(d.flap, s.flaps ? 1 : 0, dt, 0.54)
+    d.update(s, dt)
+    d.rotate(this.q, dt)
+    this.force.copy(d.force).applyQuaternion(this.q)
+    this.vel.addScaledVector(this.force, dt / f.mass)
+    this.vel.y -= G * dt
+    this.old.copy(this.pos)
+    this.pos.addScaledVector(this.vel, dt)
+    this.distance += this.vel.length() * dt
+    const radius = f.kind === 'quad' ? f.span * 0.68 : f.span * 0.42
+    const hit = world.collision(this.old, this.pos, radius)
+    if (hit) {
+      this.pos.copy(this.old)
+      return this.crash(hit)
+    }
+    this.agl = this.pos.y - world.height(this.pos.x, this.pos.z) - f.clearance
+    if (this.agl <= 0) this.gear(s, dt)
+    else {
+      d.onGround = false
+      if (this.agl > 0.5) this.flown = true
+      this.airTime += dt
+    }
+  }
+}
