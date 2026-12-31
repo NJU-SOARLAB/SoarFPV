@@ -68,10 +68,10 @@ All eight cards use in-engine renders. Both indoor sites accept three- and five-
 
 Pair Bluetooth devices with the operating system or connect a USB controller. A radio must expose at least four game axes to the browser. Focus the page, press a controller button and open the calibration panel. The initial layout is Mode 2. Throttle and yaw are on the left, pitch and roll on the right. Touch screens have two virtual sticks.
 
-1. Select the controller, move one axis at a time and check the channel and polarity. Disable spring return for a non-centring throttle.
-2. Release self-centring sticks and lower a non-centring throttle. Capture centres, then trace each stick's full travel.
-3. Finish sampling. Check live endpoints, set deadband and expo, assign buttons and save the device profile.
-4. Hold the throttle low through arming and spool-up. Disconnecting a device pauses solo flight and neutralizes online inputs.
+1. Pick the device. Disable spring return for a non-centring radio and lower its throttle. Centre all other axes.
+2. Choose **Detect axes**. Raise throttle, yaw right, pull pitch back and roll right in turn. Hold each movement briefly and return to the starting position when prompted. For manual mapping, choose the axes and polarity and click **Capture center**.
+3. Sweep both sticks to their limits, finish calibration and check the live values. Set deadband, expo and buttons, then save the profile. Cancelling detection leaves the original mapping intact.
+4. Keep the throttle low through arming and spool-up. Disconnecting pauses solo flight and neutralizes online inputs. Another identical radio on a different port cannot take over mid-flight. Select your device again if its index changes on reconnection.
 
 ## Activities
 
@@ -104,6 +104,8 @@ npm test
 npx playwright install chromium
 npm run e2e
 ```
+
+Enable **Show frame rate** during flight to see recent timing. On wide screens the graph and P95 readout cover up to 120 frame intervals.
 
 The browser suite builds and starts its own temporary production server. With a development server running separately, you can also check the sound graph, [measure frame times](docs/performance.md) or regenerate scene previews.
 

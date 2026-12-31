@@ -1070,6 +1070,52 @@ meter {
   padding: 14px;
   border-radius: 9px;
 }
+.guide-entry {
+  margin: 0 0 16px;
+}
+.learning .raw-axes {
+  justify-content: center;
+}
+.learning {
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.learning h3 {
+  font-size: 17px;
+  letter-spacing: 0;
+  color: var(--acid);
+  margin: 26px auto 12px;
+}
+.learning p {
+  font-size: 13px;
+  color: #c1ccd4;
+}
+.guide-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 15px;
+}
+.guide-steps div {
+  display: grid;
+  gap: 9px;
+  align-content: center;
+  padding: 12px 4px;
+  border: 1px solid #ffffff21;
+  border-radius: 9px;
+  font-size: 12px;
+}
+.guide-steps span {
+  font: 500 13px var(--mono);
+}
+.guide-steps .active {
+  border-color: var(--acid);
+  color: var(--acid);
+}
+.guide-steps .done {
+  background: #90c73b18;
+  color: var(--acid);
+}
 .cal-box p {
   font-size: 13px;
 }

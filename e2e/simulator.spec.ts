@@ -92,8 +92,19 @@ test('both languages, all aircraft, indoor compatibility and maps', async ({ bro
 
 test('cold-start, throttle interlock, flight cameras, live language, reset and exit', async ({ page }) => {
   const errors = report(page)
-  await home(page)
+  await page.addInitScript(() => {
+    const fill = CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText = function (
+      this: CanvasRenderingContext2D,
+      ...args: Parameters<typeof fill>
+    ) {
+      if (this.canvas.id === 'hud' && args[0].startsWith('P95 ')) this.canvas.dataset.p95 = args[0]
+      return Reflect.apply(fill, this, args)
+    }
+  })
+  await home(page, { fps: true })
   await start(page)
+  await expect(page.locator('#hud')).toHaveAttribute('data-p95', /^P95 [1-9]\d*\.\d ms$/)
   const size = await page.locator('#view').evaluate((c: HTMLCanvasElement) => [c.width, c.height])
   expect(size).toEqual([1280, 800])
   await expect(page.locator('#cam')).toHaveText('FPV')
@@ -140,7 +151,10 @@ test('radio calibration, persistence, valid travel and hot unplug', async ({ pag
       buttons: Array.from({ length: 11 }, () => ({ pressed: false, value: 0, touched: false })),
     }
     Object.assign(window, { pad })
-    Object.defineProperty(navigator, 'getGamepads', { value: () => (pad.connected ? [null, pad] : []) })
+    // A radio of the same make and model is still plugged into a different port.
+    const other = structuredClone(pad)
+    other.index = 2
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [null, pad.connected ? pad : null, other] })
   })
   const toggle = async (values: number[]) => {
     await page.evaluate((values) => {
@@ -353,5 +367,142 @@ test('gear, flaps and a live language change stay in sync on the EDF', async ({ 
   await expect(gear).toContainText('起落架 · 已收起')
   await page.keyboard.press('f')
   await expect(flaps).toHaveAttribute('aria-pressed', 'false')
+  expect(errors).toEqual([])
+})
+
+test('guided identification on a six-axis radio supports cancellation and a physical low throttle', async ({
+  page,
+}) => {
+  const errors = report(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const rest = [0.02, 0, 0.04, 0, 0.97, -0.03]
+  await page.addInitScript((axes) => {
+    const pad = { axes, index: 2, id: 'Guided', connected: true, buttons: [] }
+    Object.assign(window, { pad })
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [null, null, pad] })
+  }, rest)
+  const move = async (axes: number[]) =>
+    page.evaluate((axes) => {
+      ;(window as any).pad.axes = axes
+    }, axes)
+  await home(page)
+  await page.click('.tools [data-do=controls]')
+  await page.click('[data-val=gamepad]')
+  await page.click('[data-pad=identify]')
+  await expect(page.locator('.learning')).toContainText('Raise throttle')
+  await page.click('[data-pad=cancel]')
+  await expect(page.locator('select[data-axis=throttle]')).toHaveValue('1')
+  await page
+    .locator('label.toggle')
+    .filter({ has: page.locator('[data-toggle=spring]') })
+    .click()
+  await page.click('[data-pad=identify]')
+  const learn = page.locator('.learning h3')
+  for (const [id, x, label] of [
+    [4, -0.92, 'Raise throttle'],
+    [5, 0.78, 'Move yaw'],
+    [2, -0.96, 'Pull pitch'],
+    [0, -0.98, 'Move roll'],
+  ] as const) {
+    await expect(learn).toContainText(label)
+    await expect(page.locator('.learning')).not.toContainText(/[一-龥]/u)
+    const next = rest.slice()
+    next[id] = x
+    await move(next)
+    await expect(learn).toContainText('Return the sticks')
+    await move(rest)
+  }
+  await expect(page.locator('[data-pad=finish]')).toBeVisible()
+  await expect(page.locator('select[data-axis=yaw]')).toHaveValue('5')
+  await expect(page.locator('input[data-axis=roll]')).toBeChecked()
+  await move([0.99, 0, 0.91, 0, 0.97, -0.94])
+  await expect(page.locator('.axis-row output').last()).toHaveText('-100%')
+  await move(rest)
+  await expect(page.locator('.axis-row output').last()).toHaveText('0%')
+  await page.click('[data-pad=finish]')
+  await page.click('[data-pad=save]')
+  await expect(page.locator('dialog')).not.toBeVisible()
+  const profile = await page.evaluate(() => JSON.parse(localStorage.getItem('soar.fpv.pad.Guided|6|0')!))
+  expect(profile.spring).toBe(false)
+  expect(profile.channels.throttle).toMatchObject({ axis: 4, reverse: true, low: -0.92, high: 0.97 })
+  expect(profile.channels.roll).toMatchObject({ axis: 0, reverse: true, low: -0.98, high: 0.99 })
+  expect(profile.buttons.arm).toBe(-1)
+  expect(errors).toEqual([])
+})
+
+// Inspect the actual Web Audio graph on a pilot page. The analyser has
+// no output and observes only the simulator's final limiter.
+test('power, HUD RPM and the measured blade tone agree through throttle, mute and pause', async ({ page }) => {
+  const errors = report(page)
+  await page.addInitScript(() => {
+    let rpm = 0,
+      maxRpm = 0
+    const draw = CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText = function (
+      this: CanvasRenderingContext2D,
+      ...args: Parameters<typeof draw>
+    ) {
+      if (this.canvas.id === 'hud' && args[0].endsWith(' rpm')) {
+        rpm = Number(args[0].replace(/[^0-9]/g, ''))
+        maxRpm = Math.max(rpm, maxRpm)
+      }
+      return Reflect.apply(draw, this, args)
+    }
+    const create = AudioContext.prototype.createWaveShaper
+    AudioContext.prototype.createWaveShaper = function (this: AudioContext) {
+      const node = create.call(this)
+      const probe = this.createAnalyser()
+      probe.smoothingTimeConstant = 0
+      probe.fftSize = 4096
+      const signal = new Float32Array(probe.fftSize)
+      const spectrum = new Float32Array(probe.frequencyBinCount)
+      const step = this.sampleRate / probe.fftSize
+      node.connect(probe)
+      Object.assign(window, {
+        measure: () => {
+          probe.getFloatTimeDomainData(signal)
+          probe.getFloatFrequencyData(spectrum)
+          let peak = 0,
+            loudest = -Infinity,
+            bin = 0
+          for (const v of signal) peak = Math.max(peak, Math.abs(v))
+          for (let i = 0; i < spectrum.length; i++) {
+            if (i * step < 400 || i * step > 2600) continue
+            if (spectrum[i] > loudest) {
+              loudest = spectrum[i]
+              bin = i
+            }
+          }
+          return { peak, rpm, maxRpm, hz: bin * step }
+        },
+      })
+      return node
+    }
+  })
+  await home(page, { air: true, volume: 70, muted: false })
+  await start(page)
+  const read = () => page.evaluate(() => (window as any).measure())
+  await expect
+    .poll(async () => {
+      const m = await read()
+      if (m.rpm < 10000 || m.peak < 0.01 || m.peak > 1) return Infinity
+      return Math.abs(m.hz - (m.rpm * 3) / 60)
+    })
+    .toBeLessThan(36)
+  const base = (await read()).rpm
+  await page.keyboard.down('w')
+  try {
+    await expect.poll(async () => (await read()).maxRpm).toBeGreaterThan(base * 1.06)
+  } finally {
+    await page.keyboard.up('w')
+  }
+  await page.keyboard.press('v')
+  await expect.poll(async () => (await read()).peak).toBeLessThan(0.0005)
+  await page.keyboard.press('v')
+  await expect.poll(async () => (await read()).peak).toBeGreaterThan(0.01)
+  await page.keyboard.press('p')
+  await expect.poll(async () => (await read()).peak).toBeLessThan(0.0005)
+  await page.click('[data-do=resume]')
+  await expect.poll(async () => (await read()).peak).toBeGreaterThan(0.01)
   expect(errors).toEqual([])
 })

@@ -60,15 +60,17 @@ export const buttonLabel = {
   flaps: '襟翼',
   gear: '起落架',
 }
-export function defaultMap(): Mapping {
+export function defaultMap(buttons = Infinity): Mapping {
   const channel = (axis: number, reverse = false) => ({ axis, reverse, low: -1, center: 0, high: 1 })
-  return {
+  const mapping: Mapping = {
     dead: 0.06,
     expo: 0.24,
     spring: true,
     channels: { throttle: channel(1, true), yaw: channel(0), pitch: channel(3), roll: channel(2) },
     buttons: { arm: 0, view: 1, assist: 2, reset: 3, pause: 9, fire: 7, brake: 6, flaps: 4, gear: 5 },
   }
+  for (const key of commands) if (mapping.buttons[key] >= buttons) mapping.buttons[key] = -1
+  return mapping
 }
 export function pads(): Gamepad[] {
   try {
@@ -81,15 +83,16 @@ export function pads(): Gamepad[] {
 }
 export const deviceKey = (gp: Gamepad) => gp.id + '|' + gp.axes.length + '|' + gp.buttons.length
 export function loadProfile(gp: Gamepad): Mapping {
-  const m = saved<Mapping>('pad.' + deviceKey(gp), defaultMap())
+  const m = saved<Mapping>('pad.' + deviceKey(gp), defaultMap(gp.buttons.length))
   try {
     // Existing pilot mappings predate retracts. Don't steal an assigned button.
     if (m.buttons.gear === undefined) m.buttons.gear = Object.values(m.buttons).includes(5) ? -1 : 5
+    for (const key of commands) if (m.buttons[key] >= gp.buttons.length) m.buttons[key] = -1
     if (validate(m, gp.axes.length) === '') return m
   } catch {
     /* Incomplete saved profile. */
   }
-  return defaultMap()
+  return defaultMap(gp.buttons.length)
 }
 export function storeProfile(gp: Gamepad, m: Mapping) {
   return !validate(m, gp.axes.length) && save('pad.' + deviceKey(gp), m)
@@ -100,10 +103,29 @@ export function validate(m: Mapping, count: number) {
   for (const key of axes) {
     const c = m.channels[key]
     if (!Number.isInteger(c.axis) || c.axis < 0 || c.axis >= count) return '请选择有效的轴'
+    if (
+      typeof c.reverse !== 'boolean' ||
+      ![c.low, c.high, c.center].every((v) => Number.isFinite(v) && Math.abs(v) <= 1)
+    )
+      return '请检查通道标定值'
     if (!(c.high - c.low > 0.5 && c.center - c.low > 0.12 && c.high - c.center > 0.12))
       return axisLabel[key] + ' 行程不足，请重新采样'
   }
-  if (!(m.expo >= 0 && m.expo <= 0.9 && m.dead >= 0 && m.dead <= 0.35)) return '请检查死区和曲线'
+  const used = new Set<number>()
+  for (const key of commands) {
+    const code = m.buttons[key]
+    if (!Number.isInteger(code) || code < -1) return '请检查按键分配'
+    if (code === -1) continue
+    if (used.has(code)) return '同一个按键只能分配给一个操作'
+    used.add(code)
+  }
+  if (
+    typeof m.spring !== 'boolean' ||
+    !Number.isFinite(m.expo) ||
+    !Number.isFinite(m.dead) ||
+    !(m.expo >= 0 && m.expo <= 0.9 && m.dead >= 0 && m.dead <= 0.35)
+  )
+    return '请检查死区和曲线'
   return ''
 }
 export function normalized(raw: number, c: Channel, dead: number, expo: number) {
@@ -156,6 +178,7 @@ export class Inputs {
   }
   enabled = false
   private down = new Set<number>()
+  private spare = new Set<number>()
   private initialized = false
   private hover = false
   private lastId = -1
@@ -216,10 +239,11 @@ export class Inputs {
     Object.assign(this.touch, this.stick)
   }
   poll() {
-    const devices = pads()
-    const selected =
-      devices.find((g) => this.code === deviceKey(g) && g.index === this.lastId) ??
-      devices.find((g) => this.code === deviceKey(g))
+    // Don't enumerate controllers on every keyboard or touch frame.
+    if (this.device !== 'gamepad' && !this.gp) return
+    // Two identical radios can coexist. A sibling must not take over an
+    // airborne model when the selected USB/Bluetooth device disappears.
+    const selected = pads().find((g) => g.index === this.lastId && this.code === deviceKey(g))
     if (this.device === 'gamepad' && this.gp && !selected) {
       this.gp = null
       this.clear()
@@ -231,7 +255,8 @@ export class Inputs {
     if (changed) this.onChange()
     if (this.device !== 'gamepad' || !this.gp) return
     const gp = this.gp
-    const now = new Set<number>()
+    const now = this.spare
+    now.clear()
     for (const key of commands) {
       const id = this.mapping.buttons[key]
       if (!gp.buttons[id]?.pressed) continue
@@ -241,6 +266,7 @@ export class Inputs {
         else this.onCommand(key)
       }
     }
+    this.spare = this.down
     this.down = now
     this.initialized = true
   }
