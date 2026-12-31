@@ -511,3 +511,43 @@ test('power, HUD RPM and the measured blade tone agree through throttle, mute an
   await expect.poll(async () => (await read()).peak).toBeGreaterThan(0.01)
   expect(errors).toEqual([])
 })
+
+for (const [place, quality] of [
+  ['canyon', 'low'],
+  ['sierra', 'medium'],
+  ['islands', 'high'],
+] as const)
+  test(`${place} renders with ${quality} terrain detail and local illumination`, async ({ page }) => {
+    const errors = report(page)
+    const loads: string[] = []
+    page.on('request', (request) => {
+      const { pathname } = new URL(request.url())
+      if (/\/(light|dem)\//.test(pathname)) loads.push(pathname)
+    })
+    await home(page, { place, quality, frame: 'atlas7', air: true, camera: 'chase' })
+    if (place === 'canyon') {
+      await page.route('**/light/canyon.gz', (r) => r.fulfill({ status: 200, body: Buffer.from([1, 2, 3]) }), {
+        times: 1,
+      })
+      await page.click('[data-do=go]')
+      const dialog = page.locator('dialog')
+      await expect(dialog).toContainText('Some scene assets could not be downloaded.')
+      await expect(page.locator('#view')).toHaveCount(0)
+      await dialog.locator('[data-do=go]').click()
+      await expect(page.locator('.flight-info span')).toBeVisible({ timeout: 48000 })
+      await expect(dialog).not.toBeVisible()
+    } else await start(page)
+    const light = '/soarfpv/light/' + place + '.gz'
+    expect(loads.filter((p) => p === light)).toHaveLength(place === 'canyon' ? 2 : 1)
+    if (place === 'islands') expect(loads).toEqual([light])
+    else expect(loads).toContain('/soarfpv/dem/' + place + '.gz')
+    await expect(page.locator('#view')).toHaveAttribute('data-engine', /webgpu/i)
+    await expect(page.locator('#view')).toHaveAttribute('width', quality === 'low' ? '1100' : '1280')
+    await expect(page.locator('#cam')).toHaveText('Chase')
+    await page.keyboard.press('c')
+    await expect(page.locator('#cam')).toHaveText('Ground')
+    await page.keyboard.press('p')
+    await page.click('dialog [data-do=leave]')
+    await expect(page.locator('.landing')).toBeVisible()
+    expect(errors).toEqual([])
+  })
