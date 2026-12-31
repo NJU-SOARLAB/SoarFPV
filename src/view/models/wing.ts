@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { Wing } from '../../sim/fleet'
-import { cable,skin,part,batch, ball, box, cylinder, decal, foil, group, hull, paint, ring, rod, rotor, type Palette, type Spin, type WingPlan } from './parts'
+import {bodyWrap,wings} from './livery'
+import { cable,skin,part,batch, ball, box, cylinder, foilUV, foil, group, hull, paint, ring, rod, rotor, type Palette, type Spin, type WingPlan } from './parts'
 
 export type Surface={pivot:T.Group;control:'x'|'y'|'z'|'flap';sign:number}
 // Each trailing panel rotates about the actual swept and dihedral hinge
@@ -27,17 +28,19 @@ function panel(parent:T.Group,p:WingPlan,s:number,height:number,from:number,to:n
     point.y+=up-camber*x
     point.z+=chord(loc)*(1-t)*(.012+.988*x)
     return point.applyQuaternion(inverse).toArray()
-  })
+  },p.wrap?foilUV(s,from,to,t,1):undefined)
   part(pivot,skinGeo,mat)
   return pivot
 }
 export function airplane(f:Wing,main:T.Group,m:Palette,spins:Spin[],surfaces:Surface[]){
   const body=group(main)
+  const accent=m.accent.color.getStyle()
+  const skinPaint=bodyWrap(f,accent),wingPaint=wings(f,accent)
   const l=f.length, r=f.span*.5, prop=f.engine==='prop',sport=f.id==='pattern',jet=f.engine==='jet',trainer=f.id==='trainer'
   const base=group(body)
   base.scale.setScalar(l)
   if(trainer||sport){
-    hull(base,sport?m.accent:m.white,[
+    hull(base,skinPaint,[
       [-.46,.028,.028,.005],[-.43,.055,.061,.003],[-.34,.068,.072,.01],[-.23,.074,.079,.004],[-.11,.079,.096,.006],
       [.02,.075,.101,.01],[.12,.066,.084,.015],[.32,.033,.049,.033],[.49,.014,.024,.048],[.53,.002,.003,.05],
     ],trainer?.63:.84)
@@ -47,17 +50,11 @@ export function airplane(f:Wing,main:T.Group,m:Palette,spins:Spin[],surfaces:Sur
         rod(base,m.white,[s*.072,.07,-.197],[s*.07,.167,-.145],.006)
         rod(base,m.white,[s*.076,.065,-.038],[s*.076,.163,-.04],.005)
         rod(base,m.white,[s*.069,.071,.076],[s*.067,.161,.051],.007)
-        rod(base,m.accent,[s*.061,.036,-.31],[s*.077,.009,-.077],.01)
-        rod(base,m.accent,[s*.077,.009,-.077],[s*.043,.062,.251],.01)
-        rod(base,m.dark,[s*.074,-.011,-.112],[s*.045,.045,.25],.004)
       }
       hull(base,m.accent,[[-.468,.033,.034,.006],[-.435,.057,.06,.004],[-.37,.067,.071,.006],[-.355,.068,.072,.007]],.7)
     }else{
       hull(base,m.canopy,[[-.26,.024,.003,.077],[-.164,.064,.061,.091],[-.07,.067,.084,.096],[.13,.042,.01,.098],[.23,.001,.002,.096]])
-      for(const s of [-1,1]){
-        rod(base,m.white,[s*.066,.03,-.326],[s*.079,-.012,-.056],.016)
-        rod(base,m.white,[s*.079,-.012,-.056],[s*.04,.028,.311],.014)
-      }
+
     }
     // Anti-glare panel follows the cowl. Fasteners and vent louvres are
     // visible on the onboard camera as well as in the hangar.
@@ -99,7 +96,7 @@ export function airplane(f:Wing,main:T.Group,m:Palette,spins:Spin[],surfaces:Sur
     spins.push(rotor(spinner,m.rubber,(sport?.153:.14)*l,2,.024*l,1))
   }else{
     // Supersonic-style pointed nose, separate engine nacelles and recessed fans.
-    hull(base,m.white,[
+    hull(base,skinPaint,[
       [-.542,.001,.001,-.012],[-.455,.027,.027,-.005],[-.355,.044,.043,0],[-.214,.056,.065,.009],
       [-.084,.084,.077,.006],[.039,.1,.074,.003],[.19,.085,.061,.008],[.376,.048,.043,.009],[.442,.036,.036,.009],
     ])
@@ -149,25 +146,16 @@ export function airplane(f:Wing,main:T.Group,m:Palette,spins:Spin[],surfaces:Sur
   }
 
   const rootHeight=trainer?.152*l:sport?-.018*l:0
-  const plan:WingPlan={hinge:.761,root:(trainer?-.188:sport?-.16:jet?-.155:-.131)*l,span:r,
+  const plan:WingPlan={wrap:true,hinge:.761,root:(trainer?-.188:sport?-.16:jet?-.155:-.131)*l,span:r,
     chord:(trainer?.254:sport?.242:jet?.386:.362)*l,tip:f.tip,sweep:(trainer?.017:sport?.086:jet?.287:.222)*l,
     rise:trainer?.063*r:.019*r,thickness:prop?.135:.086,camber:trainer?.022:.003}
   for(const s of [-1,1]){
     const wing=group(body,0,rootHeight,0)
-    foil(wing,m.white,plan,s)
-    foil(wing,m.accent,plan,s,.174,.285,.0009)
-    foil(wing,m.dark,plan,s,.284,.308,.001)
-    foil(wing,m.dark,plan,s,.717,.784,.0011)
-    foil(wing,m.accent,plan,s,.8,1,.001)
-    const t=.52
-    const localChord=plan.chord*(1+(plan.tip-1)*t)
-    const label=decal(wing,s>0?'SOAR':f.name.split(' ')[0],'#11243c',s*t*r,plan.rise*t+localChord*(plan.thickness*.51+(plan.camber??0))+.0015,plan.root+t*plan.sweep+localChord*.38,r*.329,localChord*.32,s<0)
-    label.rotation.y=-s*Math.atan2(plan.sweep+plan.chord*(plan.tip-1)*.37,r)
-    label.rotation.z=Math.atan2(s*plan.rise,r)
-    panel(body,plan,s,rootHeight,0,.166,m.white)
-    const flap=panel(main,plan,s,rootHeight,.168,.479,m.white)
-    const roll=panel(main,plan,s,rootHeight,.482,.936,m.accent)
-    panel(body,plan,s,rootHeight,.937,1,m.accent)
+    foil(wing,wingPaint,plan,s)
+    panel(body,plan,s,rootHeight,0,.166,wingPaint)
+    const flap=panel(main,plan,s,rootHeight,.168,.479,wingPaint)
+    const roll=panel(main,plan,s,rootHeight,.482,.936,wingPaint)
+    panel(body,plan,s,rootHeight,.937,1,wingPaint)
     surfaces.push({pivot:flap,control:'flap',sign:1},{pivot:roll,control:'z',sign:-s})
     for(const pos of [.245,.39,.553,.77,.869]){
       const cc=plan.chord*(1+(plan.tip-1)*pos)

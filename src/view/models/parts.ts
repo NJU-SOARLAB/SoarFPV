@@ -81,29 +81,18 @@ export function ball(g:T.Object3D,m:T.Material,x:number,y:number,z:number,w:numb
   mesh.scale.set(w,h,d)
   return mesh
 }
-export function decal(g:T.Object3D,text:string,color:string,x:number,y:number,z:number,width:number,height:number,flip=false){
-  const canvas=document.createElement('canvas')
-  canvas.width=512;canvas.height=128
-  const c=canvas.getContext('2d')!
-  c.fillStyle=color;c.textAlign='center';c.font='italic 1000 112px sans-serif'
-  c.fillText(text,256,105,501)
-  const map=new T.CanvasTexture(canvas)
-  map.anisotropy=8;map.colorSpace=T.SRGBColorSpace
-  const m=new T.MeshStandardMaterial({map,transparent:true,alphaTest:.25,roughness:.6,side:T.DoubleSide})
-  const mesh=part(g,new T.PlaneGeometry(width,height),m,x,y,z)
-  mesh.rotation.x=-Math.PI/2
-  if(flip)mesh.rotateZ(Math.PI)
-  return mesh
-}
-
 // Join adjacent parametric rows. Rings have duplicated seams for continuous UVs.
-export function skin(rows:number,columns:number,fn:(u:number,v:number)=>Vec){
+export function skin(rows:number,columns:number,fn:(u:number,v:number)=>Vec,wrap?:(u:number,v:number,upper:boolean)=>[number,number]){
   const vtx:number[]=[],idx:number[]=[],uv:number[]=[]
-  for(let i=0;i<=rows;i++)for(let j=0;j<=columns;j++){
-    const k=i*(columns+1)+j
-    const u=i/rows,v=j/columns
-    vtx.push(...fn(u,v));uv.push(u,v)
-    if(i<rows&&j<columns)idx.push(k,k+1,k+columns+1,k+columns+1,k+1,k+columns+2)
+  const stride=columns+1+Number(!!wrap)
+  for(let i=0;i<=rows;i++)for(let j=0;j<stride;j++){
+    const k=i*stride+j
+    // Split the aft seam into independent top and bottom UV rows. No
+    // triangle should interpolate across the unused part of an atlas.
+    const top=j<=columns/2
+    const u=i/rows,v=(j-Number(!!wrap&&!top))/columns
+    vtx.push(...fn(u,v));uv.push(...(wrap?wrap(u,v,top):[u,v]))
+    if(i<rows&&j<stride-1&&!(wrap&&j===columns/2))idx.push(k,k+1,k+stride,k+stride,k+1,k+stride+1)
   }
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(vtx,3))
@@ -123,7 +112,13 @@ export function hull(g:T.Object3D,m:T.Material,sections:Station[],squareness=.82
   }),m)
 }
 
-export type WingPlan = {hinge?:number;root:number;span:number;chord:number;tip:number;sweep:number;rise:number;thickness:number;camber?:number}
+export type WingPlan = {wrap?:boolean;hinge?:number;root:number;span:number;chord:number;tip:number;sweep:number;rise:number;thickness:number;camber?:number}
+export function foilUV(side:number,start:number,end:number,leading:number,trailing:number){
+  return (u:number,v:number,upper:boolean):[number,number]=>{
+    const chord=mix(leading,trailing,(1-Math.cos(v*2*Math.PI))*.5)
+    return [.5+.5*side*mix(start,end,u),upper?1-.5*chord:.5*chord]
+  }
+}
 // Modified NACA four-digit thickness along swept, tapered panels.
 export function foil(g:T.Object3D,m:T.Material,p:WingPlan,side:number,u0=0,u1=1,inflate=0){
   return part(g,skin(Math.ceil((u1-u0)*18)+2,44,(raw,v)=>{
@@ -134,7 +129,7 @@ export function foil(g:T.Object3D,m:T.Material,p:WingPlan,side:number,u0=0,u1=1,
     const cut=p.hinge?clamp((p.hinge-t)*90):1
     const h=(v<.5?1:-1)*(Math.max(0,thick)*chord*cap+inflate)*cut+4*(p.camber??0)*t*(1-t)*chord
     return [side*p.span*u,p.rise*u+h,p.root+p.sweep*u+t*chord]
-  }),m)
+  },p.wrap?foilUV(side,u0,u1,0,p.hinge??1):undefined),m)
 }
 export function blade(g:T.Object3D,m:T.Material,r:number,chord:number,start=.12,end=1,twist=.47){
   return part(g,skin(16,12,(u,v)=>{
