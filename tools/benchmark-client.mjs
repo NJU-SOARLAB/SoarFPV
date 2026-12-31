@@ -46,10 +46,24 @@ export async function benchmark({
   })
   const controls = new Inputs()
   const device = await requestGpu()
+  const loading = performance.now()
   await loadTerrain(place)
+  const siteReady = performance.now()
   const game = new Game(device, new Site(place, frame), controls, 'free')
-  await game.launch()
+  const built = performance.now()
+  let assetsReady
+  await game.launch((_, done, total) => {
+    if (total && done === total) assetsReady = performance.now()
+  })
   cancelAnimationFrame(game.frameHandle)
+  const launched = performance.now()
+  const startupMs = {
+    terrain: +(siteReady - loading).toFixed(1),
+    buildScene: +(built - siteReady).toFixed(1),
+    assets: +(assetsReady - built).toFixed(1),
+    firstFrame: +(launched - assetsReady).toFixed(1),
+    total: +(launched - loading).toFixed(1),
+  }
   const { renderer, canvas } = game
   if (canvas.width !== width || canvas.height !== height)
     throw Error('Unexpected render size ' + canvas.width + '×' + canvas.height)
@@ -172,6 +186,7 @@ export async function benchmark({
     cycles,
     sampleEvery,
     pipeline,
+    startupMs,
     adapter: { vendor, architecture, description, isFallbackAdapter },
     fps: +((cycles * 1000) / (last - first)).toFixed(2),
     completedFps: +((cycles * 1000) / (drained - first)).toFixed(2),
