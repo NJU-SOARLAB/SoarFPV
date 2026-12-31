@@ -59,7 +59,7 @@ The [six-degree-of-freedom model](docs/flight-model.md) integrates at 120 Hz. Ma
 | **Port Meridian** | **Night Grid** |
 | ![Harbour](public/previews/docks.webp) | ![City at night](public/previews/metro.webp) |
 
-All eight cards use in-engine renders. Both indoor sites accept three- and five-inch quads. The Yosemite and Utah sites use USGS 3DEP heights and USDA NAIP imagery from 2024. Runways and obstacle layouts are fictional. See [sources and licences](docs/assets.md) and the [Meshy and Blender comparison](docs/mesh-comparison.md).
+All eight cards use in-engine renders. Both indoor sites accept three- and five-inch quads. The Yosemite and Utah sites use USGS 3DEP heights and USDA NAIP imagery from 2024. Runways and obstacle layouts are fictional. See [the terrain comparison](docs/terrain-comparison.md), [sources and licences](docs/assets.md), and the [Meshy and Blender comparison](docs/mesh-comparison.md).
 
 ## Pilot controls
 

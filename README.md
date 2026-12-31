@@ -59,7 +59,7 @@ npm run dev
 | **临港日落 · 吊机堆场** | **星港夜航 · 城市高架** |
 | ![临港日落](public/previews/docks.webp) | ![星港夜航](public/previews/metro.webp) |
 
-以上预览均由游戏引擎渲染。两张室内地图开放给 3 寸和 5 寸四轴。两张实测地形地图使用 USGS 3DEP 高程和 USDA NAIP 2024 航拍图，包含整平跑道和虚构场景。详见[署名、许可与制作流程](docs/assets.md)及 [Meshy 与 Blender 的同棚对比](docs/mesh-comparison.md)。
+以上预览均由游戏引擎渲染。两张室内地图开放给 3 寸和 5 寸四轴。两张实测地形地图使用 USGS 3DEP 高程和 USDA NAIP 2024 航拍图，包含整平跑道和虚构场景。详见[山体和远景前后对照](docs/terrain-comparison.md)、[署名、许可与制作流程](docs/assets.md)及 [Meshy 与 Blender 的同棚对比](docs/mesh-comparison.md)。
 
 ## 操作与标定
 
