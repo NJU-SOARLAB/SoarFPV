@@ -202,18 +202,37 @@ async function start(action:'go'|'create'|'join'){
   pending=true
   const ctx=getAudio()
   let device:GPUDevice|undefined
+  const progress=(message:string,done?:number,total?:number)=>{
+    if(id!==epoch||modal!=='loading')return
+    const label=$('#load-label',dialog)
+    const bar=$<HTMLProgressElement>('#load-progress',dialog)
+    label.textContent=message
+    bar.setAttribute('aria-label',message)
+    if(done!==undefined&&total){
+      bar.max=total
+      bar.value=done
+      $('#load-units',dialog).textContent=done+' / '+total
+    }else{
+      bar.removeAttribute('value')
+      $('#load-units',dialog).textContent=''
+    }
+  }
   try{
-    modalBox('loading',multi?tr('正在连接房间'):tr('正在准备飞行'),`<div class="load-state">${logo}<p>${multi?tr('同步场地、机型和飞手信息…'):tr('正在加载 ')+tr(p.name)+' · '+f.name}</p></div><button class="secondary wide" data-do="leave">${tr('取消')}</button>`,false)
+    modalBox('loading',multi?tr('正在连接房间'):tr('正在准备飞行'),`<div class="load-state">${logo}<p>${multi?tr('同步场地、机型和飞手信息…'):tr('正在加载 ')+tr(p.name)+' · '+f.name}</p></div><div class="load-label"><span id="load-label"></span><span id="load-units"></span></div>
+    <progress id="load-progress"></progress><button class="secondary wide" data-do="leave">${tr('取消')}</button>`,false)
+    progress(tr('连接 WebGPU 设备'))
     const {requestGpu}=await import('./view/gpu')
     device=await requestGpu()
     if(id!==epoch)return
     let frame=f,loc=p
     if(multi){
+      progress(tr('正在连接房间'))
       const room=action==='create'?await net.create({alias:prefs.alias.trim(),map:p.id,airframe:f.id,mode}):await net.join(code.trim(),prefs.alias.trim())
       if(id!==epoch)return
       frame=frameById(room.airframe)!;loc=placeById(room.map)!
       mode=room.mode
     }
+    progress(loc.dem?tr('读取地形高程'):tr('准备飞行场地'))
     const [{Game}]=await Promise.all([import('./view/game'),loadDEM(loc)])
     if(id!==epoch)return
     const site=new Site(loc,frame)
@@ -228,7 +247,7 @@ async function start(action:'go'|'create'|'join'){
       leave()
       recovery(tr('WebGPU 连接已中断'),multi?tr('已退出对局。请重新加入房间。'):tr('本次飞行已结束。重新载入将申请新的显卡连接。'),multi)
     }
-    await g.launch()
+    await g.launch(progress)
     if(id!==epoch)return
     pending=false
     if(net.state){net.ready();roomView(net.state)}

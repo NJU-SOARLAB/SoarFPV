@@ -66,7 +66,6 @@ export class Stage extends T.Scene {
     }
     this.decor=new Scenery(site,quality,this.assets)
     this.library=new Library(site,quality,this.decor.visibility,this.assets)
-    this.assets.add(this.library.ready)
     this.add(this.library)
     airfield(this.decor)
     if(showGates){

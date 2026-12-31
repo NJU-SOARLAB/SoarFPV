@@ -84,7 +84,6 @@ export class Library extends T.Group {
   private loader=new GLTFLoader()
   private batches=new Map<string,Batch>()
   private last=new T.Vector3(Infinity,Infinity,Infinity)
-  readonly ready:Promise<void>
   private expired=false
   private readonly rockIds=new Set<string>()
   private indexData?:Promise<Record<string,[number[],number[]]>>
@@ -92,7 +91,7 @@ export class Library extends T.Group {
     super()
     for(const prop of site.props)this.collect(prop)
     this.extras()
-    this.ready=Promise.all([...this.batches].map(([name,batch])=>this.load(name,batch))).then(()=>{})
+    for(const [name,batch] of this.batches)assets.add(this.load(name,batch))
   }
   private addModel(id:string,x:number,y:number,z:number,w:number,h:number,d:number,yaw=0,distance=230,variation=1,budget=256){
     let batch=this.batches.get(id)

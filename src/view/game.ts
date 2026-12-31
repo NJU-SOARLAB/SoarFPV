@@ -98,9 +98,15 @@ export class Game {
     this.renderer.setSize(w,h,false)
     this.hud.resize(w,h)
   }
-  async launch(){
-    await Promise.all([this.renderer.prepare(),this.scene.assets.ready(),this.aircraft.ready,this.ghost?.ready,...[...this.remote.values()].map(m=>m.ready)])
+  async launch(progress?:(message:string,done?:number,total?:number)=>void){
+    this.scene.assets.add(this.aircraft.ready)
+    if(this.ghost)this.scene.assets.add(this.ghost.ready)
+    for(const model of this.remote.values())this.scene.assets.add(model.ready)
+    await Promise.all([this.renderer.prepare(),this.scene.assets.ready((done,total)=>{
+      if(!this.disposed)progress?.(tr('加载模型与材质'),done,total)
+    })])
     if(this.disposed)return
+    progress?.(tr('编译 WebGPU 着色器'))
     this.environment=environment(this.renderer)
     this.scene.environment=this.environment.texture
     this.camera.follow(this.ship,0,prefs,this.aiming)
@@ -109,6 +115,7 @@ export class Game {
     await this.renderer.compileAsync(this.scene,this.camera)
     if(this.disposed)return
     if(this.scene.quality==='high'){
+      progress?.(tr('准备首帧和飞行仪表'))
       this.lens=opticalPass(this.renderer,this.scene,this.camera)
       this.lens.render()
       await this.renderer.device.queue.onSubmittedWorkDone()

@@ -270,6 +270,11 @@ test('a cancelled launch cannot take over a subsequent flight',async({page})=>{
   await home(page,{quality:'medium'})
   await page.click('[data-do=go]')
   await request
+  await expect(page.locator('#load-label')).toHaveText('Loading models and materials')
+  await expect(page.locator('#load-units')).toHaveText(/\d+ \/ \d+/)
+  const fraction=await page.locator('#load-progress').evaluate(el=>(el as HTMLProgressElement).position)
+  expect(fraction).toBeGreaterThanOrEqual(0)
+  expect(fraction).toBeLessThan(1)
   await page.click('dialog [data-do=leave]')
   await expect(page.locator('.landing')).toBeVisible()
   await page.click('[data-do=go]')

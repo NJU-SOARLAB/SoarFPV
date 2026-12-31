@@ -56,7 +56,15 @@ export class Resources {
   }
   keep(id:string,t:T.Texture){this.files.set(id,t);return t}
   add(promise:Promise<void>){this.loading.push(promise)}
-  ready(){return Promise.all(this.loading)}
+  async ready(report?:(done:number,total:number)=>void){
+    const count=this.loading.length
+    let loaded=0
+    report?.(loaded,count)
+    await Promise.all(this.loading.map(async job=>{
+      await job
+      report?.(++loaded,count)
+    }))
+  }
   dispose(){this.files.forEach(t=>t.dispose());this.files.clear()}
 }
 
