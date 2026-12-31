@@ -4,6 +4,11 @@ export async function loadDEM(place:Locale){
   if(!place.dem||hasDEM(place.id))return
   const response=await fetch('./dem/'+place.id+'.gz')
   if(!response.ok||!response.body)throw new Error('地形下载失败，请重试')
-  const decoded=response.body.pipeThrough(new DecompressionStream('gzip'))
-  registerDEM(place.id,new Uint8Array(await new Response(decoded).arrayBuffer()))
+  // Some static servers assign Content-Encoding to .gz. The browser already
+  // decoded those responses. Inspect the gzip header, not the URL.
+  const bytes=new Uint8Array(await response.arrayBuffer())
+  const data=bytes[0]===31&&bytes[1]===139 ? new Uint8Array(await new Response(
+    new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+  ).arrayBuffer()):bytes
+  registerDEM(place.id,data)
 }

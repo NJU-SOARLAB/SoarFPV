@@ -1,0 +1,175 @@
+import {tr, isEnglish, language} from './i18n'
+import { fleet, types, type Frame, wingspeed, spanLabel } from '../sim/fleet'
+import { places, type Locale } from '../world/terrain'
+import { modes, saved, scoreKey, fmtTime, type Solo, type RecordBook } from '../sim/mission'
+import { ROUND_RULES, MAX_PLAYERS } from '../net/protocol'
+import type { RoomState, Mode } from '../net/protocol'
+import { button, choices, devices, esc, icon, img, logo, planeLabel, prefs, slider, toggle, views, wordmark } from './common'
+import type { Inputs } from '../sim/input'
+
+export type Page='home'|'fleet'|'maps'|'online'
+const tabs={home:'飞行大厅',fleet:'机库',maps:'地图',online:'联机对战'}
+export function header(page:Page,controls:Inputs){
+  return `<header class="topbar">
+  <button class="brand" data-do="home" aria-label="${tr('SoarFPV 飞行大厅')}">${logo}<b>SOAR <em>LAB</em></b></button>
+  <nav>${Object.entries(tabs).map(([key,name])=>`<button data-do="${key}" ${key===page?'aria-current="page"':''}>${tr(name)}</button>`).join('')}</nav>
+  <div class="tools">
+  <button class="device-btn" data-do="controls" title="${tr('控制器与标定')}">${icon('gamepad',21)} <span>${controls.device==='gamepad'?tr('遥控器'):tr(devices[controls.device])}</span></button>
+  ${button(prefs.muted?'mute':'volume','mute',prefs.muted?tr('开启声音'):tr('静音'))}
+  ${button('settings','options',tr('飞行设置'))}
+  ${button(document.fullscreenElement?'min':'max','full',tr('切换全屏'))}
+  </div></header>`
+}
+export const modesList=['free','school','trial','target'] as const
+const subtitle=(p:Locale)=>isEnglish()?p.indoor?'Indoor · 3″ / 5″':p.dem?'USGS · 3DEP':p.night?'Night flight':'Outdoor':p.sub
+export function setupCards(f:Frame,p:Locale,online=false) {
+  return `<button class="setup vehicle" data-do="fleet"><span class="eyebrow">${tr('飞行器')}</span><b>${f.name}</b><small>${planeLabel(f)}</small>${img(f.id)}${icon('open',16)}</button>
+    <button class="setup location" data-do="maps">${img(p.id)}<span class="eyebrow">${tr('飞行场地')}</span><b>${tr(p.name)}</b><small>${subtitle(p)}</small>${icon('open',16)}</button>
+    ${online?'':`<button class="setup conditions" data-do="options"><span class="eyebrow">${tr('飞行设置')}</span><b>${prefs.assist?tr('自稳'):tr('手动')} · ${prefs.camera==='fpv'?'FPV':tr(views[prefs.camera])}</b><small>${prefs.mode==='free'?(prefs.air?tr('空中起飞'):tr('冷启动')):prefs.mode==='school'?tr('冷启动'):tr('空中起飞')}　${!p.indoor&&prefs.wind?prefs.wind+' m/s':tr('无风')}</small>${icon('open',16)}</button>`}`
+}
+export function home(f:Frame,p:Locale) {
+  const mode=prefs.mode
+  const record=saved<RecordBook|null>(scoreKey(mode,p.id,f.id),null)
+  return `<div class="landing">
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="masthead">${wordmark}<small>${tr('无人机飞行模拟器')}</small></div>
+        <div class="playlist" aria-label="${tr('单人模式')}">${modesList.map(k=>`<button data-mode="${k}" aria-pressed="${mode===k}">
+            ${icon(modes[k].icon,23)}<strong>${tr(modes[k].title)}</strong><span>${icon('right',17)}</span></button>`).join('')}</div>
+        <div class="mode-desc">${record?icon('trophy',16)+tr(' 个人最佳　')+fmtTime(record.best):tr(modes[mode].desc)}</div>
+      </div>
+      <button class="link-room" data-do="online">${icon('users',17)} ${tr('加入房间')} ${icon('right',15)}</button>
+    </section>
+    <section class="preflight" aria-label="${tr('本次飞行')}">
+      ${setupCards(f,p)}
+      <button class="launch" data-do="go">${icon('navigate',30)}<b>${tr('开始飞行')}</b><kbd>↵</kbd></button>
+    </section>
+    <footer class="bottombar">
+      <button data-do="help">${icon('keyboard',16)} ${tr('操作指南')} <kbd>H</kbd></button>
+      <button data-do="controls">${icon('sliders',15)} ${tr('手柄标定')}</button>
+      <a href="https://github.com/NJU-SOARLAB/SoarFPV" target="_blank" rel="noopener noreferrer">GPLv3　·　GitHub ${icon('open',14)}</a>
+    </footer></div>`
+}
+export function title(kicker:string,name:string,back='back'){
+  return `<div class="section-title">${button('back',back,tr('返回'),'back-btn')}<h1>${name}</h1><span class="eyebrow">${kicker}</span></div>`
+}
+export function hangar(f:Frame) {
+  return `<section class="subpage hangar">
+    ${title('HANGAR / 09',tr('选择飞行器'))}
+    <div class="hangar-grid">
+      <section class="browser">
+        ${choices('type',f.kind,types)}
+        ${fleet.filter(other=>other.kind===f.kind).map(o=>`<button class="craft-row" data-plane="${o.id}" aria-pressed="${f.id===o.id}">
+          ${img(o.id)}<span><b>${o.name}</b><small>${planeLabel(o)}</small></span>${icon(o.id===f.id?'check':'right',18)}</button>`).join('')}
+      </section>
+      <div class="display-case">
+        <div class="instrument-lines"></div>
+        <div class="model-name"><span class="eyebrow">${tr(types[f.kind])}　 /　${tr(f.role)}</span><h2>${f.name}</h2></div>
+        <canvas id="studio" aria-label="${tr('拖动旋转，滚轮缩放')}"></canvas>
+        <div class="rotate-note">${icon('orbit',16)} ${tr('拖动旋转 · 滚轮缩放')}</div>
+        <div class="specs">
+          <div><span>${tr('起飞重量')}</span><strong>${Math.round(f.mass*1000)} <small>g</small></strong></div>
+          <div><span>${tr(spanLabel(f).split(' ')[0])}</span><strong>${Math.round(f.span*1000)} <small>mm</small></strong></div>
+          <div><span>${tr('静推重比')}</span><strong>${(f.thrust/(f.mass*9.80665)).toFixed(1)} <small>∶ 1</small></strong></div>
+          <div><span>${f.kind==='wing'?tr('失速估算'):tr('最高转速')}</span><strong>${f.kind==='wing'?wingspeed(f).toFixed(1):f.maxRPM} <small>${f.kind==='wing'?'m/s':'rpm'}</small></strong></div>
+        </div>
+      </div>
+    </div>
+    <div class="bottom-action"><p>${tr(f.notes)}</p><button class="primary" data-do="select">${tr('选用')} ${tr(f.title)} ${icon('check',19)}</button></div>
+  </section>`
+}
+export function maps(p:Locale) {
+  return `<section class="subpage map-browser">
+    ${title('FLIGHT SITES / 08',tr('选择飞行场地'))}
+    <div class="map-grid">${places.map(place=>`<button class="map-card" data-map="${place.id}" aria-pressed="${place.id===p.id}">
+      ${img(place.id)}<span class="map-flag">${place.indoor?tr('室内'):place.dem?tr('3DEP 实测地形'):place.night?tr('夜间'):tr('室外')}</span>
+      <span class="map-caption"><b>${tr(place.name)}</b><small>${subtitle(place)}</small></span>
+      ${place.id===p.id?`<i>${icon('check',19)}</i>`:''}
+    </button>`).join('')}</div>
+    <div class="bottom-action"><p>${tr(p.notes)} ${p.indoor?tr('仅限 3″ 和 5″ 多旋翼。'):''}</p><button class="primary" data-do="select">${tr('选择场地')} ${icon('check',19)}</button></div>
+  </section>`
+}
+export function settings(f:Frame,p:Locale,inGame=false) {
+  const quality={low:tr('性能'),medium:tr('均衡'),high:tr('极高')}
+  return `<div class="settings">
+    <h3>${tr('语言')}</h3>
+    ${choices('language',language,{auto:tr('跟随系统'),zh:'简体中文',en:'English'})}
+    <h3>${tr('视角与操纵')}</h3>
+    ${choices('camera',prefs.camera,views)}
+    ${toggle('assist',tr('自稳辅助'),prefs.assist,f.kind==='wing'?tr('松杆回平，辅助协调转弯'):tr('松杆回平，油门居中保持升降率为零'))}
+    ${!inGame&&prefs.mode==='free'?toggle('air',tr('直接在空中开始'),prefs.air,tr('关闭时从地面完成冷启动')):''}
+    ${slider('fov',tr('FPV 水平视场角'),prefs.fov,70,135,'°')}
+    ${slider('tilt',tr('FPV 相机上仰角'),prefs.tilt??f.tilt,-12,55,'°')}
+    ${slider('rates',tr('摇杆灵敏度'),prefs.rates,30,150,'%')}
+    ${!inGame?`<h3>${tr('画面与环境')}</h3>
+      ${choices('quality',prefs.quality,quality)}
+      ${p.indoor?`<div class="muted">${tr('室内场地无风')}</div>`:slider('wind',tr('风速'),prefs.wind,0,10,' m/s',.5)+slider('windDirection',tr('风吹向'),prefs.windDirection,0,355,'°',5)}
+      ${toggle('ghost',tr('个人最佳影子'),prefs.ghost,tr('穿门计时中显示同场地、同机型的最佳航迹'))}`:''}
+    ${toggle('fps',tr('显示帧率'),prefs.fps)}
+    ${slider('volume',tr('音量'),prefs.volume,0,100,'%')}
+  </div>`
+}
+export function manual() {
+  const key=(comb:string,info:string)=>`<div>${comb.split(' ').map(k=>`<kbd>${k}</kbd>`).join(' ')}<span>${info}</span></div>`
+  return `<div class="manual">
+  <h3>${tr('首次起飞')}</h3>
+  <p>${tr('按')} <kbd>Enter</kbd> ${tr('连续完成通电、自检和解锁。手动启动用')} <kbd>B</kbd> ${tr('通电，等自检结束，再按')} <kbd>E</kbd>${tr('。启动期间油门保持最低，等待“已解锁”或动力运行提示。')}</p>
+  <p><b>${tr('多旋翼 / 直升机')}</b>　${tr('按住 W 爬升，自稳模式松开后悬停。按 ↑ 低头前飞。手动模式下用 W / S 增减油门或总距，松开时保持当前值。')}</p>
+  <p><b>${tr('固定翼')}</b>　${tr('按住 W 滑跑，速度足够后轻按 ↓ 抬头。落地前减速对正跑道，轻拉杆接地，再按 G 刹车。')}</p>
+  <h3>${tr('键盘')}</h3><div class="key-list">
+    ${key('W S',tr('增加 / 减小油门'))}${key('A D',tr('向左 / 向右偏航'))}
+    ${key('↑ ↓',tr('低头 / 抬头'))}${key('← →',tr('左右横滚'))}
+    ${key('C',tr('切换三种视角'))}${key('M',tr('自稳 / 手动'))}
+    ${key('R',tr('重新开始 / 复位'))}${key(tr('空格'),tr('发射'))}
+    ${key('0 5',tr('油门归零 / 居中'))}${key('F G',tr('襟翼 / 按住刹车'))}
+    ${key('Shift',tr('按住加大舵量'))}${key('U',tr('显示 / 隐藏仪表'))}
+    ${key('P Esc',tr('暂停 / 菜单'))}${key('X V',tr('全屏 / 静音'))}
+  </div>
+  <h3>${tr('手柄与触屏')}</h3>
+  <p>${tr('默认美国手。左杆控制油门和偏航，右杆控制俯仰和横滚。先在系统里连接蓝牙或 USB 设备，按一下按键，再到“手柄标定”选择设备。弹簧回中手柄在解锁前请持续拉低左杆。')}</p>
+  <p>${tr('穿门时，黄绿色是当前门，青色是下一门。打靶和对战沿机头方向发射，准星会根据相机上仰角偏移。线上菜单不会暂停其他人的对局。')}</p>
+  </div>`
+}
+export function online(mode:Mode,f:Frame,p:Locale,code:string) {
+  const rules=ROUND_RULES[mode]
+  return `<section class="subpage multiplayer">
+   ${title('MULTIPLAYER',tr('联机对战'),'home')}
+   <div class="network-grid">
+    <section class="host-form">
+     ${choices('online',mode,{race:tr('联网竞速'),battle:tr('空中对战')})}
+     <h2>${icon(modes[mode].icon,32)}${tr(modes[mode].title)}</h2>
+     <p>${mode==='race'?tr('顺向穿越全部赛门，率先完成 ')+rules.target+tr(' 圈获胜。'):tr('击中对手 4 次得 1 分，率先拿到 ')+rules.target+tr(' 分获胜。')} ${rules.seconds/60} ${tr('分钟限时，2–')}${MAX_PLAYERS} ${tr('人。')}</p>
+     <div class="host-setup">${setupCards(f,p,true)}</div>
+     <button data-do="create" class="primary">${icon('plus')} ${tr('创建房间')}</button>
+    </section>
+    <section class="join-form">
+     <label>${tr('飞手昵称')}<input maxlength="16" autocomplete="off" id="alias" value="${esc(prefs.alias)}" placeholder="${tr('输入昵称')}"></label>
+     <div class="join-rule"></div><h3>${icon('users')} ${tr('已有房间码')}</h3>
+     <label>${tr('房间码')}<input maxlength="6" autocomplete="off" id="code" value="${esc(code)}" placeholder="${tr('6 位房间码')}" autocapitalize="characters"></label>
+     <button data-do="join" class="secondary">${tr('加入房间')} ${icon('arrow')}</button>
+     <small>${tr('同一房间使用相同机型和场地，飞手昵称仅在对局中展示。')}</small>
+    </section>
+   </div>
+  </section>`
+}
+export const colours=['#d7ff37','#ff744e','#45dfff','#fb71cd','#fbb42b','#a798ff','#43ff99','#fbfaff']
+export function standings(room:RoomState,me:string) {
+  return room.players.map((p,i)=>`<div class="standing ${me===p.id?'me':''}"><span>${(i+1).toString().padStart(2,'0')}</span>
+    <b>${esc(p.alias)} ${me===p.id?tr('· 你'):''}</b><small>${room.host===p.id?tr('房主'):''}</small>
+    <span>${room.mode==='race'?p.finish!==null?fmtTime(p.finish):p.laps+tr(' 圈 · ')+p.next+tr(' 门'):p.score+tr(' 分 · ')+p.deaths+tr(' 次坠机')}</span></div>`).join('')
+}
+export function waiting(room:RoomState,id:string,ready:boolean){
+  const host=room.host===id
+  const f=fleet.find(x=>x.id===room.airframe)!,p=places.find(x=>x.id===room.map)!
+  const winner=room.players.find(x=>x.id===room.winner)
+  const result=room.phase==='result'
+  return `<div class="waiting">
+  <div class="room-top"><div><span class="eyebrow">${result?tr('本局结束'):tr('房间码')}</span><h2>${result?winner?esc(winner.alias)+tr(' 获胜'):tr('平局'):room.code}</h2></div>
+    ${result?'':button('copy','copy',tr('复制房间码'))}</div>
+  <p>${tr(modes[room.mode].title)}　·　${tr(p.name)}　·　${f.name}</p>
+  <div class="roster">${standings(room,id)}</div>
+  <p>${room.players.length} / ${MAX_PLAYERS} ${tr('人')}　${room.players.length<2?tr('等待另一位飞手加入'):host?tr('可以开始比赛'):tr('等待房主开始')}</p>
+  <div class="dialog-actions"><button class="secondary" data-do="leave">${tr('退出房间')}</button>
+    ${host?`<button class="primary" data-do="match" ${room.players.length<2||!ready?'disabled':''}>${ready?result?tr('再来一局'):tr('开始比赛'):tr('加载场景…')}</button>`:''}</div>
+  </div>`
+}

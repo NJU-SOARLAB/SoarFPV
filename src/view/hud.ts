@@ -1,0 +1,274 @@
+import {tr} from '../ui/i18n'
+import { Vector3, type PerspectiveCamera } from 'three'
+import { attitude } from '../sim/aero'
+import type { Flight } from '../sim/flight'
+import type { Mission } from '../sim/mission'
+import { fmtTime } from '../sim/mission'
+import type { Site } from '../world/site'
+import type { Inputs } from '../sim/input'
+import { clamp, DEG } from '../sim/math'
+import type { ArenaClient } from '../net/client'
+import { colours } from '../ui/lobby'
+import { prefs } from '../ui/common'
+import { wingspeed } from '../sim/fleet'
+
+const lime='#dbff39',cyan='#70eaff',white='#f3fbff',danger='#ff6748'
+const mono='"IBM Plex Mono",monospace',sport='"Barlow Condensed",sans-serif'
+const card='rgba(8,16,20,.65)'
+const forward=new Vector3(), marker=new Vector3(),local=new Vector3()
+export type HudFrame={
+  ship:Flight; camera:PerspectiveCamera; controls:Inputs; mission?:Mission; net?:ArenaClient
+  fps:number; seconds:number; hit:number; damage:number;gateFx:number; aiming:boolean
+}
+export function stall(ship:Flight) {
+  const f=ship.f
+  return f.kind==='wing'&&!ship.dyn.onGround&&ship.agl>.75&&(ship.dyn.separation>.19||ship.dyn.bodyAir.length()<wingspeed(f)*1.04)
+}
+export class Instruments {
+  private g:CanvasRenderingContext2D
+  private w=0
+  private h=0
+  private small=false
+  private ratio=1
+  constructor(readonly canvas:HTMLCanvasElement,readonly site:Site){
+    this.g=canvas.getContext('2d')!
+  }
+  resize(w:number,h:number){
+    this.w=w;this.h=h
+    this.small=w<770||h<481
+    this.ratio=Math.min(devicePixelRatio,2)
+    this.canvas.width=w*this.ratio;this.canvas.height=h*this.ratio
+    this.g.setTransform(this.ratio,0,0,this.ratio,0,0)
+  }
+  private txt(s:string,x:number,y:number,px=13,c=white,align:CanvasTextAlign='center',font=mono,weight=500){
+    const g=this.g
+    g.textAlign=align;g.textBaseline='middle';g.fillStyle=c
+    g.font=weight+' '+px+'px '+font
+    g.fillText(s,x,y)
+  }
+  private rect(x:number,y:number,w:number,h:number,c=card,r=6) {
+    const g=this.g;g.fillStyle=c
+    g.beginPath();g.roundRect(x,y,w,h,r);g.fill()
+  }
+  private line(x:number,y:number,x2:number,y2:number,c=white,width=1.4){
+    const g=this.g
+    g.beginPath();g.moveTo(x,y);g.lineTo(x2,y2);g.strokeStyle=c;g.lineWidth=width;g.stroke()
+  }
+  private circle(x:number,y:number,r:number,c=white,width=1.45,a=0,b=Math.PI*2) {
+    const g=this.g;g.beginPath();g.arc(x,y,r,a,b);g.strokeStyle=c;g.lineWidth=width;g.stroke()
+  }
+  private compass(heading:number){
+    const g=this.g,cx=this.w*.5,base=this.small?44:27,step=this.small?2.05:3.22
+    const size=this.small?36:51
+    g.save();g.translate(cx,base)
+    const marks=['N','NE','E','SE','S','SW','W','NW']
+    for(let d=Math.floor((heading-size)/5)*5;d<=heading+size;d+=5) {
+      const x=(d-heading)*step,degrees=(d+720)%360
+      if(Math.abs(x)<29)continue
+      this.line(x,-3,x,d%15===0?6:1,white,1.2)
+      if(degrees%15===0)this.txt(degrees%45===0?marks[degrees/45]:String(degrees),x,16,11)
+    }
+    this.rect(-25,-11,50,24,'#0e191bba',4)
+    this.txt(String((Math.round(heading)+360)%360).padStart(3,'0')+'°',0,1,14,lime)
+    this.line(-4,17,0,21,lime,2);this.line(4,17,0,21,lime,2)
+    g.restore()
+  }
+  private horizon(roll:number,pitch:number,cam:PerspectiveCamera){
+    const g=this.g
+    const y=this.h*.5+clamp(Math.tan(pitch)*.5/Math.tan(cam.fov*.5*DEG),-.41,.41)*this.h
+    const span=Math.min(this.w*.133,182)
+    if(!Number.isFinite(y))return
+    g.save();g.translate(this.w*.5,this.h*.5);g.rotate(roll);g.translate(0,y-this.h*.5)
+    g.globalAlpha=.81
+    for(const sign of [-1,1]){
+      this.line(span*sign,0,span*.53*sign,0,white,1.35)
+      this.line(span*sign,0,span*sign,6,white)
+      if(!this.small)for(const offset of [-1,1]){
+        const dy=offset*(this.h*.5)*Math.tan(10*DEG)/Math.tan(cam.fov*.5*DEG)
+        this.line(span*sign*.76,dy,span*.5*sign,dy,'#ffffff89')
+        this.txt(offset===1?'−10':'10',span*.85*sign,dy,10,'#ffffffe8')
+      }
+    }
+    g.restore()
+  }
+  private tape(value:number,unit:string,caption:string,side:-1|1) {
+    const g=this.g
+    const cx=side<0?this.small?43:76:this.w-(this.small?43:76),cy=this.h*.5
+    const span=this.small?45:96
+    const tick=unit==='m'?(value>80?5:1):5
+    const width=this.small?65:88
+    const decimals=unit==='m'&&value<99?1:0
+    g.save();g.translate(cx,cy)
+    if(!this.small){
+      for(let j=-8;j<10;j++){
+        const m=(Math.floor(value/tick)+j)*tick,dy=(value-m)*14/tick
+        if(m<0||Math.abs(dy)>span||Math.abs(dy)<22)continue
+        this.line(-36*side,dy,(m%(5*tick)===0?-18:-28)*side,dy,'#ffffffcc',1.3)
+        if(m%(5*tick)===0)this.txt(String(m),side*4,dy,11)
+      }
+    }
+    this.rect(-width*.5,-18,width,36,card,5)
+    this.txt(value.toFixed(decimals),0,0,this.small?25:29,white,'center',sport,700)
+    this.txt(caption+' '+unit,0,this.small?29:span+16,this.small?11:13,white,'center','system-ui',650)
+    g.restore()
+  }
+  private tag(camera:PerspectiveCamera,pos:Vector3,label:string,colour:string,radius:number,highlight=true){
+    const g=this.g
+    local.copy(pos).applyMatrix4(camera.matrixWorldInverse)
+    const behind=local.z>=0
+    const m=marker.copy(pos).project(camera)
+    const w=this.w,h=this.h
+    let x=m.x*w*.5,y=-m.y*h*.5
+    if(!Number.isFinite(x+y))return
+    const onScreen=!behind&&Math.abs(x)<w*.42&&Math.abs(y)<h*.37
+    if(!onScreen&&!highlight)return
+    if(behind){x=-x;y=-y;if(Math.abs(x)+Math.abs(y)<2)x=1}
+    g.save();g.translate(w/2,h/2)
+    if(!onScreen){
+      const factor=Math.min(w*.382/Math.max(1,Math.abs(x)),h*.319/Math.max(1,Math.abs(y)))
+      g.translate(x*factor,y*factor)
+      g.rotate(Math.atan2(y,x));g.fillStyle=colour;g.beginPath();g.moveTo(11,0);g.lineTo(-7,-8);g.lineTo(-3,0);g.lineTo(-7,8);g.closePath();g.fill()
+    }else{
+      g.translate(x,y)
+      const px=clamp(radius*h/(Math.max(.02,-local.z)*Math.tan(.5*camera.fov*DEG)*2),9,68)
+      if(highlight){
+        this.line(-5,-px-23,0,-px-16,colour,2.6);this.line(5,-px-23,0,-px-16,colour,2.6)
+        const width=label.length*7.3+22
+        this.rect(-width*.5,-px-46,width,20,'#081216ad',4)
+        this.txt(label,0,-px-36,12,colour)
+      }else{
+        this.circle(0,0,px,colour,1.4)
+        this.txt(label,0,-px-12,11,colour)
+      }
+    }
+    g.restore()
+  }
+  private radar(s:HudFrame,heading:number) {
+    const g=this.g,a=s.ship
+    const r=this.small?34:61,x=this.w-r-(this.small?15:33),y=this.small?93:r+94
+    if(this.small&&s.controls.device==='touch')return
+    const scale=r/(this.site.indoor?57:a.f.kind==='wing'?640:173)
+    g.save();g.translate(x,y)
+    g.shadowColor='transparent'
+    this.circle(0,0,r,'#edf6ff83',1)
+    g.fillStyle='#08151580';g.fill()
+    g.clip()
+    this.circle(0,0,r*.5,'#ffffff50',.7)
+    this.line(-r,0,r,0,'#ffffff29',1);this.line(0,-r,0,r,'#ffffff29',1)
+    g.save();g.rotate(-heading)
+    this.txt('N',0,-r+8,10,white)
+    g.translate(-a.pos.x*scale,-a.pos.z*scale)
+    if(this.site.indoor){
+      g.strokeStyle='#b0d1dcab';g.lineWidth=1.6
+      g.strokeRect(-this.site.place.half*scale,-this.site.place.depth*scale,2*this.site.place.half*scale,2*this.site.place.depth*scale)
+    }else this.rect(-8*scale,-155*scale,scale*16,scale*310,'#c1d6e14d',0)
+    if(this.site.activeCourse){
+      const gates=this.site.gates,i=s.mission?.index??s.net?.me?.next
+      for(const [j,t] of gates.entries()){
+        const b=gates[(j+1)%gates.length].center
+        this.line(t.center.x*scale,t.center.z*scale,b.x*scale,b.z*scale,'#ffffff75',1)
+        this.circle(t.center.x*scale,t.center.z*scale,j===i?3.6:1.5,j===i?lime:cyan,1.8)
+      }
+    }
+    if(s.mission?.mode==='school'&&s.mission.objective){
+      const p=s.mission.objective
+      this.circle(p.x*scale,p.z*scale,4,cyan,2.7)
+    }
+    if(s.mission?.mode==='target')for(const t of s.mission.targets)if(!t.done)this.circle(t.p.x*scale,t.p.z*scale,2.1,'#ffa03e',1.8)
+    for(const p of s.net?.state?.players??[]){
+      if(p.id===s.net!.id||p.respawn>0)continue
+      this.circle(p.pose.p[0]*scale,p.pose.p[2]*scale,3,colours[p.slot],3)
+    }
+    g.restore()
+    g.fillStyle=lime;g.beginPath();g.moveTo(0,-7);g.lineTo(5,6);g.lineTo(0,4);g.lineTo(-5,6);g.fill()
+    g.restore()
+  }
+  private sticks(s:HudFrame){
+    const controls=s.controls.stick
+    const y=this.h-67
+    for(const side of [-1,1]){
+      const x=this.w/2+side*35
+      const a=side<0?controls.yaw:controls.roll
+      const b=side<0?1-2*controls.throttle:controls.pitch
+      this.rect(x-28,y-28,56,56,'#06121659',7)
+      this.line(x,y-23,x,y+23,'#ffffff66',1)
+      this.line(x-23,y,x+23,y,'#ffffff66',1)
+      this.circle(x+a*21,y+b*21,3.6,lime,3)
+    }
+  }
+  draw(s:HudFrame) {
+    const g=this.g,a=s.ship,p=a.pos,cam=s.camera,d=a.dyn
+    const w=this.w,h=this.h,small=this.small,net=s.net,me=net?.me
+    const fpv=prefs.camera==='fpv'
+    g.clearRect(0,0,w,h)
+    if(s.damage>0){
+      const flare=g.createRadialGradient(w/2,h/2,h*.2,w/2,h/2,Math.hypot(w,h)*.54)
+      flare.addColorStop(0,'#ff000000');flare.addColorStop(1,'rgba(255,48,22,'+Math.min(.9,s.damage*1.7)+')')
+      g.fillStyle=flare;g.fillRect(0,0,w,h)
+    }
+    g.save()
+    g.shadowColor='#000b';g.shadowOffsetY=1;g.shadowBlur=3
+    const attitudeNow=attitude(a.q)
+    if(prefs.hud) {
+      this.compass(attitudeNow.heading/DEG)
+      if(fpv&&!s.aiming) {
+        const angles=attitude(cam.quaternion)
+        this.horizon(angles.roll,angles.pitch,cam)
+      }
+      this.tape(d.bodyAir.length()*3.6,'km/h',tr('空速'),-1)
+      this.tape(Math.max(0,a.agl),'m',tr('离地'),1)
+      if(!small||s.controls.device!=='touch'){
+        const left=small?14:34,base=h-(small?19:33)
+        const pct=Math.round(s.controls.stick.throttle*100)
+        this.txt(a.f.kind==='heli'?'COL':'THR',left,base-(small?26:32),12,white,'left')
+        this.txt(pct+'%',left+37,base-(small?26:32),small?17:22,lime,'left',sport,700)
+        for(let i=0;i<20;i++)this.rect(left+5*i,base-12,3.6,10,i<pct/5?lime:'#ffffff55',.4)
+        if(!small){
+          this.txt(Math.round(d.rotor*a.f.maxRPM).toLocaleString('en-US')+' rpm',left+121,base-31,14,white,'left')
+          this.txt(a.f.kind==='wing'?'AoA '+(d.alpha/DEG).toFixed(1)+'°':d.load.toFixed(1)+' G',left+121,base-6,13,white,'left')
+          this.sticks(s)
+        }
+        const right=w-left
+        this.txt((a.f.cells?'BAT ':'FUEL ')+Math.round(d.energy*100)+'%',right,base-32,small?13:15,d.energy>.2?lime:danger,'right')
+        this.txt((a.vel.y>0?'+':'')+a.vel.y.toFixed(1)+' m/s',right,base-6,small?12:14,white,'right')
+        if(!small){
+          this.txt(fmtTime(s.seconds),right-117,base-32,15,white,'right')
+          this.txt('HOME '+Math.round(Math.hypot(p.x,p.z-(this.site.indoor?this.site.place.depth-5:a.f.kind==='wing'?127:32)))+' m',right-117,base-6,13,white,'right')
+        }
+      }
+      if(a.flown||s.aiming||this.site.activeCourse)this.radar(s,attitudeNow.heading)
+    }
+    const goal=s.mission?.objective??(net?.state?.mode==='race'&&me?this.site.gates[me.next]?.center:undefined)
+    if(goal){
+      const school=s.mission?.mode==='school'
+      const n=s.mission?.index??me?.next??0
+      const dist=Math.round(p.distanceTo(goal))
+      this.tag(cam,goal,(n+1).toString().padStart(2,'0')+'  ·  '+dist+' m',school?cyan:lime,school?s.mission!.task.radius:s.mission?.mode==='target'?1:this.site.gates[n]?.radius??1)
+    }
+    for(const player of net?.state?.players??[]){
+      if(player.id===net!.id||player.respawn>0)continue
+      const location=new Vector3(...player.pose.p)
+      this.tag(cam,location,player.alias+'  '+Math.round(p.distanceTo(location))+' m',colours[player.slot],a.f.span,false)
+    }
+    if(s.aiming||fpv&&prefs.hud){
+      const aim=forward.set(0,0,-1).applyQuaternion(a.q)
+      const point=aim.multiplyScalar(100).add(p).project(cam)
+      const cx=s.aiming?(point.x+1)*.5*w:w*.5,cy=s.aiming?(1-point.y)*.5*h:h*.5
+      if(s.aiming) this.circle(cx,cy,12,s.hit>0?danger:white)
+      for(let i=0;i<4;i++){
+        const a1=i*Math.PI/2+(s.hit>0?.785:0)
+        const len=s.aiming?18:10
+        this.line(cx+Math.cos(a1)*4,cy+Math.sin(a1)*4,cx+Math.cos(a1)*len,cy+Math.sin(a1)*len,s.hit>0?danger:white,1.65)
+      }
+      this.circle(cx,cy,.9,lime,2)
+    }
+    if(stall(a)||d.energy<.12){
+      const y=h*.275
+      this.rect(w/2-77,y-17,154,34,'#9c2712d9')
+      this.txt(stall(a)?tr('失速警告 · 压低机头'):a.f.cells?tr('低电量'):tr('燃油不足'),w/2,y,14,white,'center','system-ui',700)
+    }
+    if(s.gateFx>0){g.globalAlpha=clamp(s.gateFx*2.5);this.txt('✓  '+(s.mission?.mode==='target'?tr('命中'):tr('通过')),w*.5,h*.34,21,lime,'center','system-ui',700);g.globalAlpha=1}
+    if(prefs.fps)this.txt(s.fps.toFixed(0)+' FPS',w-17,small?121:64,12,lime,'right')
+    g.restore()
+  }
+}

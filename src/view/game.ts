@@ -1,0 +1,369 @@
+import {tr} from '../ui/i18n'
+import * as T from 'three/webgpu'
+import { FlightRenderer } from './gpu'
+import type { ArenaClient,ArenaEvent } from '../net/client'
+import { Inputs, type Action } from '../sim/input'
+import { STEP, type Flight } from '../sim/flight'
+import { neutral } from '../sim/aero'
+import { Mission, type Solo } from '../sim/mission'
+import { clamp, track } from '../sim/math'
+import { Site } from '../world/site'
+import { $, notify, prefs, savePrefs, views, fullscreen, type CameraMode } from '../ui/common'
+import { colours } from '../ui/lobby'
+import { Aircraft } from './models'
+import { Stage } from './scene'
+import { disposeTree, environment } from './studio'
+import { Observer, Feedback } from './camera'
+import { flightShell, instrumentText } from './flight-ui'
+import { Instruments,stall } from './hud'
+import { EngineSound } from './sound'
+
+export type Menu='pause'|'help'|'crash'|'result'|'timeout'|'lost'|'settings'|'controls'
+const navColour=0x41dffc
+export class Game {
+  readonly renderer:FlightRenderer
+  readonly scene:Stage
+  readonly camera:Observer
+  readonly aircraft:Aircraft
+  private ghost?:Aircraft
+  readonly remote=new Map<string,Aircraft>()
+  private environment?:T.CubeRenderTarget
+  private readonly feedback=new Feedback()
+  private readonly goals=new T.Group()
+  readonly audio?:EngineSound
+  readonly hud:Instruments
+  readonly aiming:boolean
+  readonly canvas:HTMLCanvasElement
+  private resize:ResizeObserver
+  ship!:Flight
+  mission?:Mission
+  ready=false
+  paused=false
+  disposed=false
+  private last=0
+  private tickAccum=0
+  private tickUi=0
+  private hit=0
+  private damage=0
+  private gateFx=0
+  private fps=60
+  private lastHealth=100
+  private touchBrake=false
+  private menuOpen=false
+  private goal=-1
+  private lastView:CameraMode=prefs.camera
+  private first=true
+  private frameHandle=0
+  onMenu:(menu:Menu)=>void=()=>{}
+
+  constructor(device:GPUDevice,readonly site:Site,readonly controls:Inputs,readonly mode:Solo,readonly net?:ArenaClient,ctx?:AudioContext) {
+    const type=net?.state?.mode??mode
+    site.activeCourse=type==='race'||type==='trial'
+    this.aiming=type==='battle'||type==='target'
+    $('#app').innerHTML=flightShell()
+    this.canvas=$<HTMLCanvasElement>('#view')
+    this.renderer=new FlightRenderer(device,this.canvas,prefs.quality)
+    this.scene=new Stage(site,prefs.quality,site.activeCourse)
+    this.scene.environmentIntensity=site.place.night?.43:.81
+    this.camera=new Observer(site,this.canvas)
+    this.hud=new Instruments($<HTMLCanvasElement>('#hud'),site)
+    this.aircraft=new Aircraft(site.frame,net?.me?colours[net.me.slot]:site.frame.paint)
+    this.scene.add(this.aircraft,this.feedback,this.goals)
+    if(ctx)this.audio=new EngineSound(ctx,site.frame,site.indoor)
+    this.resize=new ResizeObserver(()=>this.size())
+    this.resize.observe(this.canvas)
+    this.renderer.onDeviceLost=this.lost
+    if(net)net.onEvent=ev=>this.netEvent(ev)
+    this.reset()
+    this.size()
+  }
+  private lost=()=>{
+    if(this.disposed)return
+    this.pause('pause')
+    notify(tr('显卡上下文已中断，请返回大厅并降低画质后重新进入'),7)
+  }
+  private size(){
+    const w=this.canvas.clientWidth,h=this.canvas.clientHeight
+    if(!w||!h)return
+    this.camera.aspect=w/h
+    this.camera.updateProjectionMatrix()
+    const dpi=prefs.quality==='high'?devicePixelRatio:Math.min(devicePixelRatio,1.15)
+    const limit=prefs.quality==='high'?Infinity:prefs.quality==='low'?1100:1920
+    this.renderer.setPixelRatio(Math.min(dpi,limit/w))
+    this.renderer.setSize(w,h,false)
+    this.hud.resize(w,h)
+  }
+  async launch(){
+    await Promise.all([this.renderer.prepare(),this.scene.assets.ready()])
+    if(this.disposed)return
+    this.environment=environment(this.renderer)
+    this.scene.environment=this.environment.texture
+    this.camera.follow(this.ship,0,prefs,this.aiming)
+    this.scene.update(this.camera,0)
+    await this.renderer.compileAsync(this.scene,this.camera)
+    if(this.disposed)return
+    this.ready=true
+    this.controls.enabled=!this.paused
+    this.frameHandle=requestAnimationFrame(this.loop)
+  }
+  refreshTouch(){
+    const root=$('#virtual')
+    root.hidden=this.controls.device!=='touch'
+    if(root.hidden)return
+    this.controls.bindTouch(root,()=>this.ship.f.kind!=='wing'&&prefs.assist&&this.ship.phase==='live')
+    const trigger=$<HTMLButtonElement>('[data-hold=fire]')
+    const brake=$<HTMLButtonElement>('[data-hold=brake]')
+    trigger.hidden=!this.aiming
+    brake.hidden=this.aiming||this.ship.f.kind!=='wing'
+    for(const b of [trigger,brake]){
+      b.onpointerdown=e=>{
+        b.setPointerCapture(e.pointerId)
+        if(b===trigger)this.controls.touchFire=true
+        else this.touchBrake=true
+      }
+      b.onlostpointercapture=()=>{this.controls.touchFire=false;this.touchBrake=false}
+    }
+  }
+  reset(){
+    if(this.net){
+      this.ship=this.site.airborne()
+      this.netSync(0)
+    }else{
+      const air=this.mode==='target'||(this.mode==='free'&&prefs.air)
+      this.ship=this.mode==='trial'?this.site.race():air?this.site.airborne():this.site.cold()
+      this.mission=new Mission(this.site,this.mode,this.ship)
+      if(this.mode==='trial'&&prefs.ghost&&this.mission.record?.ghost&&!this.ghost){
+        this.ghost=new Aircraft(this.ship.f,'#57faff',true)
+        this.scene.add(this.ghost)
+      }
+    }
+    this.controls.reset(this.site.frame,this.ship.flown,prefs.assist)
+    this.refreshTouch()
+    this.goal=-1
+    this.damage=this.gateFx=this.hit=this.tickAccum=this.tickUi=0
+    this.lastHealth=100
+    this.touchBrake=false
+    this.camera.reset()
+    this.feedback.update(5)
+    this.setTargets()
+    this.last=0
+  }
+  private setTargets(){
+    if(!this.mission)return
+    disposeTree(this.goals);this.goals.clear()
+    this.goal=this.mission.index
+    if(this.mode==='target')for(const t of this.mission.targets){
+      if(t.done)continue
+      const sphere=new T.Mesh(new T.SphereGeometry(t.r,32,22),new T.MeshStandardMaterial({color:0xff4821,emissive:0xa62909,roughness:.27}))
+      sphere.position.copy(t.p)
+      const m=new T.MeshBasicMaterial({color:0xffef9b})
+      for(let i=0;i<3;i++){
+        const ring=new T.Mesh(new T.TorusGeometry(t.r,.048*t.r,6,36),m)
+        ring.rotation.set(i===0?1.57:0,i===1?1.57:0,0)
+        sphere.add(ring)
+      }
+      this.goals.add(sphere)
+    }
+    if(this.mode==='school'&&this.mission.task){
+      const t=this.mission.task,r=t.radius
+      const ring=new T.Mesh(new T.TorusGeometry(r,r*.023,8,56),new T.MeshBasicMaterial({color:navColour,toneMapped:false}))
+      ring.position.copy(t.goal)
+      if(this.site.frame.kind!=='wing'||t.land)ring.rotation.x=Math.PI/2
+      if(t.land)ring.position.y=.055
+      const glow=new T.Mesh(new T.SphereGeometry(r,24,12),new T.MeshBasicMaterial({color:navColour,transparent:true,opacity:.13,depthWrite:false}))
+      glow.position.copy(ring.position)
+      this.goals.add(ring,glow)
+    }
+  }
+  resume(){
+    this.paused=this.menuOpen=false
+    this.controls.enabled=this.ready;this.controls.clear()
+    this.controls.stick.assist=prefs.assist
+    this.last=0
+    this.refreshTouch()
+  }
+  pause(menu:Menu){
+    if(this.disposed)return
+    this.menuOpen=true;this.paused=!this.net
+    this.controls.clear();this.controls.enabled=false
+    this.audio?.volume(0)
+    this.onMenu(menu)
+  }
+  act(cmd:Action){
+    const a=this.ship,s=this.controls.stick
+    if(cmd==='pause')return this.pause('pause')
+    if(cmd==='help')return this.pause('help')
+    if(cmd==='reset'){
+      if(this.net){this.net.reset();return}
+      this.reset()
+      return
+    }
+    if(this.net&&['start','power','arm'].includes(cmd))return
+    switch(cmd){
+      case 'power':a.power();this.audio?.event('switch');break
+      case 'start':if(a.phase==='off')a.power(true);else if(a.phase==='ready')a.arm(s.throttle);break
+      case 'arm':a.arm(s.throttle);break
+      case 'view':{
+        const modes=Object.keys(views) as CameraMode[]
+        prefs.camera=modes[(modes.indexOf(prefs.camera)+1)%modes.length]
+        break
+      }
+      case 'fullscreen':void fullscreen();break
+      case 'assist':s.assist=prefs.assist=!prefs.assist;notify(s.assist?tr('自稳辅助'):tr('手动操纵'),1.3);break
+      case 'flaps':if(!this.net&&a.f.kind==='wing'){s.flaps=!s.flaps;notify(s.flaps?tr('襟翼放下'):tr('襟翼收回'),1.3)}break
+      case 'mute':prefs.muted=!prefs.muted;notify(prefs.muted?tr('已静音'):tr('已开启声音'),1.2);break
+      case 'hud':prefs.hud=!prefs.hud;break
+    }
+    savePrefs()
+    this.tickUi=0
+  }
+  private netEvent(ev:ArenaEvent){
+    const self=ev.id===this.net!.id
+    if(ev.type==='shot'){
+      const from=new T.Vector3(...ev.from),to=new T.Vector3(...ev.to)
+      from.lerp(to,Math.min(.28,.73/Math.max(1,to.distanceTo(from))))
+      this.feedback.shot(from,to,!!ev.hit,self?undefined:'#ff8155')
+      if(self){this.audio?.event('shot');if(ev.hit){this.hit=.24;this.audio?.event('hit')}}
+    }
+    if(ev.type==='down'){
+      this.feedback.impact(new T.Vector3(...ev.p),this.ship.f.span*2)
+      if(self)this.audio?.event('impact')
+    }
+    if(ev.type==='respawn'&&self){
+      this.controls.reset(this.site.frame,true,prefs.assist)
+      this.refreshTouch()
+      this.camera.reset()
+    }
+    if(ev.type==='gate'&&self){this.gateFx=.65;this.audio?.event('gate')}
+  }
+  private netSync(dt:number){
+    const net=this.net,room=net?.state
+    if(!net||!room)return
+    const a=this.ship,me=net.me!
+    if(me.health<this.lastHealth){this.damage=.47;this.audio?.event('damage');this.vibrate(.56)}
+    this.lastHealth=me.health
+    for(const player of room.players){
+      const pose=net.sample(player.id)??player.pose
+      if(player.id===net.id){
+        a.pos.fromArray(pose.p)
+        a.vel.fromArray(pose.v)
+        a.q.fromArray(pose.q)
+        a.dyn.rotor=pose.rpm
+        a.dyn.motors.fill(pose.rpm)
+        a.dyn.energy=pose.energy
+        a.dyn.omega.fromArray(pose.w)
+        a.dyn.bodyAir.copy(a.vel).applyQuaternion(this.aircraft.quaternion.copy(a.q).invert())
+        a.dyn.alpha=Math.atan2(-a.dyn.bodyAir.y,-a.dyn.bodyAir.z)
+        a.agl=a.pos.y-this.site.height(a.pos.x,a.pos.z)-a.f.clearance
+        a.dyn.onGround=a.agl<.015
+        a.time=room.elapsed
+        continue
+      }
+      if(!this.remote.has(player.id)){
+        const model=new Aircraft(this.site.frame,colours[player.slot])
+        this.scene.add(model)
+        this.remote.set(player.id,model)
+      }
+      const model=this.remote.get(player.id)!
+      model.position.fromArray(pose.p);model.quaternion.fromArray(pose.q)
+      model.visible=!player.respawn
+      model.move(dt,pose.rpm)
+    }
+    for(const [id,other] of this.remote)if(!room.players.some(p=>p.id===id)){
+      this.scene.remove(other);disposeTree(other);this.remote.delete(id)
+    }
+  }
+  private vibrate(power:number){
+    const motor=this.controls.gp?.vibrationActuator
+    if(this.controls.device==='gamepad'&&motor?.playEffect)
+      void motor.playEffect('dual-rumble',{duration:120,strongMagnitude:power,weakMagnitude:power*.53}).catch(()=>{})
+  }
+  private fly(dt:number){
+    const a=this.ship,c=this.controls,mission=this.mission
+    const stick=c.read(dt,this.site.frame,a.phase,a.dyn.onGround)
+    const scale=(v:number)=>clamp(v*prefs.rates/100,-1,1)
+    const input={...stick,brake:stick.brake||this.touchBrake,pitch:scale(stick.pitch),roll:scale(stick.roll),yaw:scale(stick.yaw)}
+    if(this.net){
+      this.net.input(this.menuOpen?neutral(a.f):input,!this.menuOpen&&c.firing)
+      this.netSync(dt)
+    }else if(mission){
+      this.tickAccum+=dt
+      while(this.tickAccum>=STEP){
+        a.step(input)
+        mission.step(STEP)
+        this.tickAccum-=STEP
+        if(a.phase==='crashed'||mission.timedOut||mission.finished)break
+      }
+      if(c.firing){
+        const shot=mission.fire()
+        if(shot){
+          const from=a.pos.clone().add(new T.Vector3(0,-.068,-.37).applyQuaternion(a.q))
+          this.feedback.shot(from,shot.point,shot.hit)
+          this.audio?.event('shot')
+          if(shot.hit){this.hit=.21;this.audio?.event('hit');this.vibrate(.21)}
+        }
+      }
+      if(mission.index!==this.goal){
+        this.gateFx=.68
+        if(!this.aiming)this.audio?.event('gate')
+        this.setTargets()
+      }
+      if(this.ghost)this.ghost.visible=mission.ghost(this.ghost.position,this.ghost.quaternion)
+    }
+    this.feedback.update(dt)
+    this.hit=Math.max(0,this.hit-dt);this.damage=Math.max(0,this.damage-dt);this.gateFx=Math.max(0,this.gateFx-dt)
+    if(this.lastView!==prefs.camera){this.camera.reset();this.lastView=prefs.camera}
+    this.camera.follow(a,dt,prefs,this.aiming)
+    this.aircraft.position.copy(a.pos)
+    this.aircraft.quaternion.copy(a.q)
+    this.aircraft.visible=prefs.camera!=='fpv'&&!this.net?.me?.respawn
+    this.aircraft.move(dt,a.dyn.rotor,a.dyn.surfaces,a.dyn.motors)
+    this.scene.update(this.camera,dt,mission?.index??this.net?.me?.next??0)
+    if(this.audio){
+      this.audio.volume(prefs.muted||this.menuOpen?0:prefs.volume/100)
+      this.audio.update({rotor:a.dyn.rotor,motors:a.dyn.motors,phase:a.phase,airspeed:a.dyn.bodyAir.length(),
+        load:a.dyn.load,distance:a.pos.distanceTo(this.camera.position),outside:prefs.camera!=='fpv',stall:stall(a)})
+    }
+  }
+  private loop=(now:number)=>{
+    if(this.disposed)return
+    this.frameHandle=requestAnimationFrame(this.loop)
+    const dt=this.last?clamp((now-this.last)/1000,0,.25):0
+    this.last=now
+    if(this.paused&&!this.first)return
+    if(dt>0) {
+      this.fps=track(this.fps,1/dt,dt,.68)
+    }
+    this.fly(dt)
+    this.renderer.render(this.scene,this.camera)
+    this.hud.draw({ship:this.ship,camera:this.camera,controls:this.controls,mission:this.mission,
+      net:this.net,fps:this.fps,seconds:this.mission?.elapsed??this.net?.state?.elapsed??this.ship.time,
+      damage:this.damage,hit:this.hit,gateFx:this.gateFx,aiming:this.aiming})
+    this.tickUi-=dt
+    if(this.first||this.tickUi<=0){instrumentText(this.ship,this.controls,this.mission,this.net);this.tickUi=.066}
+    this.first=false
+    if(this.ship.phase==='crashed'){
+      this.vibrate(.86)
+      this.menuOpen=false
+      this.paused=true
+      this.controls.enabled=false
+      setTimeout(()=>{if(!this.disposed&&this.ship.phase==='crashed')this.pause('crash')},390)
+    }
+    if(this.mission?.finished)this.pause('result')
+    if(this.mission?.timedOut)this.pause('timeout')
+  }
+  dispose(){
+    this.disposed=true
+    if(this.net)this.net.onEvent=undefined
+    this.resize.disconnect()
+
+    cancelAnimationFrame(this.frameHandle)
+    this.controls.clear()
+    this.controls.enabled=false
+    this.scene.dispose()
+    this.environment?.dispose()
+    this.renderer.dispose()
+
+    this.audio?.dispose()
+  }
+}

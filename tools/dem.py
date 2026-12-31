@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy", "rasterio", "requests"]
 # ///
-"""Build the two CC public domain heightfields from USGS 3DEP 1 m tiles.
+"""Build the two public domain heightfields from USGS 3DEP 1 m tiles.
 Run with uv run tools/dem.py --cache /path/to/temp-directory. See docs/assets.md.
 """
 from pathlib import Path

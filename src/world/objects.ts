@@ -3,7 +3,7 @@ import { random } from '../sim/math'
 import type { Locale } from './terrain'
 import { nearLine, type Gate } from './course'
 
-export type ObjectKind = 'crate'|'container'|'column'|'car'|'rack'|'beam'|'barrier'|'factory'|'tank'|'pipe'|'crane'|'tower'|'hangar'|'windsock'|'turbine'|'house'|'tree'|'boulder'|'beacon'|'ship'|'bridge'|'pier'|'office'|'lamp'|'gantry'|'cactus'|'antenna'
+export type ObjectKind = 'crate'|'container'|'column'|'car'|'rack'|'beam'|'barrier'|'factory'|'tank'|'pipe'|'crane'|'tower'|'hangar'|'windsock'|'turbine'|'house'|'tree'|'boulder'|'beacon'|'ship'|'bridge'|'pier'|'office'|'lamp'|'gantry'|'cactus'|'antenna'|'fire'|'van'|'forklift'|'tug'|'cabinet'|'radar'|'utility'|'dolly'|'barrel'
 export type Prop = {
   kind:ObjectKind; x:number; y:number; z:number; w:number; h:number; d:number; seed:number
 }
@@ -46,6 +46,15 @@ export function objects(place:Locale,height:(x:number,z:number)=>number,gates:Ga
 
   if(place.indoor){
     if(place.id==='hangar'){
+      add('forklift',4.65,16.8,1.33,2.19,3.29,0)
+      add('forklift',-5.7,-25,1.33,2.19,3.29,0)
+      add('utility',-5.2,15,1.4,1.47,2.27,0)
+      add('cabinet',-5.9,29,1.27,1.43,.74,0)
+      add('dolly',4.75,25,.63,1.28,.62,0)
+      for(const x of [-1,1])for(let i=0;i<5;i++){
+        add('barrel',x*(4.3+i*.78),30,.61,.93,.61,0)
+        add('cabinet',x*(5.32+i*1.51),-32.3,1.27,1.43,.74,0)
+      }
       for(let i=-3;i<=3;i++){
         for(const side of [-1,1]){
           add('column',side*19.8,i*10,.57,12.9,.6)
@@ -61,7 +70,7 @@ export function objects(place:Locale,height:(x:number,z:number)=>number,gates:Ga
       }
       for(let i=0;i<153;i++){
         const x=(rng()-.5)*39,z=(rng()-.5)*66
-        if(Math.abs(x)<2.5)continue
+        if(Math.abs(x)<2.5||props.some(o=>Math.abs(o.x-x)<1.1+o.w*.5&&Math.abs(o.z-z)<1.1+o.d*.5&&o.h<7))continue
         add('crate',x,z,1+rng()*.65,.9+rng()*2.1,1.22,0,true)
       }
     }else{
@@ -82,7 +91,13 @@ export function objects(place:Locale,height:(x:number,z:number)=>number,gates:Ga
     add('windsock',side*14,side*122,.24,4.6,.24)
     for(let i=0;i<3;i++)add('hangar',side*20,-70+i*35,11,6.4,23,0,true)
   }
-  add('tower',-19,-116,7.6,16,7.6,0,true)
+  add('tower',-19,-116,7.6,18,7.6,0,true)
+  add('fire',-13.5,73,3,3.88,8.75,0,true)
+  add('van',13.8,55,2.02,2.15,4.79,0,true)
+  add('tug',-11.7,-87,2,1.73,5.23,0,true)
+  add('utility',11.7,101,1.5,1.72,2.75,0,true)
+  add('forklift',-11.61,3,1.38,2.35,3.41,0,true)
+  add('radar',-21,141,8,12,13,0,true)
   for(let i=0;i<18;i++)add('crate',-14-rng()*6,13+rng()*22,1.4,1.15+rng(),1.4,0,true)
 
   if(place.id==='docks'){

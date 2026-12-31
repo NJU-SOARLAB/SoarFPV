@@ -1,0 +1,9 @@
+# 工坊封面
+
+使用内置 imagegen 生成，发布时编码为 WebP。封面是概念图。地图预览、机库模型与飞行画面均由游戏引擎生成。
+
+## Prompt
+
+Use case: stylized-concept
+Asset type: panoramic 2.35:1 full-bleed cover artwork for an original FPV flight-simulator video game. Image only.
+A breathtaking alpine canyon at golden hour in a super-detailed, cinematic, photorealistic racing-sports photograph. A single highly believable five-inch open-prop freestyle FPV quadcopter in flight cuts diagonally toward the viewer, seen slightly from above in a bank, very close to the lens, entirely within the RIGHT HALF of the frame, center at x = 70%, y = 48%. It should occupy about 43% of total width. Exactly FOUR graphite carbon fiber arms in an X, four tiny anodized black racing motors, one translucent motion-blurred spinning three-blade prop on each, vivid chartreuse lime-yellow TPU bumper guards and lime antenna caps, black stacked electronics and copper wiring, top battery cinched by a black strap, a single jewel-like small round FPV camera looking toward viewer between two neon cheek plates. Authentic lightweight exposed carbon FPV racing build without ducts or feet. The quad itself in razor sharp focus in blazing rim light, pronounced wide-angle, some streaks of motion in the foreground rocks and trees. Background is a majestic sunlit craggy North American granite wilderness with mist layering tall granite mountain spires far back, an aquamarine river snaking down the valley below, and tiny dark forest of pines. Bright cream sun and thin high clouds at upper right. Moody cool petrol-blue shadowed mountains on the LEFT THIRD which is left quieter and darker as negative space. Deep contrast, analog film colors, extreme sense of altitude, speed and freedom. Natural light with warm highlights and deep cool shadows, no neon trails. Full bleed with no frame, no typography, no text, no letters, no trademarks, no UI, no watermark, no humans, no other vehicles.

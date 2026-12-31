@@ -1,0 +1,75 @@
+// Runs only in the test browser against the Vite development server.
+// Exercise the same game loop with a reproducible virtual clock. The
+// virtual timestep is independent of the measured wall clock and GPU.
+import {GPUTimer} from 'three/webgpu'
+import {Game} from '../src/view/game.ts'
+import {requestGpu} from '../src/view/gpu.ts'
+import {Inputs} from '../src/sim/input.ts'
+import {frameById} from '../src/sim/fleet.ts'
+import {Site} from '../src/world/site.ts'
+import {loadDEM} from '../src/world/load.ts'
+import {placeById} from '../src/world/terrain.ts'
+import {prefs} from '../src/ui/common.ts'
+
+const quantile=(a,p)=>a.length?+a.slice().sort((a,b)=>a-b)[Math.floor((a.length-1)*p)].toFixed(3):null
+const summary=a=>({p50:quantile(a,.5),p95:quantile(a,.95),max:quantile(a,1)})
+const raf=()=>new Promise(requestAnimationFrame)
+export async function benchmark({siteId,cycles,width,height,trace=false}){
+  const place=placeById(siteId)
+  const frame=frameById(place.indoor?'whoop3':'spark5')
+  Object.assign(prefs,{quality:'high',air:true,assist:true,camera:'chase',hud:true,mode:'free',fps:false,frame:frame.id,place:siteId})
+  const controls=new Inputs()
+  const device=await requestGpu()
+  await loadDEM(place)
+  const game=new Game(device,new Site(place,frame),controls,'free')
+  await game.launch()
+  cancelAnimationFrame(game.frameHandle)
+  const {renderer,canvas}=game
+  if(canvas.width!==width||canvas.height!==height)throw Error('Unexpected render size '+canvas.width+'×'+canvas.height)
+  const timer=new GPUTimer(renderer)
+  const jobs=[],gpu=[],cpu=[],intervals=[],calls=[],triangles=[]
+  let previous,first,last
+  renderer.info.autoReset=false
+  const warmup=60
+  for(let i=0;i<=cycles+warmup;i++){
+    await raf()
+    // Repeat a short smooth translation and bank that visits both sides
+    // of the starting axis. No rendering or HUD passes are turned off.
+    const tick=i-warmup
+    const t=tick/60
+    const s=game.ship
+    const z=place.indoor?13-12*Math.sin(t*.86):13-40*Math.sin(t*.56)
+    const x=(place.indoor?1.6:6)*Math.sin(t*1.7)
+    s.pos.set(x,place.indoor?2.7+Math.sin(t)*.47:9+3*Math.sin(t),z)
+    s.q.setFromEuler(game.aircraft.rotation.set(.035*Math.sin(t*2),-.18*Math.sin(t*1.33),.085*Math.cos(2*t),'YXZ'))
+    s.vel.set(0,0,place.indoor?-6:-17)
+    s.omega?.setScalar(0)
+    renderer.info.reset()
+    const now=performance.now()
+    if(tick===0)first=now
+    if(tick===cycles){last=now;intervals.push(now-previous);break}
+    if(tick>0)intervals.push(now-previous)
+    previous=now
+    if(tick>=0)timer.begin()
+    game.loop(1000+i*(1000/60))
+    cancelAnimationFrame(game.frameHandle)
+    const end=performance.now()
+    if(game.paused)throw Error('Unexpected scene pause at frame '+i+' '+game.ship.phase)
+    if(tick>=0){
+      jobs.push(timer.end().then(r=>{if(r?.delta>0)gpu.push(r.delta)}))
+      calls.push(renderer.info.render.drawCalls)
+      triangles.push(renderer.info.render.triangles)
+      cpu.push(end-now)
+    }
+  }
+  await Promise.all(jobs)
+  await device.queue.onSubmittedWorkDone()
+  const {vendor,architecture,description,isFallbackAdapter}=device.adapterInfo
+  const result={site:siteId,frame:frame.id,width,height,quality:prefs.quality,cycles,
+    adapter:{vendor,architecture,description,isFallbackAdapter},fps:+(cycles*1000/(last-first)).toFixed(2),
+    frameMs:summary(intervals),cpuMs:summary(cpu),gpuMs:summary(gpu),gpuSamples:gpu.length,
+    drawCalls:summary(calls),triangles:summary(triangles),memoryMiB:Math.round(renderer.info.memory.total/(1024**2))}
+  if(trace)Object.assign(result,{raw:{gpu,cpu,intervals,calls,triangles}})
+  game.dispose()
+  return result
+}

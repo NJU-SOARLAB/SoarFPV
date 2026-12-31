@@ -1,0 +1,349 @@
+import {tr,language,setLanguage,preferredLanguage,languageKey,type Language} from './ui/i18n'
+import './ui/ui.css'
+import './ui/flight.css'
+import { ArenaClient, type Mode, type RoomState } from './net/client'
+import { fleet, frameById, supported, type Frame } from './sim/fleet'
+import { deviceKey, Inputs, pads, type Action, type Device } from './sim/input'
+import { fmtTime, modes, saved } from './sim/mission'
+import { $, button, esc, fullscreen, icon, img, logo, notify, prefs, savePrefs } from './ui/common'
+import { ControlsPanel } from './ui/controls'
+import { hangar, header, home, manual, maps, online, settings, waiting, type Page } from './ui/lobby'
+import type { Game, Menu } from './view/game'
+import type { Studio } from './view/studio'
+import { loadDEM } from './world/load'
+import { placeById, places, type Locale } from './world/terrain'
+import { Site } from './world/site'
+
+setLanguage(language,false)
+const app=$('#app')
+const input=new Inputs()
+const net=new ArenaClient()
+const dialog=document.createElement('dialog')
+dialog.setAttribute('aria-labelledby','dialog-title')
+document.body.append(dialog)
+let page:Page='home',back:Page='home'
+let f=frameById(prefs.frame)??fleet[0]
+let p=placeById(prefs.place)??places[0]
+let current:Frame=f,place:Locale=p
+let mode:Mode='race',code=''
+let game:Game|undefined,studio:Studio|undefined,controlsPanel:ControlsPanel|undefined
+let pending=false,epoch=0,audio:AudioContext|undefined
+let modal='',lastRound=-1,roomKey=''
+let preferredDevice=saved<Device>('device',input.device)
+const preferredPad=saved<string>('preferredPad','')
+if(preferredDevice!=='gamepad')input.device=preferredDevice
+if(!supported(f,p.indoor))p=places[0]
+
+function modalBox(kind:string,name:string,body:string,close=true) {
+  controlsPanel=undefined
+  modal=kind
+  dialog.dataset.kind=kind
+  dialog.innerHTML=`<div class="dialog-header"><h2 id="dialog-title">${name}</h2>${close?button('x','close',tr('关闭')):''}</div><div class="dialog-content">${body}</div>`
+  if(!dialog.open)dialog.showModal()
+  dialog.scrollTop=0
+}
+function dismiss() {
+  modal='';controlsPanel=undefined
+  dialog.close()
+}
+function closeModal(){
+  if(modal==='room'||modal==='loading')return
+  if(['result','crash','timeout'].includes(modal)){action('retry');return}
+  if(game){
+    if(modal!=='pause'&&modal!=='lost'){game.pause('pause');return}
+    game.resume()
+  }else if(page==='home')render()
+  dismiss()
+}
+dialog.addEventListener('cancel',e=>{e.preventDefault();closeModal()})
+dialog.addEventListener('click',e=>{
+  if(e.target!==dialog)return
+  const r=dialog.getBoundingClientRect()
+  if(e.clientX<r.x||e.clientX>r.right||e.clientY<r.y||e.clientY>r.bottom)closeModal()
+})
+function remember(){
+  prefs.frame=f.id;prefs.place=p.id
+  savePrefs()
+}
+function changePlane(a:Frame){
+  if(f.id!==a.id)prefs.tilt=null
+  f=a
+  if(!supported(f,p.indoor)){p=places[0];notify(tr('当前机型需要室外场地，已切换至云溪航校'))}
+  remember()
+}
+function changeMap(a:Locale){
+  p=a
+  if(!supported(f,p.indoor)){f=fleet[1];prefs.tilt=null;notify(tr('已为室内场地选用 MICA 3'))}
+  remember()
+}
+function disposeStudio(){
+  studio?.dispose()
+  studio=undefined
+}
+async function setupStudio(id:number) {
+  const canvas=$<HTMLCanvasElement>('#studio')
+  try{
+    const {Studio}=await import('./view/studio')
+    if(id!==epoch||page!=='fleet')return
+    const {requestGpu}=await import('./view/gpu')
+    const device=await requestGpu()
+    if(id!==epoch){device.destroy();return}
+    const view=studio=new Studio(canvas,device)
+    await view.prepare()
+    if(id!==epoch||view!==studio)return
+    view.select(current);view.start()
+  }catch{
+    if(id===epoch)canvas.outerHTML=img(current.id,'fallback')
+  }
+}
+function render() {
+  const id=++epoch
+  disposeStudio()
+  app.innerHTML=header(page,input)+(page==='home'?home(f,p):page==='fleet'?hangar(current):page==='maps'?maps(place):online(mode,f,p,code))
+  if(page==='fleet')void setupStudio(id)
+}
+function navigate(dest:Page){
+  if(dest==='fleet'||dest==='maps'){
+    if(page==='home'||page==='online')back=page
+    current=f;place=p
+  }
+  page=dest;render();app.scrollTop=0
+}
+function openSettings(){
+  modalBox('settings',tr('飞行设置'),settings(game?.site.frame??f,game?.site.place??p,!!game)+`<button class="primary wide" data-do="apply">${tr('完成')}</button>`)
+}
+function openControls(){
+  modalBox('controls',tr('控制器与标定'),'')
+  controlsPanel=new ControlsPanel($('.dialog-content',dialog),input,()=>{
+    preferredDevice=input.device
+    if(game){game.refreshTouch();game.pause('pause')}
+    else{dismiss();render()}
+  })
+}
+function showMenu(menu:Menu) {
+  const g=game
+  if(!g)return
+  if(menu==='controls'){openControls();return}
+  if(menu==='help'){modalBox('help',tr('操作指南'),manual());return}
+  if(menu==='settings'){openSettings();return}
+  const failed=menu==='crash'||menu==='timeout',result=g.mission?.finished
+  const heading=failed?menu==='crash'?tr(g.ship.fault):tr('超出时间'):result?tr('挑战完成'):menu==='lost'?tr('控制器已断开'):g.net?tr('对局进行中'):tr('飞行暂停')
+  const summary=result?`<div class="result-score"><b>${fmtTime(result.time)}</b>${icon('star',24).repeat(result.stars)}</div>
+    <p>${result.best?tr('个人最佳 · '):''}${result.slots} ${tr('个目标全部完成')}</p>`:
+    `<p>${g.site.frame.name} · ${tr(g.site.place.name)} · ${tr(modes[g.net?.state?.mode??g.mode].title)}</p>
+     <p>${g.net?tr('联机不会暂停，菜单打开时使用中立杆量。'):tr('留空 ')+fmtTime(g.ship.airTime)+tr('　航程 ')+Math.round(g.ship.distance)+' m'}</p>`
+  modalBox(menu,heading,`<div class="flight-menu">${summary}
+    ${!failed&&!result?`<button data-do="resume" class="primary wide">${icon('play',18)} ${tr('继续飞行')}</button>
+    <div class="menu-line"><button data-do="controls" class="secondary">${icon('gamepad',17)} ${tr('控制器')}</button><button data-do="options" class="secondary">${icon('settings',17)} ${tr('飞行设置')}</button></div>
+    <button data-do="help" class="secondary">${icon('help',18)} ${tr('操作指南')}</button>`:''}
+    <button data-do="retry" class="${failed||result?'primary':'secondary'}">${icon('restart',18)} ${g.net?tr('复位'):result?tr('再飞一次'):tr('重新开始')} <kbd>R</kbd></button>
+    <button data-do="leave" class="secondary">${icon('exit',18)} ${g.net?tr('退出房间'):tr('返回大厅')}</button>
+  </div>`)
+}
+function leave(){
+  const multiplayer=!!game?.net||!!net.state||page==='online'
+  epoch++;pending=false;roomKey='';lastRound=-1
+  net.leave();game?.dispose();game=undefined;dismiss()
+  navigate(multiplayer?'online':'home')
+}
+function roomView(room:RoomState){
+  if(room.phase==='lobby'||room.phase==='result'){
+    const key=room.phase+room.host+room.players.map(x=>x.id+x.score+x.next).join('|')+String(game?.ready)
+    if(roomKey!==key||modal!=='room'){
+      roomKey=key
+      if(game){game.controls.enabled=false;game.audio?.volume(0)}
+      modalBox('room',room.phase==='lobby'?tr('等待飞手'):tr('比赛结果'),waiting(room,net.id,!!game?.ready),false)
+    }
+  }else if(game?.ready){
+    if(modal==='room'||modal==='loading')dismiss()
+    if(room.round!==lastRound){
+      lastRound=room.round
+      game.reset()
+      game.resume()
+    }
+  }
+}
+net.onState=roomView
+net.onError=msg=>{if(!pending)notify(msg)}
+net.onClose=()=>{leave();notify(tr('对局连接已断开，请重新加入房间'))}
+function getAudio(){
+  try {
+    if(!audio)audio=new AudioContext({latencyHint:'interactive'})
+    if(audio.state==='suspended')void audio.resume()
+  }catch{/* Visual flight is still available without Web Audio. */}
+  return audio
+}
+async function start(action:'go'|'create'|'join'){
+  if(pending||game)return
+  const multi=action!=='go'
+  if(multi){
+    if(!prefs.alias.trim()){$('#alias').focus();notify(tr('请填写飞手昵称'));return}
+    if(action==='join'&&code.trim().length!==6){$('#code').focus();notify(tr('请输入 6 位房间码'));return}
+    savePrefs()
+  }
+  const id=++epoch
+  pending=true
+  const ctx=getAudio()
+  let device:GPUDevice|undefined
+  try{
+    modalBox('loading',multi?tr('正在连接房间'):tr('正在准备飞行'),`<div class="load-state">${logo}<p>${multi?tr('同步场地、机型和飞手信息…'):tr('正在加载 ')+tr(p.name)+' · '+f.name}</p></div><button class="secondary wide" data-do="leave">${tr('取消')}</button>`,false)
+    const {requestGpu}=await import('./view/gpu')
+    device=await requestGpu()
+    if(id!==epoch)return
+    let frame=f,loc=p
+    if(multi){
+      const room=action==='create'?await net.create({alias:prefs.alias.trim(),map:p.id,airframe:f.id,mode}):await net.join(code.trim(),prefs.alias.trim())
+      if(id!==epoch)return
+      frame=frameById(room.airframe)!;loc=placeById(room.map)!
+      mode=room.mode
+    }
+    const [{Game}]=await Promise.all([import('./view/game'),loadDEM(loc)])
+    if(id!==epoch)return
+    const site=new Site(loc,frame)
+    site.windSpeed=multi?0:prefs.wind;site.windDirection=prefs.windDirection
+    const g=game=new Game(device,site,input,prefs.mode,multi?net:undefined,ctx)
+    device=undefined
+    g.onMenu=showMenu
+    await g.launch()
+    if(id!==epoch)return
+    pending=false
+    if(net.state)roomView(net.state)
+    else {dismiss();window.focus()}
+  }catch(err){
+    if(id!==epoch)return
+    const e=err instanceof Error?err.message:tr('载入失败')
+    leave()
+    if(e.includes('WebGPU'))modalBox('support',tr('此设备暂不支持飞行'),'<p>'+esc(e)+'</p>')
+    else notify(tr(e),6)
+  }finally{device?.destroy()}
+}
+function action(key:string) {
+  if(key==='leave'){leave();return}
+  if(key==='close'){closeModal();return}
+  if(key==='copy'){
+    if(net.state)void navigator.clipboard?.writeText(net.state.code).then(()=>notify(tr('房间码已复制')),()=>notify(tr('房间码 ')+net.state?.code))
+    return
+  }
+  if(pending)return
+  if(key==='match'){net.start();return}
+  if(key==='controls'){openControls();return}
+  if(key==='help'){if(game)game.pause('help');else modalBox('help',tr('操作指南'),manual());return}
+  if(key==='options'){openSettings();return}
+  if(key==='apply'){
+    savePrefs()
+    if(game) {
+      game.resume();dismiss()
+    }else {dismiss();render()}
+    return
+  }
+  if(key==='full'){void fullscreen();return}
+  if(game){
+    if(modal==='room')return
+    if(key==='resume'||key==='retry'){
+      dismiss()
+      if(key==='retry')game.act('reset')
+      game.resume()
+    }else if(!modal)game.act(key as Action)
+    return
+  }
+  if(key==='mute'){prefs.muted=!prefs.muted;savePrefs();render()}
+  else if(key==='back')navigate(back)
+  else if(key==='select'){
+    if(page==='fleet')changePlane(current);else changeMap(place)
+    navigate(back)
+  } else if(key==='create'||key==='join'||key==='go')void start(key)
+  else if(['home','fleet','maps','online'].includes(key))navigate(key as Page)
+}
+
+document.addEventListener('click',ev=>{
+  const target=(ev.target as Element).closest<HTMLButtonElement>('button')
+  if(!target||target.disabled)return
+  const d=target.dataset
+  if(d.do){action(d.do);return}
+  if(d.mode){prefs.mode=d.mode as typeof prefs.mode;savePrefs();render()}
+  if(d.plane||d.choice==='type'){
+    current=d.plane?frameById(d.plane)!:fleet.find(a=>a.kind===d.val)!
+    const previous=$('#studio')
+    if(studio&&previous){
+      const old=$('.hangar')
+      old.outerHTML=hangar(current)
+      $('#studio').replaceWith(previous)
+      studio.select(current)
+    }else render()
+  }
+  if(d.map){place=placeById(d.map)!;render()}
+  if(d.choice==='online'){mode=d.val as Mode;render()}
+  if(d.choice==='language'&&d.val){
+    setLanguage(d.val as Language)
+    openSettings()
+    return
+  }
+  if(d.choice==='quality'||d.choice==='camera'){
+    Object.assign(prefs,{[d.choice]:d.val})
+    target.closest('.choices')!.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===target)))
+    savePrefs()
+  }
+})
+document.addEventListener('input',ev=>{
+  const el=ev.target as HTMLInputElement
+  const {toggle,range,suffix}=el.dataset
+  if(el.id==='alias')prefs.alias=el.value
+  if(el.id==='code')code=el.value.toUpperCase()
+  if(modal!=='settings')return
+  if(toggle&&toggle in prefs)Object.assign(prefs,{[toggle]:el.checked})
+  if(range&&range in prefs){
+    Object.assign(prefs,{[range]:Number(el.value)})
+    if(range==='volume')prefs.muted=false
+    $('[data-value="'+range+'"]').textContent=el.value+suffix
+  }
+  savePrefs()
+})
+document.addEventListener('keydown',e=>{
+  if(e.repeat||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey)return
+  const edit=(e.target as Element)?.matches?.('input,textarea,select')
+  const btn=(e.target as Element)?.closest?.('button')
+  if(modal){
+    if(e.code==='KeyR'&&['pause','result','crash','timeout'].includes(modal))action('retry')
+    return
+  }
+  if(game||pending||edit)return
+  if(e.code==='Escape'&&page!=='home'){navigate(page==='online'?'home':back);return}
+  if(e.code==='KeyH')action('help')
+  if(e.code==='KeyX')action('full')
+  if(e.code==='Enter'&&!btn){
+    e.preventDefault()
+    if(page==='home')action('go')
+    else if(page==='fleet'||page==='maps')action('select')
+  }
+})
+function loseFocus(){
+  if(game?.ready&&!game.net&&!game.paused&&!modal)game.pause('pause')
+}
+function refreshLanguage() {
+  if(modal==='settings')openSettings()
+  else if(!modal&&!game&&!pending)render()
+}
+window.addEventListener('languagechange',()=>{if(language==='auto'){setLanguage('auto',false);refreshLanguage()}})
+window.addEventListener('storage',e=>{if(e.key===languageKey){setLanguage(preferredLanguage(),false);refreshLanguage()}})
+window.addEventListener('blur',loseFocus)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)loseFocus()})
+document.addEventListener('fullscreenchange',()=>{
+  if(!game&&!pending&&!modal)render()
+})
+window.addEventListener('pagehide',()=>{net.leave();game?.dispose();disposeStudio()})
+input.onCommand=a=>{if(!modal)game?.act(a)}
+input.onDisconnect=()=>{
+  if(game?.ready&&!modal)game.pause('lost')
+  else notify(tr('控制器已断开，请重新连接或换用键盘'))
+}
+function poll(t:number){
+  if(preferredDevice==='gamepad'&&input.device!=='gamepad'&&!game&&!modal){
+    const gp=pads().find(g=>deviceKey(g)===preferredPad)
+    if(gp){input.choose(gp);render()}
+  }
+  input.poll()
+  controlsPanel?.tick(t)
+  requestAnimationFrame(poll)
+}
+render()
+requestAnimationFrame(poll)
