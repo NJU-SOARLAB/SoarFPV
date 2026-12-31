@@ -34,3 +34,32 @@ for(const frame of fleet)if(frame.kind==='quad')test(frame.id+' rig matches the 
   // No centre vertex is required on the cap, which is a 2.5 mm radius screw.
   assert.ok(distances.every(d=>d<.0026),String(distances))
 })
+
+test('packed rock levels index the original vertex buffers in strict descending order',()=>{
+  const levels=JSON.parse(readFileSync('public/models/rock-indices.json','utf-8')) as Record<string,number[][]>
+  assert.equal(Object.keys(levels).length,8)
+  for(const [id,lists] of Object.entries(levels)){
+    const {g}=readGlb(id)
+    const prim=g.meshes[0].primitives[0]
+    const count=g.accessors[prim.attributes.POSITION].count
+    let prior=g.accessors[prim.indices].count
+    assert.equal(lists.length,2)
+    for(const list of lists){
+      assert.ok(list.length>0&&list.length<prior&&list.length%3===0)
+      assert.ok(list.every(i=>Number.isInteger(i)&&i>=0&&i<count))
+      prior=list.length
+    }
+  }
+})
+
+test('all shipped scene models have embedded buffers and textures',async()=>{
+  const {readdir}=await import('node:fs/promises')
+  const models=(await readdir('public/models')).filter(file=>file.endsWith('.glb'))
+  assert.ok(models.length>=60)
+  for(const file of models){
+    const {g,binary}=readGlb(file.slice(0,-4))
+    assert.equal(g.buffers.length,1,file)
+    assert.ok(!g.buffers[0].uri&&g.buffers[0].byteLength<=binary.length,file)
+    for(const im of g.images??[])assert.ok(im.bufferView!==undefined&&!im.uri,file)
+  }
+})

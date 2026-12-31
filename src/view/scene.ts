@@ -19,6 +19,7 @@ export class Stage extends T.Scene {
   readonly sky?:ReturnType<typeof skyDome>
   readonly water?:ReturnType<typeof sea>
   private sun=new T.DirectionalLight()
+  private readonly origin=new T.Vector3()
   private readonly frustum=new T.Frustum()
   private readonly projection=new T.Matrix4()
   private direction=new T.Vector3()
@@ -63,10 +64,10 @@ export class Stage extends T.Scene {
         this.add(this.water)
       }
     }
-    this.library=new Library(site,quality)
+    this.decor=new Scenery(site,quality,this.assets)
+    this.library=new Library(site,quality,this.decor.visibility,this.assets)
     this.assets.add(this.library.ready)
     this.add(this.library)
-    this.decor=new Scenery(site,quality,this.assets)
     airfield(this.decor)
     if(showGates){
       this.rings=new CourseArches(site.gates,this.decor)
@@ -75,8 +76,9 @@ export class Stage extends T.Scene {
     this.decor.finish()
     this.add(this.decor)
   }
-  update(camera:T.PerspectiveCamera,dt:number,goal=0){
+  update(camera:T.PerspectiveCamera,dt:number,goal=0,clock=0){
     const p=camera.position
+    this.origin.copy(p)
     camera.updateMatrixWorld()
     this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem,camera.reversedDepth)
     this.terrain?.focus(p,this.frustum)
@@ -90,11 +92,11 @@ export class Stage extends T.Scene {
       this.sun.shadow.updateMatrices(this.sun)
     }
     this.library.focus(p,this.frustum,this.sun.castShadow?this.sun.shadow.getFrustum():undefined)
-    this.decor.tick(dt)
+    this.decor.tick(dt,clock)
     this.rings?.focus(goal)
   }
   cull(renderer:T.Renderer){
-    this.decor.visibility.run(renderer,this.frustum,this.sun.castShadow?this.sun.shadow.getFrustum():undefined)
+    this.decor.visibility.run(renderer,this.frustum,this.origin,this.sun.castShadow?this.sun.shadow.getFrustum():undefined)
   }
   dispose(){
     this.decor.visibility.dispose()

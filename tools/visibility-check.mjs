@@ -7,12 +7,16 @@ const key=(m,i,c)=>{
   if(c)s+=':'+c.subarray(i*4,i*4+3).join(',')
   return s
 }
-function reference(bounds,planes){
+function reference(bounds,planes,band,eye){
   const accepted=[]
   for(let i=0;i<bounds.length;i+=4){
     const x=bounds[i],y=bounds[i+1],z=bounds[i+2],r=bounds[i+3]
     let d=Infinity
     for(const p of planes)d=Math.min(d,p.x*x+p.y*y+p.z*z+p.w+r)
+    if(band){
+      const dist=Math.hypot(x-eye.x,y-eye.y,z-eye.z)
+      d=Math.min(d,dist-band.min,band.max-dist)
+    }
     // GPU plane coefficients and sphere coordinates use f32. Within this
     // narrow strip both results are valid at the maps' kilometre scale.
     accepted.push(d>.002?1:d<-.002?-1:0)
@@ -20,8 +24,8 @@ function reference(bounds,planes){
   return accepted
 }
 
-async function validate(renderer,b,mesh,n,planes,withColor,deep){
-  const ref=reference(b.bounds.array,planes)
+async function validate(renderer,b,mesh,n,planes,withColor,deep,eye){
+  const ref=reference(b.bounds.array,planes,b.band,eye)
   const min=ref.filter(x=>x===1).length,max=ref.filter(x=>x!==-1).length
   if(n<min||n>max)throw Error('Visibility '+(withColor?'camera':'shadow')+': '+n+' outside '+min+'..'+max+' / '+ref.length)
   if(!deep||n===0)return
@@ -47,15 +51,15 @@ async function validate(renderer,b,mesh,n,planes,withColor,deep){
 
 export async function readVisibility(game,deep=false){
   const v=game.scene.decor.visibility
-  const totals={batches:v.batches.length,draws:0,population:0,camera:0,shadow:0,triangles:0}
+  const totals={batches:v.batches.length,draws:0,testedInstances:0,camera:0,shadow:0,triangles:0}
   await Promise.all(v.batches.map(async b=>{
     const a=new Uint32Array(await game.renderer.getArrayBufferAsync(b.args))
     for(let i=0;i<10;i++)if(i!==1&&i!==6&&a[i]!==b.args.array[i])throw Error('Corrupt indirect arguments')
-    await validate(game.renderer,b,b.view,a[1],v.eye,true,deep)
-    if(b.caster)await validate(game.renderer,b,b.caster,a[6],v.light,false,deep)
+    await validate(game.renderer,b,b.view,a[1],v.eye,true,deep,v.origin)
+    if(b.caster)await validate(game.renderer,b,b.caster,a[6],v.light,false,deep,v.origin)
     else if(a[6]!==0)throw Error('Unexpected shadow count')
     totals.draws+=b.caster?2:1
-    totals.population+=b.bounds.count
+    totals.testedInstances+=b.bounds.count
     totals.camera+=a[1]
     totals.shadow+=a[6]
     totals.triangles+=(a[0]*a[1]+a[5]*a[6])/3

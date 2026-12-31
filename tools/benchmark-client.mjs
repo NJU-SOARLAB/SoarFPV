@@ -27,6 +27,17 @@ export async function benchmark({siteId,cycles,width,height,trace=false,sampleEv
   cancelAnimationFrame(game.frameHandle)
   const {renderer,canvas}=game
   if(canvas.width!==width||canvas.height!==height)throw Error('Unexpected render size '+canvas.width+'×'+canvas.height)
+  const pipeline={
+    backend:renderer.backend.isWebGPUBackend?'webgpu':'unknown',
+    reversedDepth:renderer.reversedDepthBuffer,
+    samples:renderer.samples,
+    postProcessing:!!game.lens,
+    hud:prefs.hud,
+    shadowSize:game.scene.sun.shadow.mapSize.width,
+    pixelRatio:renderer.getPixelRatio()
+  }
+  if(pipeline.backend!=='webgpu'||!pipeline.reversedDepth||!pipeline.postProcessing||!pipeline.hud||pipeline.shadowSize!==2048||pipeline.pixelRatio!==1)throw Error('Unexpected Ultra pipeline '+JSON.stringify(pipeline))
+  if(pipeline.samples!==4)throw Error('Adapter did not provide 4x MSAA. This is not comparable to Ultra.')
   const timer=new GPUTimer(renderer)
   const jobs=[],gpu=[],cpu=[],intervals=[],calls=[],triangles=[]
   // Nested measurement boundaries reuse the existing timestamp pairs.
@@ -88,7 +99,7 @@ export async function benchmark({siteId,cycles,width,height,trace=false,sampleEv
   const drained=performance.now()
   await Promise.all(jobs)
   const {vendor,architecture,description,isFallbackAdapter}=device.adapterInfo
-  const result={site:siteId,frame:frame.id,width,height,quality:prefs.quality,cycles,sampleEvery,
+  const result={site:siteId,frame:frame.id,width,height,quality:prefs.quality,cycles,sampleEvery,pipeline,
     adapter:{vendor,architecture,description,isFallbackAdapter},fps:+(cycles*1000/(last-first)).toFixed(2),
     completedFps:+(cycles*1000/(drained-first)).toFixed(2),drainMs:+(drained-last).toFixed(2),
     frameMs:summary(intervals),cpuMs:summary(cpu),gpuMs:summary(gpu),gpuSamples:gpu.length,

@@ -3,17 +3,18 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Prop } from '../world/objects'
 import type { Site } from '../world/site'
+import type {Visibility} from "./visibility"
 import { random } from '../sim/math'
-import type { Quality } from './landscape'
+import type { Quality,Resources } from './landscape'
 import { batchPaint } from './models/palette'
 import { disposeTree } from './studio'
 
-type Placement={x:number;y:number;z:number;w:number;h:number;d:number;yaw:number;shade:number;distance:number;radius:number;range:number}
+type Placement={tilt?:T.Quaternion;x:number;y:number;z:number;w:number;h:number;d:number;yaw:number;shade:number;distance:number;radius:number;range:number}
 type Part={mesh:T.InstancedMesh; shadow?:T.InstancedMesh; normalize:T.Matrix4}
 type Batch={spots:Placement[];parts:Part[];budget:number; nearby:Placement[]; visible:Placement[]; casting:Placement[]}
 const turn=Math.PI/2
 const byKind:Record<string,string>={
-  tower:'mesh-tower',fire:'mesh-fire',van:'mesh-van',tug:'mesh-tug',utility:'mesh-utility',cabinet:'mesh-cabinet',
+  bench:'bench',tower:'mesh-tower',fire:'mesh-fire',van:'mesh-van',tug:'mesh-tug',utility:'mesh-utility',cabinet:'mesh-cabinet',
   pendant:'pendant',cart:'cart',hydrant:'hydrant',rack:'racking',hangar:'shed',forklift:'forklift',radar:'mesh-satel',beacon:'mesh-lighthouse',house:'mesh-villa',ship:'mesh-cargo',
   crane:'mesh-crane',barrier:'barrier',dolly:'dolly',barrel:'barrel',lamp:'street',extinguisher:'extinguisher'
 }
@@ -50,6 +51,7 @@ function submit(batch:Batch,frustum:T.Frustum,shadow:boolean){
       prior[i]=item
       dirty=true
       quat.setFromAxisAngle(axis,yaw)
+      if(item.tilt)quat.premultiply(item.tilt)
       v.set(x,y,z)
       size.set(w,h,d)
       shade.setScalar(sh)
@@ -84,7 +86,9 @@ export class Library extends T.Group {
   private last=new T.Vector3(Infinity,Infinity,Infinity)
   readonly ready:Promise<void>
   private expired=false
-  constructor(readonly site:Site,readonly quality:Quality) {
+  private readonly rockIds=new Set<string>()
+  private indexData?:Promise<Record<string,[number[],number[]]>>
+  constructor(readonly site:Site,readonly quality:Quality,private visibility:Visibility,private assets:Resources) {
     super()
     for(const prop of site.props)this.collect(prop)
     this.extras()
@@ -93,7 +97,14 @@ export class Library extends T.Group {
   private addModel(id:string,x:number,y:number,z:number,w:number,h:number,d:number,yaw=0,distance=230,variation=1,budget=256){
     let batch=this.batches.get(id)
     if(!batch){batch={spots:[],parts:[],budget,nearby:[],visible:[],casting:[]};this.batches.set(id,batch)}
-    batch.spots.push({x,y,z,w,h,d,yaw,shade:variation,distance:distance*distance,radius:.501*Math.hypot(w,h,d),range:0})
+    let tilt:T.Quaternion|undefined
+    if(['slab','granite','mesa','fin','twigs','gravel','log','sorrel','stump'].includes(id)){
+      const height=this.site.height,r=Math.max(.3,w*.29)
+      v.set(height(x-r,z)-height(x+r,z),2*r,height(x,z-r)-height(x,z+r)).normalize()
+      tilt=new T.Quaternion().setFromUnitVectors(axis,v)
+    }
+    const shade=variation*this.assets.sunlight(x,z)
+    batch.spots.push({x,y,z,w,h,d,yaw,shade,tilt,distance:distance*distance,radius:(tilt?.89:.501)*Math.hypot(w,h,d),range:0})
   }
   private collect(o:Prop) {
     const {kind,x,z,w,h,d,seed:t}=o,y=o.y-o.h*.5
@@ -115,8 +126,11 @@ export class Library extends T.Group {
       const model=this.site.place.id==='islands'?id%2?'coastal':'coastal2':h<8?'sapling':id%2?'fir':'pine'
       this.addModel(model,x,y,z,w,h,w,t*6.28,near,.85+t*.28,model==='sapling'?11:8)
     }else if(kind==='boulder'){
-      const model=this.site.place.id==='canyon'?id%3?'sandstone':'mesh-rock':this.site.place.id==='islands'?'reef':'stone'
-      this.addModel(model,x,y,z,w,h,d,t*6.28,84*level,.77+t*.39,this.quality==='high'?105:60)
+      const pool=this.site.place.id==='canyon'?['sandstone','duplex','talus','mesh-rock','talus','duplex']:
+        this.site.place.id==='islands'?['reef','escarpment']:['stone','lichen']
+      const model=pool[id%pool.length]
+      this.rockIds.add(model)
+      this.addModel(model,x,y,z,w,h,d,t*6.28,106*level,.77+t*.37)
     }else if(kind==='factory'){
       for(let j=-2;j<=2;j++)for(let i=1;i<h/5;i++)
         this.addModel('factory-window',x-w/2-.07,y+5*i-2,z+j*d*.173,5.2,3.1,.35,-turn,420,.98,140)
@@ -140,7 +154,15 @@ export class Library extends T.Group {
     }else if(kind==='crane'){
       this.addModel('mesh-crane',x-14,y,z,w,h,Math.min(19,d),0,1540)
     }else if(kind==='house'){
-      this.addModel('mesh-villa',x,y-.45,z,w,h*1.35,d,t<.49?.03:Math.PI,640,.77+t*.48,36)
+      const model=t<.37?'mesh-villa':t<.58?'barn':'lodge'
+      this.addModel(model,x,y-.34,z,w,h*(model==='mesh-villa'?1.23:1.1),d,id%2?0:Math.PI,810,.79+.31*Math.sin(id),62)
+    }else if(kind==='bench'){
+      if(this.site.indoor)this.addModel('bench',x,y,z,w,h,d,0,80)
+      else this.addModel('bench',x,y,z,d,h,w,Math.sign(x)*turn,92)
+    }else if(kind==='cabinet'&&!this.site.indoor){
+      this.addModel('mesh-cabinet',x,y,z,w,h,d,0,138)
+    }else if(kind==='barrel'){
+      this.addModel('barrel',x,y,z,w,h,d,t*6.28,112)
     }else if(byKind[kind]){
       this.addModel(byKind[kind],x,y,z,w,h,d,kind==='cabinet'?Math.PI:0,h>7?1490:146)
     }
@@ -160,29 +182,67 @@ export class Library extends T.Group {
       if(Math.abs(x)<28&&Math.abs(z)<176)continue
       const y=height(x,z)
       if(y<(p.water??-Infinity)+.48)continue
-      if(y>81||Math.abs(height(x+1,z)-y)>.67){
-        const w=rng()*12+4
-        const id=p.id==='canyon'?'mesa':p.id==='islands'?'reef':rng()<.5?'slab':'granite'
-        this.addModel(id,x,y-w*.58,z,w,w*(.48+rng()*.29),w*.74,rng()*6,175,.83+rng()*.42,23)
+      const slope=Math.hypot(height(x+.8,z)-height(x-.8,z),height(x,z+.8)-height(x,z-.8))/1.6
+      if(slope>.72)continue
+      if(y>81||slope>.49){
+        const w=rng()*10+4
+        const id=p.id==='canyon'?rng()<.66?'fin':'mesa':p.id==='islands'?'reef':rng()<.5?'slab':'granite'
+        this.addModel(id,x,y-w*.46,z,w,w*(.54+rng()*.14),w*.74,rng()*6,156,.44+rng()*.21,18)
       }else{
         const w=.46+rng()*1.8
-        if(p.id!=='canyon'&&rng()<.083)this.addModel('log',x,y-.11,z,w*2.7,w*.45,w*.51,phi,62,.97,12)
-        else this.addModel('bush',x,y-.13,z,w,w*.83,w,rng()*6,85,.61+rng()*.69,63)
+        if(p.id==='canyon'){
+          const id=rng()<.16?'twigs':'scrub'
+          this.addModel(id,x,y-.14,z,w,w*(id==='twigs'?.31:.68),w*.9,phi,87,.71+rng()*.42,95)
+        }else if(rng()<.15){
+          const stump=rng()<.51
+          this.addModel(stump?'stump':'log',x,y-.16,z,w*(stump?.71:2.7),w*.51,w*.62,phi,75,.85,13)
+        }else this.addModel('bush',x,y-.16,z,w,w*.83,w,rng()*6,85,.61+rng()*.69,63)
       }
     }
-    if(this.quality!=='low')for(let i=0;i<2600;i++){
-      const x=(rng()>.5?1:-1)*(8.95+rng()**2*126),z=(rng()-.5)*415
-      if(x<0&&x>-24&&Math.abs(z+33)<79)continue
-      const w=.12+rng()*.47
+    if(this.quality!=='low')for(let i=0;i<3500;i++){
+      const x=(rng()>.5?1:-1)*(8.95+rng()**2*156),z=(rng()-.5)*495
+      if(Math.abs(x)<26&&z>-106&&z<38)continue
+      const w=.17+rng()*.73
       const y=height(x,z)
-      if(y>(p.water??-Infinity))this.addModel('grass',x,y-.04,z,w,w*.85,w,rng()*6,35,.74+rng()*.37,195)
+      if(y<(p.water??-Infinity)||Math.abs(height(x+.5,z)-y)>.26)continue
+      if(p.id==='canyon'||rng()<.094)this.addModel('gravel',x,y-.036,z,w*2.16,w*.32,w*1.32,rng()*6.28,39,.69+rng()*.31,73)
+      else this.addModel(rng()<.16?'sorrel':'grass',x,y-.048,z,w,w*.74,w,rng()*6,38,.69+rng()*.39,164)
     }
   }
+  private async rockIndices(){
+    if(!this.indexData){
+      this.indexData=fetch('./models/rock-indices.json').then(async r=>{
+        if(!r.ok)throw new AssetError()
+        return r.json()
+      })
+    }
+    return this.indexData
+  }
+  private mountRocks(id:string,b:Batch,mesh:T.Mesh,transform:T.Matrix4,indices:[number[],number[]]){
+    const desert=this.site.place.id==='canyon'
+    const tones=id==='mesh-rock'?[.61,.52,.43]:desert?id==='duplex'?[.39,.21,.11]:[.56,.35,.19]:[.62,.67,.69]
+    const items=b.spots.map(({x,y,z,w,h,d,yaw,shade})=>{
+      const transformWorld=new T.Matrix4().compose(v.set(x,y,z),quat.setFromAxisAngle(axis,yaw),size.set(w,h,d))
+      return {transform:transformWorld.multiply(transform),color:new T.Color(tones[0]*shade,tones[1]*shade,tones[2]*shade)}
+    })
+    const distances=this.quality==='high'?[0,113,398,7900]:this.quality==='medium'?[0,77,313,5900]:[0,58,168,4950]
+    const source=mesh.geometry
+    source.computeBoundingSphere()
+    for(let i=0;i<3;i++){
+      const geo=i===0?source:source.clone().setIndex(indices[i-1])
+      // All tiers deliberately use the same bounds and transforms. Their
+      // distance tests are mutually exclusive in both the sun and main view.
+      this.visibility.add(this,geo,mesh.material as T.Material,items,this.quality!=='low'&&i<2,true,{min:distances[i],max:distances[i+1]})
+      if(i)geo.dispose()
+    }
+    source.dispose()
+  }
   private async load(id:string,b:Batch){
-    const result=await this.loader.loadAsync('./models/'+id+'.glb').catch(cause=>{throw new AssetError(cause)})
+    const rock=this.rockIds.has(id)
+    const [result,levels]=await Promise.all([await this.loader.loadAsync('./models/'+id+'.glb'),rock?this.rockIndices():undefined]).catch(cause=>{throw new AssetError(cause)})
     const src=result.scene
     if(this.expired){disposeTree(src);return}
-    if(['lift','racking','shed'].includes(id))batchPaint(src)
+    if(['lift','racking','shed','bench','barn','lodge'].includes(id))batchPaint(src)
     src.updateMatrixWorld(true)
     const box=new T.Box3().setFromObject(src)
     const extent=box.getSize(new T.Vector3())
@@ -190,6 +250,13 @@ export class Library extends T.Group {
     normal.makeScale(1/extent.x,1/extent.y,1/extent.z).multiply(local.makeTranslation(-center.x,-box.min.y,-center.z))
     src.traverse(o=>{
       if(!(o instanceof T.Mesh))return
+      if(rock){
+        if(!levels?.[id])throw new AssetError()
+        if(o.material.map)o.material.map.anisotropy=4
+        o.material.envMapIntensity=.41
+        this.mountRocks(id,b,o,normal.clone().multiply(o.matrixWorld),levels[id])
+        return
+      }
       const capacity=Math.min(b.budget,b.spots.length)
       const mesh=stream(o,capacity)
       const shadow=this.quality!=='low'&&id!=='grass'?stream(o,capacity,true):undefined
@@ -212,6 +279,7 @@ export class Library extends T.Group {
           }
         }
         o.material.envMapIntensity=.68
+        if(id==='scrub'){o.material.emissive.setHex(0x4d3a22);o.material.emissiveIntensity=.71}
         if(o.material.map)o.material.map.anisotropy=4
         if(o.material.transparent){o.material.alphaTest=.29;o.material.transparent=false}
         o.material.side=T.DoubleSide

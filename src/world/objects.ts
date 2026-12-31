@@ -3,7 +3,7 @@ import { random } from '../sim/math'
 import {relief,type Locale} from './terrain'
 import { nearLine, type Gate } from './course'
 
-export type ObjectKind = 'crate'|'container'|'column'|'car'|'rack'|'beam'|'barrier'|'factory'|'tank'|'pipe'|'crane'|'tower'|'hangar'|'windsock'|'turbine'|'house'|'tree'|'boulder'|'beacon'|'ship'|'bridge'|'pier'|'office'|'lamp'|'gantry'|'cactus'|'antenna'|'fire'|'van'|'forklift'|'tug'|'cabinet'|'radar'|'utility'|'dolly'|'barrel'|'cart'|'hydrant'|'pendant'
+export type ObjectKind = 'crate'|'container'|'column'|'car'|'rack'|'beam'|'barrier'|'factory'|'tank'|'pipe'|'crane'|'tower'|'hangar'|'windsock'|'turbine'|'house'|'tree'|'boulder'|'beacon'|'ship'|'bridge'|'pier'|'office'|'lamp'|'gantry'|'cactus'|'antenna'|'fire'|'van'|'forklift'|'tug'|'cabinet'|'radar'|'utility'|'dolly'|'barrel'|'cart'|'hydrant'|'pendant'|'bench'
 export type Prop = {
   kind:ObjectKind; x:number; y:number; z:number; w:number; h:number; d:number; seed:number
 }
@@ -71,6 +71,7 @@ export function objects(place:Locale,height:(x:number,z:number)=>number,gates:Ga
       for(const [x,z,n] of [[-5,6,1],[6,6,2],[6,-14,1],[-13,-25,2],[5,25,1],[-6,-29,2],[13,12,1]]){
         for(let j=0;j<n;j++)add('container',x,z,2.48,2.58,6.06,j*2.58,true)
       }
+      for(const x of [-15.4,15.4])add('bench',x,33.53,2.5,2.12,.9,0,true)
       for(let i=0;i<153;i++){
         const x=(rng()-.5)*39,z=(rng()-.5)*66
         if(Math.abs(x)<2.5||props.some(o=>Math.abs(o.x-x)<1.1+o.w*.5&&Math.abs(o.z-z)<1.1+o.d*.5&&o.h<7))continue
@@ -105,6 +106,18 @@ export function objects(place:Locale,height:(x:number,z:number)=>number,gates:Ga
 
   for(const sign of [-1,1]){
     for(const z of [-83,12,33])add('hydrant',sign*22.8,z,.42,.95,.44,0,true)
+  }
+  // Leave the central passage of each open shed flyable. Furniture and
+  // service vehicles have their own collision boxes in the physics world.
+  for(const hall of props.filter(o=>o.kind==='hangar')){
+    const dir=Math.sign(hall.x),z=hall.z
+    const x=23.91*dir
+    add('bench',x,z-7.2,.91,2.1,2.56,0,true)
+    add('cabinet',20.86*dir,z+9.28,1.31,1.48,.76,0,true)
+    add('crate',17.35*dir,z+9.43,1.43,1.16,1.33,0,true)
+    if(z===-35)add('utility',20.76*dir,z-6.4,1.69,1.63,2.75,0,true)
+    if(z===-70||dir===1&&z===0)add('van',18.65*dir,z+5.3,2.14,2.26,4.88,0,true)
+    for(const side of [-1,1])add('barrel',x,z+8.5+side*.53,.75,.94,.75,0,true)
   }
   if(place.id==='docks'){
     for(let row=0;row<10;row++){
@@ -156,11 +169,48 @@ export function objects(place:Locale,height:(x:number,z:number)=>number,gates:Ga
         const x=i*58+29+side*3.15,z=j*61+side*rng()*16
         if(rng()<.39&&!(Math.abs(x)<32&&Math.abs(z)<174))add('car',x,z,1.79,1.47,4.23,0,true)
       }
+      // Reserve a short terminal district around the airport. Fill the
+      // lower blocks with shops and courtyards rather than more towers.
+      const built=new Set(props.filter(o=>o.kind==='office').map(o=>o.x+','+o.z))
+      for(let i=-11;i<=11;i++)for(let j=-11;j<=11;j++){
+        const x=i*58,z=j*61
+        if(i===0||Math.abs(z+264)<29||j===0&&Math.abs(i)===2)continue
+        const vacant=!built.has(x+','+z)
+        const close=Math.abs(i)<4&&Math.abs(j)<6
+        if(vacant&&(close||rng()>.31)){
+          const w=17+rng()*12,d=16+rng()*14
+          add('office',x,z,w,6.8+rng()**1.39*22,d,0,true)
+        }
+        if(!close&&Math.abs(i)+Math.abs(j)>10)continue
+        for(const side of [-1,1]){
+          for(const at of [-16,0,16]){
+            const px=x+side*20.55
+            if(rng()<.38)continue
+            add('tree',px,z+at,3.1,4.3+rng()*2.96,3.1,0,true)
+          }
+          if(vacant&&Math.abs(i)<6){
+            const px=x+side*16.61
+            add('van',px,z+side*8,2.01,2.05,4.72,0,true)
+            if(rng()<.64)add('utility',px,z+side*2,1.56,1.61,2.93,0,true)
+            add('hydrant',x+side*20.13,z-7.36,.41,.93,.4,0,true)
+          }
+        }
+      }
     }
   }
   if(place.id==='field'){
     for(let j=0;j<6;j++)for(let i=0;i<8;i++){
       if(rng()>.2)add('house',-112-i*22,53-j*26,11+rng()*4,6+rng()*4,13,undefined,true)
+    }
+    for(const house of props.filter(o=>o.kind==='house')){
+      const {x,z}=house
+      const side=house.seed>.5?-1:1
+      if(house.seed>.29)add('car',x+side*7.51,z+3.2,1.83,1.54,4.12,undefined,true)
+      for(let j=-1;j<=1;j+=2){
+        const tx=x-side*7.45,tz=z+j*7.84
+        add('tree',tx,tz,2.8,5.1+rng()*4.8,2.8,undefined,true)
+      }
+      if(house.seed>.49)add('lamp',x+side*7.24,z-9.55,.23,4.4,.24,undefined,true)
     }
     for(let i=0;i<10;i++){
       const x=318+i*78,z=-210+Math.sin(i*.9)*80
@@ -180,12 +230,22 @@ export function objects(place:Locale,height:(x:number,z:number)=>number,gates:Ga
       if(!desert&&r>105&&relief(x/192+36.1,z/192,3)<.275+rng()*.27)continue
       const h=height(x,z)
       if(h<(place.water??-Infinity)+1.4)continue
-      const slope=Math.abs(height(x+2,z+1)-h)
-      if(!desert&&(h>500||slope>4)&&rng()>.18)continue
-      const stone=slope>1.45||h>410||rng()<(desert?.84:.12)
-      const size=stone?.9+rng()**2*6.8:desert?1.65+rng()*3.3:island?3+rng()*7.3:5.6+rng()*16
-      const w=stone?size*1.35:island?size*.91:size*.45
-      add(stone?'boulder':desert?'cactus':'tree',x,z,w,size,w,h-(stone?size*.35:.28),true)
+      const slope=Math.hypot(height(x+1.5,z)-height(x-1.5,z),height(x,z+1.5)-height(x,z-1.5))/3
+      if(slope>1.15||h>570)continue
+      const stone=slope>.63||h>410||rng()<(desert?.95:.096)
+      const size=stone?.77+rng()**2*5.52:desert?1.15+rng()*2.3:island?3+rng()*7.3:5.6+rng()*16
+      const w=stone?size*(1.13+rng()*.73):island?size*.91:size*.45
+      const d=stone?size*(.98+rng()*.56):w
+      // Sample the steepest side of the footprint, then embed the base.
+      // Reject ridges with insufficient material to support the footprint.
+      let depth=.35+slope*.53
+      if(stone){
+        const r=.28*size
+        const drop=h-Math.min(height(x+r,z),height(x-r,z),height(x,z+r),height(x,z-r))
+        if(drop>size*.74)continue
+        depth=size*Math.min(.69,.275+Math.max(slope*.28,drop/size*.67))
+      }
+      add(stone?'boulder':desert?'cactus':'tree',x,z,w,size,d,h-depth,true)
     }
   }
   return {props,solids}

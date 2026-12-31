@@ -2,6 +2,9 @@ import * as T from 'three/webgpu'
 import {texture} from 'three/tsl'
 import {blade as rotorBlade,batch,ball,rod as modelRod,paint,group} from './models/parts'
 import {Visibility} from './visibility'
+import {bridgeDetails} from './bridge'
+import {Windsock} from './windsock'
+import {Signs} from './signage'
 import {facades} from './facades'
 import { useModel } from './library'
 import type { Prop } from '../world/objects'
@@ -9,25 +12,13 @@ import type { Site } from '../world/site'
 import type { Vec } from '../sim/arena'
 import type { Quality, Resources } from './landscape'
 
-type Shape='box'|'cylinder'|'stone'|'shadow'|'trunk'|'crown'
+type Shape='box'|'cylinder'|'shadow'|'trunk'|'crown'
 type Instance = {transform:T.Matrix4;color:T.Color}
 const yUp=new T.Vector3(0,1,0)
 const none=new T.Quaternion()
 const unit=new T.Vector3()
 const size=new T.Vector3()
 const turn=new T.Quaternion()
-function outcrop(){
-  const g=new T.IcosahedronGeometry(.53,1)
-  const p=g.attributes.position
-  for(let i=0;i<p.count;i++){
-    const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
-    const v=.9+.132*Math.sin(x*5+z*8+.8)*Math.cos(y*8-x*9)
-    p.setXYZ(i,x*v+.12*y,y*v+.047*Math.sin(z*11+x*7),z*v)
-  }
-  g.computeVertexNormals()
-  return g
-}
-
 function crown(){
   const verts:number[]=[],uv:number[]=[],idx:number[]=[],normals:number[]=[]
   for(let i=0;i<4;i++){
@@ -60,15 +51,17 @@ export class Scenery extends T.Group {
   private materials=new Map<string,T.Material>()
   private geometries:Record<Shape,T.BufferGeometry>={
     box:new T.BoxGeometry(),cylinder:new T.CylinderGeometry(.5,.5,1,12),
-    stone:outcrop(),
+
     trunk:new T.CylinderGeometry(.18,.55,1,5),crown:crown(),
     shadow:new T.PlaneGeometry(1,1).rotateX(-Math.PI*.5),
   }
   private rotating:T.Group[]=[]
+  private socks:Windsock[]=[]
   readonly visibility=new Visibility()
+  readonly signs=new Signs()
   constructor(readonly site:Site, readonly quality:Quality,readonly resources:Resources){
     super()
-    if(!site.indoor&&site.place.id!=='metro'&&site.place.id!=='docks'){
+    if(!site.indoor&&site.place.id!=='docks'){
       for(const k of site.place.id==='islands'?['island_tree_01','island_tree_02']:['fir','pine']){
         const map=resources.texture(k)
         map.anisotropy=4
@@ -77,13 +70,6 @@ export class Scenery extends T.Group {
     }
     if(site.place.id==='metro'||site.place.id==='docks')this.add(facades(site.props,!!site.place.night))
     this.materials.set('lit',new T.MeshLambertMaterial())
-    if(!site.indoor&&!['metro','docks'].includes(site.place.id)){
-      const tex=site.place.id==='canyon'?'sandstone_cracks':site.place.id==='sierra'?'rock_face':'rock_face_03'
-      const cliff=resources.texture(tex)
-      const rock=new T.MeshLambertNodeMaterial()
-      rock.colorNode=texture(cliff).rgb.mul(1.46).add(.36)
-      this.materials.set('outcrop',rock)
-    }
     this.materials.set('shine',new T.MeshBasicMaterial({toneMapped:false,color:new T.Color().setScalar(site.indoor?4.1:2.65)}))
     this.materials.set('shadow',shadow())
     for(const prop of site.props)this.addProp(prop)
@@ -92,7 +78,7 @@ export class Scenery extends T.Group {
     const key=shape+':'+texture
     let list=this.batches.get(key)
     if(!list){list=[];this.batches.set(key,list)}
-    list.push({transform:new T.Matrix4().compose(unit.set(x,y,z),q,size.set(w,h,d)),color:new T.Color(c)})
+    list.push({transform:new T.Matrix4().compose(unit.set(x,y,z),q,size.set(w,h,d)),color:new T.Color(c).multiplyScalar(this.resources.sunlight(x,z))})
   }
   block(c:string,x:number,y:number,z:number,w:number,h:number,d:number,tex='lit',yaw=0) {
     this.instance('box',c,x,y,z,w,h,d,tex,yaw?turn.setFromAxisAngle(yUp,yaw):none)
@@ -132,8 +118,12 @@ export class Scenery extends T.Group {
       this.add(mesh)
     }
     this.batches.clear()
+    this.signs.attach(this)
   }
-  tick(dt:number){for(const r of this.rotating)r.rotation.z+=dt*.74}
+  tick(dt:number,clock:number){
+    for(const r of this.rotating)r.rotation.z+=dt*(.74+this.site.windSpeed*.073)
+    for(const sock of this.socks)sock.pose(clock)
+  }
   private addProp(o:Prop) {
     const site=this.site,p=site.place
     const {x,y,z,w,h,d,seed:t,kind}=o,base=y-h*.5,top=base+h
@@ -148,15 +138,17 @@ export class Scenery extends T.Group {
       const coast=site.place.id==='islands'
       const species=coast?id%2?'island_tree_01':'island_tree_02':id%2?'fir':'pine'
       const crownWidth=coast?h*1.053:h*.50
-      this.instance('crown',pick('#f3ffed','#d9ebda','#d5e4de','#a6c6bd'),x,y,z,crownWidth,h,crownWidth,species,turn.setFromAxisAngle(yUp,t*6))
-      if(Math.abs(x)+Math.abs(z)<840)this.instance('shadow','#ffffff',x,base+.32,z,w*1.55,1,w*1.55,'shadow')
+      if(night){
+        block('#434951',x,.17,z,2.45,.34,2.45)
+        block('#213636',x,.36,z,2.1,.09,2.1)
+        for(const a of [-1,1])block('#68b7de',x,.21,z+1.23*a,1.93,.048,.02,'shine')
+      }
+      this.instance('crown',night?pick('#607d98','#998c74','#89abc5'):pick('#f3ffed','#d9ebda','#d5e4de','#a6c6bd'),x,y,z,crownWidth,h,crownWidth,species,turn.setFromAxisAngle(yUp,t*6))
+      if(night)this.instance('shadow','#ffffff',x,base+.026,z,w*1.51,1,w*1.51,'shadow')
       return
     }
-    if(kind==='boulder'){
-      const c=p.id==='canyon'?pick('#b87151','#a96645','#bb9477','#bd987e'):pick('#a49c8a','#776f60','#a5a397','#858471')
-      this.instance('stone',c,x,y-h*.19,z,w*.86,h*.81,d*.89,'outcrop',turn.setFromEuler(new T.Euler(t,t*11,t*2)))
-      return
-    }
+    // All rock LODs come from the same PBR scan in Library.
+    if(kind==='boulder')return
     if(kind==='cactus'){
       const color=pick('#657743','#878a4e','#85914b')
       round(color,x,y,z,w*.25,h)
@@ -174,6 +166,35 @@ export class Scenery extends T.Group {
         block('#f43918',x+s*.56,.58,z+lane*d*.481,.34,.128,.13,'shine')
         block('#b0dafa',x+s*.56,.58,z-lane*d*.481,.38,.112,.13,'shine')
       }
+    }
+    if(kind==='house'){
+      const xx=x+(t>.5?1:-1)*7.64
+      // Timber pickets, an open entrance and a garden wall. Each post
+      // samples the ground beneath it on the unflattened terrain.
+      for(let i=0;i<8;i++){
+        const px=xx+(x-xx)*i*.097,pz=z+9.34
+        const y=site.height(px,pz)
+        block('#775b45',px,y+.51,pz,.087,1.06,.093)
+        if(i<7){
+          const nx=xx+(x-xx)*(i+1)*.097,ny=site.height(nx,pz)
+          for(const dy of [.34,.79])bar('#aa865d',[px,y+dy,pz],[nx,ny+dy,pz],.073)
+        }
+      }
+    }
+    if(kind==='hangar'){
+      const side=Math.sign(x)
+      const bay=3+Math.round(z/35)+(side>0?3:0)
+      const plateZ=z+side*8.77
+      this.signs.put(31+bay,x-side*w*.5,4.28,plateZ,2.71,.73,-side*Math.PI/2)
+      block('#182532',x-side*(w*.5-.067),4.28,plateZ,.103,.79,2.79)
+      for(const mount of [-1,1])block('#374356',x-side*(w*.5-.089),4.96,plateZ+mount*1.06,.072,.78,.067)
+      for(const sign of [-1,1]){
+        // Parking stripes and a hatched safe lane along the tooling wall.
+        block('#e4b538',x,.016,z+sign*3.18,8.1,.011,.075)
+        block('#dbd8cd',x-side*3.96,.016,z+sign*2.48,.071,.011,1.36)
+        for(let j=-6;j<=6;j++)block(j%2?'#e8bb48':'#424541',x+side*3.22,.015,z+j*.38+sign*6.72,.61,.011,.153,'lit',.56)
+      }
+      for(let j=-3;j<=3;j++)block('#dddacd',x+side*.96*j,.016,z,.46,.012,.061)
     }
     if(useModel(kind))return
     switch(kind){
@@ -196,14 +217,30 @@ export class Scenery extends T.Group {
           block('#ccc9b9',x,y,z+s*d*.502,w*.015,h*.9,.034)
           block('#504947',x,y+s*h*.46,z,w+.01,.09,d+.06)
           for(let j=0;j<12;j++)block(c,x+s*w*.5,y,z+d*(j/12-.46),.045,h*.88,.066)
-          for(const a of [-1,1])block('#bcbfbd',x+s*w*.28,y,z+a*(d*.5+.05),.047,h*.86,.057)
+          for(const a of [-1,1]){
+            block('#bcbfbd',x+s*w*.28,y,z+a*(d*.5+.05),.047,h*.86,.057)
+            // Locking bars, handles, top/bottom cam keepers and corner castings.
+            for(const v of [-1,1]){
+              block(steel,x+s*w*.28,y+v*h*.35,z+a*(d*.5+.073),.131,.077,.061)
+              block('#373c3e',x+s*(w*.5-.088),y+v*(h*.5-.076),z+a*(d*.5+.025),.17,.16,.129)
+            }
+            block('#d2c8ad',x+s*w*.214,y-h*.164,z+a*(d*.5+.092),w*.166,.061,.058)
+          }
+          const signWidth=Math.min(4.14,d*.52)
+          this.signs.put(id%8,x+s*(w*.5+.044),y+.18,z,signWidth,signWidth*.26,s*Math.PI/2)
+          this.signs.put(8+id%8,x-.039,y+h*.197,z+s*(d*.5+.101),1.08,.31,s<0?Math.PI:0)
         }
         break
       }
-      case 'windsock':
+      case 'windsock':{
         round(light,x,y,z,.088,h)
-        for(let i=0;i<6;i++)bar(i%2?'#e2421b':light,[x+i*.36,top-i*.067,z],[x+(i+1)*.36,top-(i+1)*.067,z],.48-i*.052,'lit',true)
+        round(steel,x,base+.16,z,.34,.32)
+        round('#fd7628',x,top-.26,z,.107,.48)
+        round(steel,x,top,z,.163,.087)
+        const cloth=new Windsock(this.site,x,top,z)
+        this.socks.push(cloth);this.add(cloth)
         break
+      }
       case 'turbine':{
         this.instance('trunk','#dddeda',x,y,z,5,h,5)
         block('#ececec',x,top,z,3,3,7)
@@ -228,6 +265,7 @@ export class Scenery extends T.Group {
         break
       }
       case 'pier':{
+        bridgeDetails(this,o)
         block('#a6a9a7',x,y,z,w*.84,h,d*.82,'concrete_wall_004')
         for(const side of [-1,1]){
           block('#b7b9b3',x+w*.397*side,y,z,w*.18,h,d*.97)
@@ -242,6 +280,7 @@ export class Scenery extends T.Group {
         break
       }
       case 'bridge':
+        bridgeDetails(this,o)
         block('#586271',x,y,z,w,h,d)
         for(const s of [-1,1]){
           const sideZ=z+s*d*.49
@@ -260,6 +299,36 @@ export class Scenery extends T.Group {
         break
       case 'office':{
         // The high-rise shell and windows share one instanced shader.
+        if(night){
+          const trim=pick('#73f2ff','#ff68ad','#ffc981','#68a8f6')
+          if(Math.abs(x)<490&&Math.abs(z)<516){
+            for(const side of [-1,1]){
+              const ax=x+side*(w*.5+.12),az=z+side*d*.13
+              block('#172436',ax,3.91,az,1.94,.45,d*.61)
+              block(trim,ax+side*.98,3.88,az,.07,.087,d*.58,'shine')
+              for(const sign of [-1,1]){
+                const v=az+d*.274*sign
+                block('#394553',ax+side*.66,1.88,v,.236,3.75,.228)
+                block(trim,ax+side*.78,1.95,v,.065,3.31,.062,'shine')
+              }
+              block('#1d2634',ax,4.71,az,.75,1.35,6.65)
+              this.signs.put(16+(id+(side+1)*2)%8,ax+side*.392,4.74,az,6.42,1.21,side*Math.PI/2)
+              if(h>63&&t>.47){
+                const height=Math.min(9.3,h*.093)
+                const board=side*(d*.5+.478)
+                block('#14171f',x,top-height,z+board,w*.79,height,.94)
+                this.signs.put(16+id%8,x,top-height,z+board+side*.49,w*.78,height*.95,side<0?Math.PI:0)
+              }
+            }
+          }
+          if(h<32){
+            for(const a of [-1,1]){
+              block('#505462',x,top+.091,z+a*d*.5,w+.58,.41,.45)
+              block(trim,x,top-.09,z+a*(d*.5+.228),w,.11,.048,'shine')
+            }
+            for(let k=-1;k<=1;k++)block('#152435',x+k*w*.2,top+1.89,z,w*.169,.35,d*.48)
+          }
+        }
         block('#202934',x,top+.79,z,w*.62,1.6,d*.65)
         block('#596474',x,top+1.63,z,w*.635,.15,d*.66)
         for(const v of [-1,1]){
@@ -296,8 +365,25 @@ export class Scenery extends T.Group {
         block('#6a7177',x,top,z,w+2,2,d+2)
         break
       case 'antenna':
-        round(steel,x,y,z,w*.6,h)
-        round('#ff2356',x,top,z,2,.54,'shine')
+        // A square, tapered radio mast, diagonal lattice and service decks.
+        for(let j=0;j<17;j++){
+          const a=j/17,b=(j+1)/17,r=w*(.51-.41*a),q=w*(.51-.41*b)
+          const c=j%4<2?'#e25544':'#e7e2d9'
+          const lo=base+a*h,hi=base+b*h
+          for(const sx of [-1,1])for(const sz of [-1,1]){
+            bar(c,[x+sx*r,lo,z+sz*r],[x+sx*q,hi,z+sz*q],.28)
+            bar(c,[x+sx*r,lo,z+sz*r],[x-sx*q,hi,z+sz*q],.126)
+            bar(c,[x+sx*r,lo,z+sz*r],[x+sx*q,hi,z-sz*q],.126)
+          }
+          if(j%4===0||j===16){
+            block(steel,x,hi,z,q*2.64,.44,q*2.64)
+            for(const side of [-1,1]){
+              block('#ff3423',x+side*q,hi+.44,z,.42,.52,.42,'shine')
+              block('#e5e8ec',x+side*q,hi+1.83,z,.46,2.4,1.16)
+            }
+          }
+        }
+        round('#fb3426',x,top+.39,z,1,.81,'shine')
         break
     }
   }

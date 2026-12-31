@@ -1,8 +1,10 @@
 import {AssetError} from '../ui/errors'
+import {reflectedStructures} from './water-light'
+import {groundCover,mountainLight} from './ground-light'
 import {TilePool, quadtree} from './terrain-grid'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import * as T from 'three/webgpu'
-import {float,wgslFn,positionWorld,normalWorldGeometry,cameraPosition,color,texture,vec2,vec3,uniform,mix,smoothstep,atan,positionLocal} from 'three/tsl'
+import {float,cameraViewMatrix,wgslFn,positionWorld,normalWorldGeometry,cameraPosition,color,texture,vec2,vec3,uniform,mix,smoothstep,atan,positionLocal} from 'three/tsl'
 import type { Site } from '../world/site'
 import { random } from '../sim/math'
 import type { Locale } from '../world/terrain'
@@ -11,6 +13,20 @@ export type Quality='low'|'medium'|'high'
 export class Resources {
   private files=new Map<string,T.Texture>()
   private loading:Promise<void>[]=[]
+  private terrainShade?:Uint8Array
+  private shadeSize=0
+  bakeSun(site:Site,n:number){
+    this.terrainShade=mountainLight(site,n)
+    this.shadeSize=n
+    return this.keep('terrain-horizon',maskTexture(this.terrainShade,n))
+  }
+  sunlight(x:number,z:number){
+    if(!this.terrainShade)return 1
+    const n=this.shadeSize
+    const i=Math.max(0,Math.min(n-1,Math.floor((.5+x/5120)*n)))
+    const j=Math.max(0,Math.min(n-1,Math.floor((.5+z/5120)*n)))
+    return this.terrainShade[j*n+i]/255
+  }
   private track(){
     let loaded!:()=>void,failed!:(reason:unknown)=>void
     this.loading.push(new Promise<void>((resolve,reject)=>{
@@ -159,7 +175,8 @@ export function sea(site:Site,assets:Resources){
   const base=mix(shallow,deep,smoothstep(0,river?5:13,depth)).mul(w.z.mul(1.27).add(.78))
   const f=toEye.normalize().dot(n).max(.0).oneMinus().pow(4).mul(.89).add(.053)
   const light=reflected.dot(vec3(...p.angle).normalize()).max(0).pow(590).mul(port?5.1:3.4)
-  const glitter=mix(base,sky,f).add(vec3(1,.87,.68).mul(light))
+  const waterSky=reflectedStructures(p,positionWorld,reflected,sky)
+  const glitter=mix(base,waterSky,f).add(vec3(1,.87,.68).mul(light))
   const foam=smoothstep(.19,2.8,depth.add(w.z.mul(3.2))).oneMinus().mul(smoothstep(-.12,.42,a.x.add(detail.y))).mul(.46)
   const seaColor=port?glitter:mix(glitter,vec3(.79,.88,.89),foam)
   m.colorNode=mix(seaColor,color(p.haze),smoothstep(440,3030,toEye.length()))
@@ -169,11 +186,37 @@ export function sea(site:Site,assets:Resources){
   return mesh
 }
 
-function surface(p:Locale,assets:Resources){
+function maskTexture(bytes:Uint8Array,n:number){
+  const tex=new T.DataTexture(bytes,n,n,T.RedFormat)
+  tex.generateMipmaps=true
+  tex.minFilter=T.LinearMipMapLinearFilter
+  tex.magFilter=T.LinearFilter
+  tex.anisotropy=4
+  tex.needsUpdate=true
+  return tex
+}
+
+const detailNormal=wgslFn<T.Node[]>(`
+  fn stratumNormal(n:vec3f, ground:vec2f, east:vec2f, up:vec2f, north:vec2f, eye:vec3f, world:vec3f)->vec3f{
+    let gradient=pow(abs(n),vec3f(4.));
+    let w=gradient/max(.001,gradient.x+gradient.y+gradient.z);
+    let stone=vec3f(0.,east.y,east.x)*w.x+vec3f(up.x,0.,up.y)*w.y+vec3f(north.x,north.y,0.)*w.z;
+    let soil=vec3f(ground.x,0.,ground.y);
+    let slope=smoothstep(.062,.49,1.-n.y);
+    let detail=mix(soil*.81,stone*1.29,slope);
+    let tangent=detail-n*dot(n,detail);
+    let influence=1.-.64*smoothstep(41.,350.,distance(eye,world));
+    return normalize(n+tangent*influence);
+  }
+`)
+
+function surface(p:Locale,assets:Resources,coverMap:T.Texture,lightMap:T.Texture|undefined,quality:Quality){
   const mat=new T.MeshLambertNodeMaterial()
   const desert=p.id==='canyon',island=p.id==='islands',snow=p.id==='sierra'
-  const ground=assets.texture(desert?'red_sand':island?'coast_sand_01':'grass_ground')
-  const cliff=assets.texture(desert?'sandstone_cracks':snow?'rock_face':'rock_face_03')
+  const soil=desert?'red_sand':island?'coast_sand_01':'grass_ground'
+  const crag=desert?'sandstone_cracks':snow?'rock_face':'rock_face_03'
+  const ground=assets.texture(soil)
+  const cliff=assets.texture(crag)
   const other=assets.texture(snow?'snow_field_aerial':desert?'dirt_aerial_02':island?'aerial_rocks_02':'aerial_grass_rock')
   const ortho=p.dem?assets.texture(p.id):ground
   const tint=desert?vec3(1.35,.92,.72):island?vec3(1.04,1.1,.95):snow?vec3(.74,.84,.78):vec3(.85,1.13,.79)
@@ -199,7 +242,11 @@ function surface(p:Locale,assets:Resources){
         let layers=.94+.105*sin(bed*.41+sin(bed*.09))+.051*sin(2.1*bed+.13*c.z)+.038*sin(.96*bed);
         rock=mix(rock,cover,.19)*vec3f(1.04,.635,.46)*layers*(.72+.46*grain);
         rock*=vec3f(1.,.86+.084*variation,.84+.081*variation);
-        low=mix(low,cover*vec3f(1.12,.87,.68),.48);`:
+        low=mix(low,cover*vec3f(1.12,.87,.68),.55);
+        let wash=smoothstep(.19,.64,variation*.19+grain);
+        let sediment=vec3f(1.,.69,.49)*(.54+.56*grain);
+        low*=mix(vec3f(1.04,.99,.91),sediment,wash*.77);
+        rock*=.72+smoothstep(.13,.46,grain)*.53;`:
         snow?`let snowline=smoothstep(380.,680.,c.y+38.*variation);
         low=mix(low,cover*.9,snowline);
         rock=mix(rock,vec3f(dot(rock,vec3f(.39,.47,.14)))*vec3f(.92,.985,1.08),.91);
@@ -212,20 +259,57 @@ function surface(p:Locale,assets:Resources){
         let clear=smoothstep(.011,.125,shade);
         let ortho=pow(max(mix(vec3f(shade),mosaic,.25+.81*clear),vec3f(.004)),vec3f(.86));
         let texel=ortho*(.75+1.42*dot(paint,vec3f(.27,.55,.18)));
-        let textured=mix(paint*.52,texel,.24+.76*clear);
+        let textured=mix(paint*.52,texel,.14+.86*clear);
+        let nearGrain=dot(fine,vec3f(.26,.61,.13));
+        let detailFactor=clamp(.6+1.89*nearGrain,.55,1.47);
         let farMix=smoothstep(19.,178.,dist);
         let apron=smoothstep(16.,72.,max(abs(c.x),abs(c.z)-160.));
         paint=mix(paint,textured,(.37+.58*farMix)*(1.-smoothstep(.31,.73,slope)*.96)*apron);
+        paint*=mix(detailFactor,1.,smoothstep(13.,92.,dist));
+      `:''}
+      ${p.id==='field'?`
+        // Paved village lanes follow the terrain exactly. The connector
+        // joins the west apron outside the runway's marked strip.
+        let q=vec2f(-c.x-101.,66.-c.z);
+        let stride=vec2f(22.,26.);
+        let gap=abs(q-stride*round(q/stride));
+        let edge=max(abs(q.x-88.)-88.,abs(q.y-78.)-78.);
+        let driveway=max(abs(gap.x-11.)-1.51,gap.y-6.6);
+        let link=max(abs(q.y),abs(q.x+37.5)-37.5);
+        let lanes=min(max(min(gap.x,gap.y),edge),link);
+        let road=1.-smoothstep(1.94,2.48,lanes);
+        let margin=1.-smoothstep(2.34,3.12,lanes);
+        let lot=1.-smoothstep(-.08,.15,max(edge,driveway));
+        let stripe=1.-smoothstep(.025,.104,abs(lanes-1.68));
+        let pavement=mix(vec3f(.114,.107,.097),vec3f(.051,.065,.077),.67+variation*.19)*(.77+.69*fine.g);
+        let lawn=1.-smoothstep(-1.,.15,edge);
+        let stripes=.77+.076*sin(.94*c.x)+.12*sin(3.*floor(q.y/26.));
+        paint*=mix(1.,stripes,lawn);
+        paint=mix(paint,vec3f(.205,.172,.134)*(.92+.5*fine.g),max(margin,lot)*.91);
+        paint=mix(paint,pavement+vec3f(.37)*stripe*(1.-smoothstep(44.,197.,dist)),road);
       `:''}
       return paint;
     }
   `)
   const distortion=texture(other,macro.mul(.69)).rg.sub(.38).mul(8.7)
-  const off=c.add(vec3(distortion.x,distortion.y.mul(.57),distortion.x))
-  mat.colorNode=land(c,normalWorldGeometry,cameraPosition,tint,texture(ground,c.xz.div(7)).rgb,
+  const off=c.add(vec3(distortion.x,distortion.y.mul(.57),distortion.y))
+  if(quality!=='low'){
+    const surface=assets.texture(soil+'-normal'),face=assets.texture(crag+'-normal')
+    const worldNormal=detailNormal(normalWorldGeometry,
+      texture(surface,c.xz.div(6.2)).rg.sub(.5).mul(2),
+      texture(face,off.zy.div(12)).rg.sub(.5).mul(2),
+      texture(face,off.xz.div(9.4)).rg.sub(.5).mul(2),
+      texture(face,off.xy.div(13)).rg.sub(.5).mul(2),cameraPosition,c) as T.Node<'vec3'>
+    mat.normalNode=cameraViewMatrix.transformDirection(worldNormal)
+  }
+  const maskUV=c.xz.div(5120).add(.5)
+  const ambient=texture(coverMap,maskUV).r
+  const lit=lightMap?ambient.mul(texture(lightMap,maskUV).r):ambient
+  const diffuse=land(c,normalWorldGeometry,cameraPosition,tint,texture(ground,c.xz.div(7)).rgb,
     texture(ground,macro).rgb,texture(other,c.xz.div(39)).rgb,
     texture(cliff,off.zy.div(37)).rgb,texture(cliff,off.xz.div(24)).rgb,texture(cliff,off.xy.div(29)).rgb,
     texture(cliff,vec2(c.x.add(c.z.mul(.76)),c.y.mul(1.38).add(c.z.mul(.28))).div(124)).rgb,texture(ortho,orthoUV).rgb) as T.Node<'vec3'>
+  mat.colorNode=diffuse.mul(lit)
   return mat
 }
 
@@ -236,8 +320,12 @@ export class Terrain extends T.Group {
   constructor(readonly site:Site,readonly quality:Quality,assets:Resources){
     super()
     const detail=quality==='high'?40:quality==='medium'?24:14
-    this.near=new TilePool(site,surface(site.place,assets),detail,site.place.dem?160:256)
-    this.far=site.place.dem?new TilePool(site,surface(site.place,assets),Math.ceil(detail*1.67),96):this.near
+    const n=quality==='high'?2048:1024
+    const canopy=assets.keep('ground-occlusion',maskTexture(groundCover(site,n),n))
+    const sunlight=site.place.dem?assets.bakeSun(site,768):undefined
+    const material=()=>surface(site.place,assets,canopy,sunlight,quality)
+    this.near=new TilePool(site,material(),detail,site.place.dem?160:256)
+    this.far=site.place.dem?new TilePool(site,material(),Math.ceil(detail*1.67),96):this.near
     this.add(this.near)
     if(this.far!==this.near)this.add(this.far)
   }

@@ -8,7 +8,7 @@ The client loads all runtime assets from its own origin. Normal builds do not ne
 
 The project is distributed under [GPL-3.0-only](../LICENSE) with the third-party and public-domain materials described below. [NOTICE.txt](../public/NOTICE.txt) retains the software and font notices. The cover is an original generated illustration. [Its prompt](cover.md) and the twenty [model prompts](meshy-prompts.json) are included for transparency. The hangar and site cards are real renderer output.
 
-- [Blender workshop](../tools/workshop.py) builds MICA 3, VOLT 5, ATLAS 7 and the yellow S 25 E forklift in millimetres. [Structures](../tools/structures.py) builds the airport hangar and pallet racks. Exported GLBs use metres, right-handed axes and +Y up.
+- [Blender workshop](../tools/workshop.py) builds MICA 3, VOLT 5, ATLAS 7 and the yellow S 25 E forklift in millimetres. [Structures](../tools/structures.py) builds the airport hangar and pallet racks. [Village and maintenance](../tools/village.py) builds the alpine lodge, red barn and tooling bench. Exported GLBs use metres, right-handed axes and +Y up.
 - [Moving models](../src/view/models) provide the propellers, rotors, control surfaces, fixed wings and helicopters. [Gates](../src/view/gates.ts), the [built environment](../src/view/airfield.ts), [city facades](../src/view/facades.ts) and [water](../src/view/landscape.ts) use original geometry, materials and shaders.
 - [EngineSound](../src/view/sound.ts) builds the live audio graph from oscillators, filtered noise, stereo panning and short reflections. It uses no songs or sampled engines.
 
@@ -41,6 +41,16 @@ These scans, material maps and skies are [CC0 assets from Poly Haven](https://po
 
 | Runtime basename | Source | Artist credits |
 | --- | --- | --- |
+| `scrub.glb` | [wild_rooibos_bush](https://polyhaven.com/a/wild_rooibos_bush) | James Ray Cock, Jenelle van Heerden |
+| `twigs.glb` | [dry_branches_medium_01](https://polyhaven.com/a/dry_branches_medium_01) | Rico Cilliers |
+| `gravel.glb` | [sand_rocks_small_01](https://polyhaven.com/a/sand_rocks_small_01) | Rob Tuytel, Rico Cilliers |
+| `duplex.glb` | [namaqualand_boulders_01](https://polyhaven.com/a/namaqualand_boulders_01) | Greg Zaal, Jenelle van Heerden |
+| `fin.glb` | [namaqualand_cliff_02](https://polyhaven.com/a/namaqualand_cliff_02) | Dario Barresi, Rico Cilliers |
+| `talus.glb` | [namaqualand_rocks_01](https://polyhaven.com/a/namaqualand_rocks_01) | Greg Zaal, Jenelle van Heerden |
+| `lichen.glb` | [rock_moss_set_01](https://polyhaven.com/a/rock_moss_set_01) | Kless Gyzen |
+| `sorrel.glb` | [shrub_sorrel_01](https://polyhaven.com/a/shrub_sorrel_01) | Rico Cilliers |
+| `stump.glb` | [tree_stump_02](https://polyhaven.com/a/tree_stump_02) | Rob Tuytel |
+| `escarpment.glb` | [coastal_cliff_04](https://polyhaven.com/a/coastal_cliff_04) | Rob Tuytel, Rico Cilliers |
 | `coastal.glb` | [island_tree_01](https://polyhaven.com/a/island_tree_01) | Rob Tuytel, Rico Cilliers |
 | `coastal2.glb` | [island_tree_02](https://polyhaven.com/a/island_tree_02) | Rob Tuytel, Rico Cilliers |
 | `cooler.glb` | [exterior_aircon_unit](https://polyhaven.com/a/exterior_aircon_unit) | Monsta3D |
@@ -111,8 +121,10 @@ python tools/materials.py
 python tools/scans.py --cache build/scans
 
 python tools/workshop.py build/art
+node tools/rock-lods.mjs
 python tools/structures.py build/art
-for name in shed racking; do
+python tools/village.py build/art
+for name in shed racking barn bench lodge; do
   gltfpack -i "build/art/$name.glb" -o "public/models/$name.glb" -km
 done
 
@@ -125,6 +137,8 @@ for key in fir pine island_tree_01 island_tree_02; do
   ffmpeg -i "build/art/$key.png" -quality 89 -c:v libwebp "public/textures/$key.webp"
 done
 ```
+
+The [rock index generator](../tools/rock-lods.mjs) uses meshoptimizer offline. It emits two reduced triangle lists per rock. The camera, light and CPU verification harness select the same tier. The mountain light mask and canopy footprints are generated on scene entry from the elevation grid and obstacle placements.
 
 See [the asset comparison](mesh-comparison.md) for quad and forklift packing. Texture sizes and author credits are recorded per original asset. Some original meshes have many variants. [scans.py](../tools/scans.py) records the exact node selections. Filenames `*-normal.jpg` and `*-rough.jpg` use OpenGL-convention tangent-space normals and linear roughness maps from the same material set.
 

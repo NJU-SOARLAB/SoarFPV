@@ -355,7 +355,7 @@ export class Game {
     this.aircraft.quaternion.copy(a.q)
     this.aircraft.visible=(prefs.camera!=='fpv'||a.f.kind!=='quad')&&!this.net?.me?.respawn
     this.aircraft.move(dt,a.dyn.rotor,a.dyn.surfaces,a.f.kind==='quad'?a.dyn.motors:undefined,a.dyn.flap,a.dyn.gear,a.dyn.onGround?a.vel.length():0)
-    this.scene.update(this.camera,dt,mission?.index??this.net?.me?.next??0)
+    this.scene.update(this.camera,dt,mission?.index??this.net?.me?.next??0,a.time)
     if(this.audio){
       const phase=this.net?.state?.phase
       this.audio.volume(prefs.muted||this.menuOpen||phase==='lobby'||phase==='result'?0:prefs.volume/100)

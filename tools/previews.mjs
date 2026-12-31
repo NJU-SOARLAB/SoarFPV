@@ -7,14 +7,14 @@ const url=process.env.URL ?? 'http://127.0.0.1:8787/soarfpv/'
 const browser=await chromium.launch(browserOptions())
 try {
   const p=await browser.newPage()
-  p.on('pageerror',e=>console.error(e))
-  p.on('console',m=>{if(m.type()!=="debug")console.error(m.text())})
+  const errors=[],pending=new Map()
+  p.on('pageerror',e=>errors.push(e.message))
+  p.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,600))})
   await p.goto(url)
   await p.exposeFunction('storePreview',async(key,data)=>{
     if(!/^[0-9a-z]+$/.test(key))throw Error('bad asset name')
-    await mkdir('public/previews',{recursive:true})
-    await writeFile('public/previews/'+key+'.webp',Buffer.from(data.split(',')[1],'base64'))
-    console.log(key)
+    if(!data.startsWith('data:image/webp;base64,'))throw Error('Invalid preview format')
+    pending.set(key,Buffer.from(data.split(',')[1],'base64'))
   })
   if(!process.argv.includes('--maps'))await p.evaluate(async ()=>{
     const {Studio}=await import('./src/view/studio.ts')
@@ -44,4 +44,11 @@ try {
       await window.storePreview(place.id,src)
     }
   },process.argv.slice(2).filter(p=>!p.startsWith('--')))
+  if(errors.length)throw Error(errors.join('\n'))
+  if(!pending.size)throw Error('No matching aircraft or map')
+  await mkdir('public/previews',{recursive:true})
+  for(const [key,image] of pending){
+    await writeFile('public/previews/'+key+'.webp',image)
+    console.log(key)
+  }
 } finally{await browser.close()}

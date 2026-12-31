@@ -32,8 +32,10 @@ export function facades(props:Prop[],night:boolean){
       let tint=mix(vec3f(.053,.085,.117),vec3f(.152,.162,.171),style);
       var base=tint*(.65+.33*abs(n.x)+.25*fract(seed*.14));
       let rim=abs(coord-.5);
-      let sill=select(.374,.301,style<.293);
-      let edge=vec2f(.448,sill);
+      let cladding=style<.283;
+      let lobby=cell.y==0.;
+      let sill=select(select(.377,.294,cladding),.434,lobby);
+      let edge=vec2f(select(.458,.396,cladding),sill);
       let mask=vec2f(1.)-smoothstep(edge-pixel,edge+pixel,rim);
       let border=vec2f(1.)-smoothstep(edge+.042-pixel,edge+.042+pixel,rim);
       let view=vec2f(select(facing.x,facing.z,lateral),facing.y);
@@ -50,7 +52,9 @@ export function facades(props:Prop[],night:boolean){
       var glass=mix(vec3f(.025,.04,.081),vec3f(.137,.204,.29),smoothstep(-.06,.68,-facing.y));
       glass*=.84+.33*door+.54*pow(1.-abs(facingFactor),2.);
       ${night?`
-      base*=.53;
+      base*=select(.52,1.14,cladding);
+      let spandrel=step(.987,fract(uv.x*.2))*step(.29,style);
+      base+=vec3f(.026,.058,.092)*spandrel;
       glass*=.61;
       glass+=lights*bayLights*blind*divider*(.44+.31*luminance+ceiling*.846);
       if( style>.54&&cell.y%9.==0. ){
@@ -61,6 +65,52 @@ export function facades(props:Prop[],night:boolean){
       glass+=warm*bayLights*blind*divider*(.083+ceiling*.26);
       `}
       base*=1.-.69*border.x*border.y;
+      // Trace the ray through the nearest box in a 3-bay office. A ray can
+      // hit the ceiling, floor, sides or the back wall. All details are
+      // anchored to a floor/bay ID so changing the view moves only parallax.
+      if(dist<288.&&abs(n.y)<.8){
+        let span=select(3.,2.,style<.28);
+        let localX=(cell.x%span+coord.x)/span;
+        let origin=vec3f(localX,coord.y,0.);
+        let roomDepth=4.1+2.7*bay;
+        let ray=vec3f(-view.x*roomDepth/(span*2.09),-view.y*roomDepth/3.58,max(.004,facingFactor));
+        let edge3=select(vec3f(0.),vec3f(1.),ray>=vec3f(0.));
+        let safe=select(min(ray,vec3f(-.0001)),max(ray,vec3f(.0001)),ray>=vec3f(0.));
+        let exit=(edge3-origin)/safe;
+        let travel=min(min(exit.x,exit.y),exit.z);
+        let point=origin+ray*travel;
+        let horizontal=exit.y<min(exit.x,exit.z);
+        let overhead=horizontal&&ray.y>0.;
+        let side=exit.x<min(exit.y,exit.z);
+        let fw=select(point.x,point.z,side);
+        let grid=abs(fract(point.xz*vec2f(6.,7.))-.5);
+        let ceilingTile=.85+.135*step(max(grid.x,grid.y),.475);
+        let shade=mix(.74,.25,point.z);
+        let topPanel=(1.-smoothstep(.12,.18,abs(fract(point.x*2.)-.5)))*(1.-smoothstep(.16,.21,abs(fract(point.z*3.)-.5)));
+        let trim=1.-.7*step(point.y,.11);
+        let mullionShade=1.-.8*step(.472,abs(fract(fw*3.)-.5));
+        let rearDoor=min(step(.22,fw),step(fw,.44))*step(point.y,.76)*step(.34,bay);
+        let back=select(.54,.39,side)*trim*mullionShade*(1.-.7*rearDoor);
+        var fill=select(back,shade*.55,horizontal);
+        fill=select(fill,ceilingTile*.74+topPanel*2.61,overhead);
+        // A second, nearer plane for desk edges, storage and monitors.
+        let deskZ=.17+.37*bay;
+        let ledge=origin.xy+ray.xy*(deskZ/ray.z);
+        let desk=fract(ledge.x*2.+bay);
+        let screen=step(.22,desk)*step(desk,.52)*step(.33,ledge.y)*step(ledge.y,.49);
+        let counter=step(.099,desk)*step(desk,.94)*step(ledge.y,.298);
+        let storage=step(.765,desk)*step(.47,bay)*step(ledge.y,.6);
+        let furniture=max(max(screen,counter),storage);
+        fill*=1.-.9*furniture*step(deskZ,point.z);
+        let inside=(lights*(.032+bayLights)*fill+screen*vec3f(.076,.152,.214)*step(deskZ,point.z))*blind;
+        let across=fract((position.x+position.z)*.042-view.x*.59+seed*.029);
+        let otherWindow=step(.637,fract((position.y*.16-view.y*7.)*.94))*step(.116,fract(across*12.));
+        let rimGlow=(.052+.23*abs(view.x))*vec3f(.127,.245,.51)*(.68+otherWindow*1.7);
+        let transmission=mix(.82,.16,pow(1.-abs(facingFactor),2.));
+        let reflection=rimGlow+vec3f(.048,.064,.113)*smoothstep(.04,.68,-view.y);
+        let featured=mix(glass*.39,inside+reflection,transmission)*1.45;
+        glass=mix(glass,featured,1.-smoothstep(130.,285.,dist));
+      }
       let sideLight=select(1.,.42,cell.x<1.||cell.x>columns-2.);
       let wall=mix(base,glass,mask.x*mask.y*sideLight);
       let farColor=mix(base,tint*.7+lights*bayLights*.17,.64);

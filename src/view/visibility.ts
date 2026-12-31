@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
-import {Fn,If,atomicAdd,atomicStore,instanceIndex,storage,uint,uniformArray} from 'three/tsl'
+import {Fn,If,atomicAdd,atomicStore,instanceIndex,storage,uint,uniform,uniformArray} from 'three/tsl'
 
+type Band={min:number;max:number}
 type Instance={transform:T.Matrix4;color:T.Color}
 const makePlanes=()=>Array.from({length:6},()=>new T.Vector4())
 function setPlanes(planes:T.Vector4[],frustum:T.Frustum){
@@ -10,7 +11,7 @@ function setPlanes(planes:T.Vector4[],frustum:T.Frustum){
   }
 }
 
-function culler(geometry:T.BufferGeometry,material:T.Material,items:Instance[],cast:boolean,receive:boolean,eye:T.Vector4[],light:T.Vector4[]){
+function culler(geometry:T.BufferGeometry,material:T.Material,items:Instance[],cast:boolean,receive:boolean,eye:T.Vector4[],light:T.Vector4[],origin:T.Vector3,band?:Band){
   const count=items.length
   const indices=geometry.index?.count??geometry.attributes.position.count
   // Indexed draws consume five uints and regular draws consume four. Use a
@@ -28,6 +29,7 @@ function culler(geometry:T.BufferGeometry,material:T.Material,items:Instance[],c
     sphere.copy(geometry.boundingSphere!).applyMatrix4(transform)
     bounds.setXYZW(i,sphere.center.x,sphere.center.y,sphere.center.z,sphere.radius)
   }
+  const observer=uniform(origin)
   const models=storage(matrices,'mat4').toReadOnly()
   const paint=storage(colors,'vec4').toReadOnly()
   const spheres=storage(bounds,'vec4').toReadOnly()
@@ -55,6 +57,7 @@ function culler(geometry:T.BufferGeometry,material:T.Material,items:Instance[],c
   })().compute(1).setName('Reset indirect draws')
   const compact=Fn(()=>{
     const bound=spheres.element(instanceIndex).toVar()
+    const distance=band?bound.xyz.sub(observer).length().toVar():undefined
     const inside=(planes:typeof viewPlanes)=>{
       const planeTest=(i:number)=>{
         const plane=planes.element(i)
@@ -62,6 +65,7 @@ function culler(geometry:T.BufferGeometry,material:T.Material,items:Instance[],c
       }
       let accepted=planeTest(0)
       for(let i=1;i<6;i++)accepted=accepted.and(planeTest(i))
+      if(distance&&band)accepted=accepted.and(distance.greaterThanEqual(band.min)).and(distance.lessThan(band.max))
       return accepted
     }
     If(inside(viewPlanes),()=>{
@@ -77,7 +81,7 @@ function culler(geometry:T.BufferGeometry,material:T.Material,items:Instance[],c
   const dispose=()=>{
     for(const item of [reset,compact,matrices,colors,bounds,args])item.dispose()
   }
-  return {view,caster,args,bounds,matrices,colors,reset,compact,dispose}
+  return {view,caster,args,bounds,matrices,colors,band,reset,compact,dispose}
 }
 
 // Large static populations stay in VRAM. One compute submission builds
@@ -86,17 +90,19 @@ function culler(geometry:T.BufferGeometry,material:T.Material,items:Instance[],c
 export class Visibility {
   private readonly eye=makePlanes()
   private readonly light=makePlanes()
+  private readonly origin=new T.Vector3()
   readonly batches:ReturnType<typeof culler>[]=[]
   private readonly commands:T.ComputeNode[]=[]
-  add(group:T.Group,geometry:T.BufferGeometry,material:T.Material,items:Instance[],cast:boolean,receive:boolean){
-    const batch=culler(geometry,material,items,cast,receive,this.eye,this.light)
+  add(group:T.Group,geometry:T.BufferGeometry,material:T.Material,items:Instance[],cast:boolean,receive:boolean,band?:Band){
+    const batch=culler(geometry,material,items,cast,receive,this.eye,this.light,this.origin,band)
     this.commands.push(batch.reset,batch.compact)
     this.batches.push(batch)
     group.add(batch.view)
     if(batch.caster)group.add(batch.caster)
   }
-  run(renderer:T.Renderer,frustum:T.Frustum,sun?:T.Frustum){
+  run(renderer:T.Renderer,frustum:T.Frustum,position:T.Vector3,sun?:T.Frustum){
     if(!this.commands.length)return
+    this.origin.copy(position)
     setPlanes(this.eye,frustum)
     if(sun)setPlanes(this.light,sun)
     renderer.compute(this.commands)
