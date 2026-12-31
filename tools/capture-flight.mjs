@@ -123,6 +123,14 @@ try {
           }
           window.advance = async (index, skip) => {
             t = index / fps
+            if (shot.orbit && t <= shot.orbit + 1 / fps) {
+              // Orbit with the chase camera's mouse-look controls during
+              // the servo check. Release the camera before the takeoff roll.
+              const u = Math.min(1, t / shot.orbit)
+              game.camera.holding = u < 1
+              game.camera.freeX = 2.46 * (1 - u * u * (3 - 2 * u))
+              game.camera.freeY = 0.11 * (1 - u) + 0.18 * Math.sin(Math.PI * u)
+            }
             if (skip) {
               game.fly(1 / fps)
             } else {

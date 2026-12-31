@@ -3,7 +3,7 @@
 // attitude, gate crossing and motor speed comes from the flight integrator.
 export const sorties = [
   { id: 'hangar', map: 'hangar', type: 'whoop3', mode: 'trial', camera: 'fpv', mount: 5, duration: 5, still: 1.08 },
-  { id: 'runway', map: 'field', type: 'trainer', cold: true, duration: 10, still: 9.65 },
+  { id: 'runway', map: 'field', type: 'trainer', cold: true, orbit: 4.58, duration: 10, still: 9.65 },
   {
     id: 'canopy',
     map: 'field',
