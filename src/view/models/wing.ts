@@ -10,6 +10,7 @@ import {
   box,
   cylinder,
   foilUV,
+  sectionThickness,
   foil,
   group,
   hull,
@@ -99,17 +100,31 @@ export function airplane(f: Wing, main: T.Group, m: Palette, spins: Spin[], surf
         m.canopy,
         [
           [-0.22, 0.052, 0.002, 0.076],
-          [-0.162, 0.074, 0.044, 0.098],
-          [-0.054, 0.076, 0.059, 0.107],
-          [0.064, 0.071, 0.055, 0.105],
+          [-0.162, 0.074, 0.042, 0.098],
+          [-0.054, 0.076, 0.049, 0.098],
+          [0.064, 0.071, 0.044, 0.098],
           [0.132, 0.063, 0.003, 0.086],
         ],
         0.45,
       )
+      // Keep glazing and pillar caps below the top skin. The shallow roof
+      // saddle carries the high wing across the cabin without a gap.
+      hull(
+        base,
+        m.white,
+        [
+          [-0.184, 0.061, 0.002, 0.136],
+          [-0.154, 0.074, 0.008, 0.143],
+          [-0.061, 0.077, 0.009, 0.143],
+          [0.038, 0.074, 0.006, 0.145],
+          [0.081, 0.064, 0.002, 0.137],
+        ],
+        0.5,
+      )
       for (const s of [-1, 1]) {
-        rod(base, m.white, [s * 0.072, 0.07, -0.197], [s * 0.07, 0.167, -0.145], 0.006)
-        rod(base, m.white, [s * 0.076, 0.065, -0.038], [s * 0.076, 0.163, -0.04], 0.005)
-        rod(base, m.white, [s * 0.069, 0.071, 0.076], [s * 0.067, 0.161, 0.051], 0.007)
+        rod(base, m.white, [s * 0.072, 0.07, -0.197], [s * 0.07, 0.15, -0.145], 0.006)
+        rod(base, m.white, [s * 0.076, 0.065, -0.038], [s * 0.076, 0.15, -0.04], 0.005)
+        rod(base, m.white, [s * 0.069, 0.071, 0.076], [s * 0.067, 0.15, 0.051], 0.007)
       }
       hull(
         base,
@@ -243,8 +258,9 @@ export function airplane(f: Wing, main: T.Group, m: Palette, spins: Spin[], surf
         base,
         m.accent,
         0.0031,
-        [side * 0.029, 0.033, -0.412],
-        [side * 0.045, 0.057, -0.306],
+        [side * 0.022, 0.022, -0.409],
+        [side * 0.035, 0.031, -0.35],
+        [side * 0.044, 0.05, -0.306],
         [side * 0.054, 0.03, -0.181],
       )
       for (let i = 0; i < 7; i++) {
@@ -255,7 +271,7 @@ export function airplane(f: Wing, main: T.Group, m: Palette, spins: Spin[], surf
         box(base, m.dark, side * 0.059, 0.057, 0.204 + i * 0.012, 0.017, 0.003, 0.003, 0.001).rotation.z =
           -side * 0.71
       }
-      rod(base, frame, [side * 0.029, 0.015, -0.457], [side * 0.042, 0.02, -0.402], 0.0018)
+      rod(base, frame, [side * 0.021, 0.011, -0.451], [side * 0.033, 0.02, -0.392], 0.0018)
     }
     cable(
       base,
@@ -333,6 +349,19 @@ export function airplane(f: Wing, main: T.Group, m: Palette, spins: Spin[], surf
       0.014 * l,
     )
     if (trainer) {
+      // Four flush wing hold-downs on the thick section, either side of
+      // the spar. Heads, dark washers and drive slots are separate metals.
+      const u = (0.041 * l) / r
+      const chord = plan.chord * (1 + (plan.tip - 1) * u)
+      for (const t of [0.305, 0.596]) {
+        const x = s * u * r,
+          z = plan.root + plan.sweep * u + chord * t
+        const y =
+          rootHeight + plan.rise * u + chord * (sectionThickness(t, plan.thickness) + 4 * plan.camber! * t * (1 - t))
+        cylinder(body, m.dark, x, y, z, 0.0064 * l, 0.0016 * l, 'y', 0.0064 * l, 16)
+        cylinder(body, m.steel, x, y + 0.00085 * l, z, 0.0044 * l, 0.0015 * l, 'y', 0.0044 * l, 16)
+        box(body, m.dark, x, y + 0.00167 * l, z, 0.0057 * l, 0.00018 * l, 0.0009 * l).rotation.y = s * 0.69
+      }
       for (const z of [-0.15, 0.017])
         rod(
           body,

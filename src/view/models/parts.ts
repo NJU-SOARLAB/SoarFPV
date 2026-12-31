@@ -204,6 +204,9 @@ export function foilUV(side: number, start: number, end: number, leading: number
   }
 }
 // Modified NACA four-digit thickness along swept, tapered panels.
+export function sectionThickness(t: number, thickness: number) {
+  return 5 * thickness * (0.2969 * Math.sqrt(t) - 0.126 * t - 0.3516 * t * t + 0.2843 * t ** 3 - 0.1036 * t ** 4)
+}
 export function foil(g: T.Object3D, m: T.Material, p: WingPlan, side: number, u0 = 0, u1 = 1, inflate = 0) {
   return part(
     g,
@@ -214,8 +217,7 @@ export function foil(g: T.Object3D, m: T.Material, p: WingPlan, side: number, u0
         const u = mix(u0, u1, raw),
           t = (1 - Math.cos(v * 2 * Math.PI)) * 0.5 * (p.hinge ?? 1)
         const chord = p.chord * mix(1, p.tip, u)
-        const thick =
-          5 * p.thickness * (0.2969 * Math.sqrt(t) - 0.126 * t - 0.3516 * t * t + 0.2843 * t ** 3 - 0.1036 * t ** 4)
+        const thick = sectionThickness(t, p.thickness)
         const cap = 0.02 + 0.98 * Math.sqrt(clamp((1 - u) * 30))
         const cut = p.hinge ? clamp((p.hinge - t) * 90) : 1
         const h =
