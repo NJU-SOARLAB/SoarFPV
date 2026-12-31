@@ -135,9 +135,15 @@ export function instrumentText(a: Flight, control: Inputs, mission?: Mission, ne
     )
   } else if (mission && mission.mode !== 'free') {
     const timed = mission.mode === 'target' ? mission.limit - mission.elapsed : mission.elapsed
+    let hint = tr(mission.hint)
+    if (mission.mode === 'target') {
+      if (control.device === 'touch') hint = tr('瞄准橙色浮标，点按发射')
+      if (control.device === 'gamepad' && control.mapping.buttons.fire >= 0)
+        hint = tr('瞄准橙色浮标，发射键') + ' B' + control.mapping.buttons.fire
+    }
     put(
       '#flight-note',
-      `<strong>${Math.min(mission.index + 1, mission.total)}/${mission.total}</strong> ${tr(mission.hint)}
+      `<strong>${Math.min(mission.index + 1, mission.total)}/${mission.total}</strong> ${hint}
       ${mission.mode === 'school' && mission.task?.hold ? `<progress max="${mission.task.hold}" value="${mission.hold}"></progress>` : ''}
       <strong>${fmtTime(Math.max(0, timed))}</strong>`,
     )

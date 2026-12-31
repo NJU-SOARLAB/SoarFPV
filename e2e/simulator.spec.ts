@@ -204,6 +204,7 @@ test('mobile controls, viewport and first target', async ({ browser }) => {
     await page.setViewportSize({ width: 844, height: 390 })
     await start(page)
     await expect(page.locator('#virtual')).toBeVisible()
+    await expect(page.locator('#flight-note')).toContainText('Tap Fire')
     await page.locator('[data-hold=fire]').tap()
     await expect(page.locator('#flight-note strong').first()).toHaveText('2/10')
     await expect(page.locator('[data-stick]')).toHaveCount(2)
