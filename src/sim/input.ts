@@ -1,0 +1,223 @@
+import { clamp, track } from './math'
+import { save, saved } from './mission'
+import type { Controls, Phase } from './flight'
+import type { Frame } from './fleet'
+import { cold, neutral } from './aero'
+
+export const axes = ['throttle','yaw','pitch','roll'] as const
+export type Axis=typeof axes[number]
+export const commands = ['arm','view','assist','reset','pause','fire','brake','flaps'] as const
+export type Action=typeof commands[number] | 'power'|'help'|'hud'|'start'|'fullscreen'|'mute'
+export type Channel={axis:number; reverse:boolean; low:number; center:number; high:number}
+export type Mapping = {
+  dead:number; expo:number
+  channels:Record<Axis,Channel>
+  buttons:Record<typeof commands[number],number>
+  spring:boolean
+}
+export const binding:Record<string,Action>={
+  KeyB:'power',KeyE:'arm',KeyM:'assist',KeyF:'flaps',KeyC:'view',KeyP:'pause',Escape:'pause',KeyR:'reset',KeyH:'help',
+  KeyU:'hud',KeyV:'mute',Enter:'start',KeyX:'fullscreen',Space:'fire',KeyG:'brake',
+}
+const reserved=[...Object.keys(binding),'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','Digit0','Digit5','ShiftLeft']
+export const axisLabel={throttle:'油门 / 总距',yaw:'偏航',pitch:'俯仰',roll:'横滚'}
+export const buttonLabel={arm:'解锁',view:'切换视角',assist:'自稳 / 手动',reset:'复位',pause:'暂停',fire:'发射',brake:'刹车',flaps:'襟翼'}
+export function defaultMap():Mapping{
+  const channel=(axis:number,reverse=false)=>({axis,reverse,low:-1,center:0,high:1})
+  return {dead:.06,expo:.24,spring:true,channels:{throttle:channel(1,true),yaw:channel(0),pitch:channel(3),roll:channel(2)},
+    buttons:{arm:0,view:1,assist:2,reset:3,pause:9,fire:7,brake:6,flaps:4}}
+}
+export function pads():Gamepad[] {
+  try{return [...(navigator.getGamepads?.()??[])].filter((g):g is Gamepad=>!!g&&g.connected&&g.axes.length>=4)}
+  catch{return []}
+}
+export const deviceKey=(gp:Gamepad)=>gp.id+'|'+gp.axes.length+'|'+gp.buttons.length
+export function loadProfile(gp:Gamepad):Mapping {
+  const m=saved<Mapping>('pad.'+deviceKey(gp),defaultMap())
+  try{if(validate(m,gp.axes.length)==='')return m}catch{/* Incomplete saved profile. */}
+  return defaultMap()
+}
+export function storeProfile(gp:Gamepad,m:Mapping) {
+  return !validate(m,gp.axes.length)&&save('pad.'+deviceKey(gp),m)
+}
+export function validate(m:Mapping,count:number) {
+  const channels=axes.map(k=>m.channels[k])
+  if(new Set(channels.map(c=>c.axis)).size!==4)return '四个通道需要分配不同的轴'
+  for(const key of axes){
+    const c=m.channels[key]
+    if(!Number.isInteger(c.axis)||c.axis<0||c.axis>=count)return '请选择有效的轴'
+    if(!(c.high-c.low>.5&&c.center-c.low>.12&&c.high-c.center>.12))return axisLabel[key]+' 行程不足，请重新采样'
+  }
+  if(!(m.expo>=0&&m.expo<=.9&&m.dead>=0&&m.dead<=.35))return '请检查死区和曲线'
+  return ''
+}
+export function normalized(raw:number,c:Channel,dead:number,expo:number) {
+  const d=(raw-c.center)/Math.max(.01,raw<c.center?c.center-c.low:c.high-c.center)
+  const x=clamp((Math.abs(d)-dead)/(1-dead))
+  return (c.reverse?-1:1)*Math.sign(d)*x*(1-expo+expo*x*x)
+}
+export function readSticks(gp:Pick<Gamepad,'axes'>,m:Mapping){
+  const value=(key:Axis)=>{
+    const c=m.channels[key],throttle=key==='throttle'
+    return normalized(gp.axes[c.axis]??c.center,c,throttle&&!m.spring?0:m.dead,throttle?0:m.expo)
+  }
+  return {throttle:(1+value('throttle'))*.5,roll:value('roll'),yaw:value('yaw'),pitch:value('pitch')}
+}
+export class Calibration {
+  readonly ranges:{low:number;center:number;high:number}[]
+  constructor(center:readonly number[]) {
+    this.ranges=center.map(c=>({low:c,center:c,high:c}))
+  }
+  sample(values:readonly number[]){
+    this.ranges.forEach((r,i)=>{r.low=Math.min(r.low,values[i]);r.high=Math.max(r.high,values[i])})
+  }
+  apply(m:Mapping) {
+    for(const key of axes){
+      const c=m.channels[key]
+      Object.assign(c,this.ranges[c.axis])
+      if(key==='throttle'&&!m.spring)c.center=.5*(c.low+c.high)
+    }
+  }
+}
+
+export type Device='keyboard'|'touch'|'gamepad'
+export class Inputs {
+  gp:Gamepad|null=null
+  device:Device=matchMedia('(pointer:coarse)').matches?'touch':'keyboard'
+  mapping=defaultMap()
+  code=''
+  readonly keys=new Set<string>()
+  readonly stick:Controls=cold()
+  readonly touch=cold()
+  firing=false
+  touchFire=false
+  enabled=false
+  private down=new Set<number>()
+  private initialized=false
+  private lost=false
+  private hover=false
+  private lastId=-1
+  onCommand:(a:Action)=>void=()=>{}
+  onDisconnect:()=>void=()=>{}
+  onChange:()=>void=()=>{}
+
+  constructor(){
+    window.addEventListener('keydown',ev=>{
+      if(!this.enabled||ev.altKey||ev.metaKey||ev.ctrlKey||!reserved.includes(ev.code))return
+      if((ev.target as Element)?.matches?.('input,select,textarea,[contenteditable=true]'))return
+      ev.preventDefault()
+      this.keys.add(ev.code)
+      if(!ev.repeat&&binding[ev.code])this.onCommand(binding[ev.code])
+    })
+    window.addEventListener('keyup',ev=>this.keys.delete(ev.code))
+    window.addEventListener('blur',()=>this.clear())
+  }
+
+  choose(gp:Gamepad){
+    this.gp=gp
+    this.lastId=gp.index
+    this.code=deviceKey(gp)
+    this.mapping=loadProfile(gp)
+    this.device='gamepad'
+    this.initialized=false
+    this.lost=false
+    this.clear()
+  }
+  clear(){
+    this.keys.clear()
+    this.touchFire=false
+    this.touch.roll=this.touch.yaw=this.touch.pitch=0
+    this.firing=false
+    this.down.clear()
+    this.initialized=false
+  }
+  reset(frame:Frame,air:boolean,assist:boolean){
+    this.clear()
+    this.hover=air
+    Object.assign(this.stick,air?neutral(frame):cold(),{assist,flaps:false,brake:false})
+    Object.assign(this.touch,this.stick)
+  }
+  poll(){
+    const devices=pads()
+    const selected=devices.find(g=>this.code===deviceKey(g)&&g.index===this.lastId)??devices.find(g=>this.code===deviceKey(g))
+    if(this.device==='gamepad'&&this.gp&&!selected){
+      this.lost=true
+      this.clear()
+      this.onDisconnect()
+    }
+    const changed=this.gp?.index!==selected?.index
+    this.gp=selected??null
+    if(this.gp)this.lost=false
+    if(changed)this.onChange()
+    if(this.device!=='gamepad'||!this.gp)return
+    const gp=this.gp
+    const now=new Set<number>()
+    for(const key of commands){
+      const id=this.mapping.buttons[key]
+      if(!gp.buttons[id]?.pressed)continue
+      now.add(id)
+      if(this.enabled&&this.initialized&&!this.down.has(id))this.onCommand(key)
+    }
+    this.down=now
+    this.initialized=true
+  }
+  read(dt:number,frame:Frame,phase:Phase,onGround:boolean) {
+    const s=this.stick, gp=this.gp
+    const rotor=frame.kind!=='wing'
+    const k=(code:string)=>Number(this.keys.has(code))
+    const btn=(id:number)=>this.down.has(id)&&this.device==='gamepad'
+    s.brake=!!k('KeyG')||btn(this.mapping.buttons.brake)
+    this.firing=!!k('Space')||btn(this.mapping.buttons.fire)||this.touchFire
+    if(this.device==='gamepad'&&gp){
+      const input=readSticks(gp,this.mapping)
+      // A spring-return controller is centered on the ground. The pilot holds
+      // the stick low through arming. Center then commands zero climb in assist.
+      Object.assign(s,input)
+    }else if(this.device==='touch'){
+      for(const key of axes)s[key]=this.touch[key]
+    }else if(this.device==='keyboard'){
+      const gain=k('ShiftLeft')?1:s.assist?.72:.51
+      s.yaw=track(s.yaw,gain*(k('KeyD')-k('KeyA')),dt,.105)
+      s.roll=track(s.roll,gain*(k('ArrowRight')-k('ArrowLeft')),dt,.13)
+      s.pitch=track(s.pitch,gain*(k('ArrowDown')-k('ArrowUp')),dt,.13)
+      if(phase==='live'&&rotor&&s.assist){
+        if(k('KeyW'))this.hover=true
+        if(onGround&&k('KeyS'))this.hover=false
+        const strength=k('ShiftLeft')?.46:.226
+        const aim=this.hover?.5+strength*(k('KeyW')-k('KeyS')):0
+        s.throttle=track(s.throttle,aim,dt,.098)
+      }else{
+        s.throttle=clamp(s.throttle+dt*(k('KeyW')-k('KeyS'))*(rotor?.4:.6))
+      }
+      if(k('Digit0')){s.throttle=0;this.hover=false}
+      if(k('Digit5')){s.throttle=.5;this.hover=true}
+    }
+    return s
+  }
+  bindTouch(root:HTMLElement,autoCenter:()=>boolean) {
+    for(const side of ['left','right']){
+      const node=root.querySelector<HTMLElement>('[data-stick="'+side+'"]')!
+      const nub=node.querySelector<HTMLElement>('i')!
+      let active=-1
+      const left=side==='left'
+      const set=(x:number,y:number)=>{
+        if(left){this.touch.yaw=x;this.touch.throttle=(1-y)/2}
+        else{this.touch.roll=x;this.touch.pitch=y}
+        nub.style.transform='translate('+x*108+'%, '+y*108+'%)'
+      }
+      const move=(e:PointerEvent)=>{
+        if(e.pointerId!==active)return
+        const r=node.getBoundingClientRect()
+        set(clamp((e.clientX-r.x-r.width/2)/(r.width*.39),-1,1),clamp((e.clientY-r.y-r.height/2)/(r.height*.39),-1,1))
+      }
+      node.onpointerdown=e=>{active=e.pointerId;node.setPointerCapture(active);move(e)}
+      node.onpointermove=move
+      node.onlostpointercapture=e=>{
+        if(e.pointerId!==active)return
+        active=-1
+        set(0,left&&!autoCenter()?1-2*this.touch.throttle:0)
+      }
+      set(0,left?1-2*this.touch.throttle:0)
+    }
+  }
+}

@@ -1,0 +1,102 @@
+import { Vector3 } from 'three'
+import { neutral } from '../sim/aero'
+import type { ArenaFactory, Vec } from '../sim/arena'
+import { Flight, type Airspace } from '../sim/flight'
+import { frameById, supported, type Frame } from '../sim/fleet'
+import { course, touchesGate, type Gate } from './course'
+import { Grid, objects, type Prop } from './objects'
+import { placeById, terrain, type Locale } from './terrain'
+import { DEG } from '../sim/math'
+
+export class Site implements Airspace {
+  readonly height: (x:number,z:number)=>number
+  readonly gates:Gate[]
+  readonly props:Prop[]
+  readonly grid:Grid
+  readonly indoor:boolean
+  readonly elevation:number
+  readonly water:number|undefined
+  activeCourse=false
+  windSpeed=0
+  windDirection=65
+
+  constructor(readonly place:Locale, readonly frame:Frame){
+    this.indoor=place.indoor
+    this.elevation=place.elevation
+    this.water=place.water
+    this.height=terrain(place)
+    this.gates=course(place,frame,this.height)
+    const {props,solids}=objects(place,this.height,this.gates)
+    this.props=props
+    this.grid=new Grid(solids,this.indoor?4:24)
+  }
+  windAt(p:Vector3,t:number,out:Vector3){
+    if(!this.windSpeed||this.indoor){out.setScalar(0);return}
+    const gust=.18*Math.sin(.77*t+p.z*.042)+.09*Math.sin(t*2.71+.31*p.x)
+    const strength=this.windSpeed*(1+gust)
+    const dir=this.windDirection*DEG+gust*.34
+    out.set(Math.sin(dir)*strength,.085*strength*Math.sin(p.x*.23+t*1.9),-Math.cos(dir)*strength)
+  }
+  collision(a:Vector3,b:Vector3,r:number) {
+    if(Math.abs(b.x)+r>this.place.half||Math.abs(b.z)+r>this.place.depth||b.y+r>this.place.ceiling)
+      return this.indoor?'触碰墙面或天花板':'飞出空域'
+    if(this.grid.test(a,b,r))return '碰撞障碍物'
+    if(this.activeCourse)for(const g of this.gates)if(touchesGate(g,a,b,r))return '碰到赛门'
+    return null
+  }
+  obstructed(from:Vec,to:Vec){
+    const a=new Vector3(...from),b=new Vector3(...to)
+    if(this.grid.test(a,b,0))return true
+    const n=Math.min(1800,Math.ceil(b.distanceTo(a)/1.8))
+    const p=new Vector3()
+    for(let i=1;i<n;i++){
+      p.lerpVectors(a,b,i/n)
+      if(p.y<Math.max(this.height(p.x,p.z),this.water??-Infinity))return true
+    }
+    return false
+  }
+  cold() {
+    return new Flight(this.frame,this).place(0,this.indoor?this.place.depth-5:this.frame.kind==='wing'?127:32,0)
+  }
+  race(slot=0,next=0) {
+    const gate=this.gates[next%this.gates.length]
+    const f=this.frame
+    const distance=this.indoor?5.3:f.kind==='wing'?f.cruise*1.57:gate.radius*2.12
+    const offset=(slot?((slot+1)>>1)*(slot%2?1:-1):0)*gate.radius*.17
+    const dir=gate.axis
+    const point=gate.center.clone().addScaledVector(dir,-distance)
+    point.x-=dir.z*offset
+    point.z+=dir.x*offset
+    const h=Math.max(point.y,this.height(point.x,point.z)+gate.radius)
+    return new Flight(f,this).place(point.x,point.z,Math.atan2(dir.x,-dir.z)).launch(h,f.kind==='wing'?f.cruise:this.indoor?1.8:4)
+  }
+  battle(slot:number) {
+    const f=this.frame
+    const side=slot%2?-1:1
+    const row=slot>>1
+    const spread=this.indoor?.75:f.kind==='wing'?7:2
+    const x=(row%2?1:-1)*Math.ceil(row/2)*spread
+    const z=(this.indoor?9:f.kind==='wing'?112:31)*side
+    return new Flight(f,this).place(x,z,side>0?0:Math.PI).launch(this.indoor?2.2:f.kind==='wing'?55:9,f.kind==='wing'?f.cruise:0)
+  }
+  airborne() {
+    const f=this.frame
+    return this.cold().launch(this.indoor?2.1:f.kind==='wing'?42:6,f.kind==='wing'?f.cruise:0)
+  }
+}
+
+export const makeArena:ArenaFactory=(map,id)=>{
+  const place=placeById(map),f=frameById(id)
+  if(!place||!f||!supported(f,place.indoor))return
+  const site=new Site(place,f)
+  return {
+    gates:site.gates.map(({p,forward,radius})=>({p,forward,radius})),
+    neutral:neutral(f),
+    hitRadius:place.indoor?.55:f.kind==='wing'?3.2:1.35,
+    spawn(slot,next,mode){
+      site.activeCourse=mode==='race'
+      return mode==='race'?site.race(slot,next):site.battle(slot)
+    },
+    obstructed:(a,b)=>site.obstructed(a,b),
+  }
+}
