@@ -456,10 +456,17 @@ export class Terrain extends T.Group {
     const detail = quality === 'high' ? 40 : quality === 'medium' ? 24 : 14
     const n = quality === 'high' ? 2048 : 1024
     const canopy = assets.keep('ground-occlusion', maskTexture(groundCover(site, n), n))
-    const sunlight = site.place.dem ? assets.bakeSun(site, 768) : undefined
+    const sunlight = site.place.dem
+      ? assets.bakeSun(site, 768)
+      : quality === 'high'
+        ? assets.bakeSun(site, 512)
+        : undefined
     const material = () => surface(site.place, assets, canopy, sunlight, quality)
-    this.near = new TilePool(site, material(), detail, site.place.dem ? 160 : 256)
-    this.far = site.place.dem ? new TilePool(site, material(), Math.ceil(detail * 1.67), 96) : this.near
+    // At the 160→320 m boundary, match the high-detail vertex spacing
+    // exactly. Distant ridgelines remain legible in the pilot's long lens.
+    const outer = quality === 'high' ? detail * 2 : site.place.dem ? Math.ceil(detail * 1.67) : 0
+    this.near = new TilePool(site, material(), detail, outer ? 160 : 256)
+    this.far = outer ? new TilePool(site, material(), outer, 96) : this.near
     this.add(this.near)
     if (this.far !== this.near) this.add(this.far)
   }
