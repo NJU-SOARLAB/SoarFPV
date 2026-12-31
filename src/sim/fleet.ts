@@ -30,6 +30,12 @@ export type Quad = Base & {
   guarded?: boolean
   yawArm: number
 }
+// Half the distance between the left and right, and the front and rear motors.
+// The diagonal wheelbase is independent of the arm angle on long-range frames.
+export function motorArms(f:Quad){
+  const x=f.span*(f.prop===7?.325:.354)
+  return {x,z:Math.sqrt((f.span/2)**2-x*x)}
+}
 export type Heli = Base & {
   kind: 'heli'
   blade: number
@@ -62,7 +68,7 @@ export const fleet: Frame[] = [
     mass: 0.732,
     span: 0.236,
     length: 0.238,
-    clearance: 0.04,
+    clearance: 0.021,
     thrust: 48,
     inertia: [0.0036, 0.0062, 0.0031],
     maxRPM: 29200,
@@ -89,7 +95,7 @@ export const fleet: Frame[] = [
     mass: 0.321,
     span: 0.148,
     length: 0.204,
-    clearance: 0.034,
+    clearance: 0.017,
     thrust: 12.4,
     inertia: [0.00078, 0.00131, 0.00072],
     maxRPM: 34300,
@@ -117,7 +123,7 @@ export const fleet: Frame[] = [
     mass: 1.48,
     span: 0.335,
     length: 0.368,
-    clearance: 0.052,
+    clearance: 0.024,
     thrust: 58.7,
     inertia: [0.019, 0.03, 0.014],
     maxRPM: 17800,

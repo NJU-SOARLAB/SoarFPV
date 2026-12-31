@@ -91,7 +91,8 @@ async function setupStudio(id:number) {
     const view=studio=new Studio(canvas,device)
     await view.prepare()
     if(id!==epoch||view!==studio)return
-    view.select(current);view.start()
+    await view.select(current)
+    if(id===epoch&&studio===view)view.start()
   }catch{
     if(id===epoch)canvas.outerHTML=img(current.id,'fallback')
   }
@@ -268,7 +269,7 @@ document.addEventListener('click',ev=>{
       const old=$('.hangar')
       old.outerHTML=hangar(current)
       $('#studio').replaceWith(previous)
-      studio.select(current)
+      void studio.select(current).catch(()=>notify(tr('载入失败')))
     }else render()
   }
   if(d.map){place=placeById(d.map)!;render()}

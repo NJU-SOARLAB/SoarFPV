@@ -6,18 +6,22 @@ import { quad } from './quad'
 import type { Frame } from '../../sim/fleet'
 
 export class Aircraft extends T.Group {
+  readonly ready:Promise<void>
   private spins:Spin[]=[]
   private surfaces:Surface[]=[]
   constructor(readonly frame:Frame,color=frame.paint,ghost=false){
     super()
-    const m=materials(color)
-    if(frame.kind==='quad')quad(frame,this,m,this.spins)
-    if(frame.kind==='heli')helicopter(frame,this,m,this.spins)
-    if(frame.kind==='wing')airplane(frame,this,m,this.spins,this.surfaces)
-    if(ghost){
+    if(frame.kind==='quad')this.ready=quad(frame,this,color,this.spins)
+    else {
+      const m=materials(color)
+      if(frame.kind==='heli')helicopter(frame,this,m,this.spins)
+      else airplane(frame,this,m,this.spins,this.surfaces)
+      this.ready=Promise.resolve()
+    }
+    if(ghost)this.ready=this.ready.then(()=>{
       const g=new T.MeshBasicMaterial({color:0x83f3ff,wireframe:true,transparent:true,opacity:.14,depthWrite:false})
       this.traverse(ch=>{if(ch instanceof T.Mesh){ch.material=g;ch.castShadow=false}})
-    }
+    })
   }
   move(dt:number,rpm:number,controls?:T.Vector3,motors?:number[]){
     this.spins.forEach((spin,i)=>{

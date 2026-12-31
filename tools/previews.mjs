@@ -24,7 +24,7 @@ try {
     const a=new Studio(c,await requestGpu())
     await a.prepare()
     for(const f of fleet){
-      a.select(f)
+      await a.select(f)
       a.render(640,384)
       await window.storePreview(f.id,c.toDataURL('image/webp',.93))
     }

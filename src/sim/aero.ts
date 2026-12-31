@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three'
 import { clamp, DEG, mix, smooth, track } from './math'
-import { wingspeed, type Frame, type Heli, type Quad, type Wing } from './fleet'
+import { motorArms, wingspeed, type Frame, type Heli, type Quad, type Wing } from './fleet'
 import type { Sticks } from './arena'
 
 export const G = 9.80665
@@ -59,7 +59,8 @@ export class Dynamics {
   collective = 0
   tail = 0
 
-  constructor(readonly f: Frame) {}
+  private readonly arms: {x:number;z:number}|undefined
+  constructor(readonly f: Frame) {if(f.kind==='quad')this.arms=motorArms(f)}
 
   // Quadratic drag along three body axes. f.drag is the equivalent CdA.
   parasitic() {
@@ -109,13 +110,13 @@ export class Dynamics {
     const assisted = this.rotorCommands(s)
     const limit = f.thrust * (this.rho / SEA_LEVEL) * (1 - 0.23 * (1 - this.energy))
     const radius = f.prop * 0.0127
-    const arm = f.span * Math.SQRT1_2 * 0.5
+    const arm = this.arms!
     const ground = 1 + 0.105 * Math.exp(-this.clearance / (radius * 1.4))
     const lift = limit * ground
     const mean = s.assist ? assisted / lift : (0.076 + 0.924 * s.throttle) ** 2
-    const tx = this.torque.x / arm,
+    const tx = this.torque.x / arm.z,
       ty = this.torque.y / f.yawArm,
-      tz = this.torque.z / arm
+      tz = this.torque.z / arm.x
     this.torque.setScalar(0)
     this.rotor = this.thrust = this.power = 0
     for (let i = 0; i < 4; i++) {
@@ -126,9 +127,9 @@ export class Dynamics {
       const command = this.running ? Math.sqrt(clamp(mean + mixForce, 0.0058, 1)) : 0
       const rpm = (this.motors[i] = track(this.motors[i], command, dt, f.spool))
       const thrust = lift * 0.25 * rpm * rpm
-      this.torque.x -= arm * z * thrust
+      this.torque.x -= arm.z * z * thrust
       this.torque.y += f.yawArm * spin * thrust
-      this.torque.z += arm * x * thrust
+      this.torque.z += arm.x * x * thrust
       this.thrust += thrust
       this.power += f.power * 0.25 * rpm ** 3
       this.rotor += rpm * 0.25

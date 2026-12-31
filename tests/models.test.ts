@@ -1,0 +1,36 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {fleet,motorArms} from '../src/sim/fleet'
+
+function readGlb(id:string){
+  const glb=readFileSync(new URL('../public/models/'+id+'.glb',import.meta.url))
+  assert.equal(glb.subarray(0,4).toString(),'glTF')
+  assert.equal(glb.readUInt32LE(8),glb.length)
+  const end=20+glb.readUInt32LE(12)
+  return {g:JSON.parse(glb.subarray(20,end).toString()),binary:glb.subarray(end+8)}
+}
+
+for(const frame of fleet)if(frame.kind==='quad')test(frame.id+' rig matches the actual four Blender shaft centres',()=>{
+  const {x,z}=motorArms(frame)
+  assert.ok(Math.abs(2*Math.hypot(x,z)-frame.span)<1e-8)
+  const {g,binary}=readGlb(frame.name.split(' ')[0].toLowerCase())
+  assert.ok(g.materials.some((m:{name:string})=>m.name==='Lime'))
+  const root=g.nodes[0]
+  assert.ok(Math.abs(root.translation[1]+frame.clearance)<.00005)
+  const caps=g.meshes[0].primitives.filter((p:{material:number})=>g.materials[p.material].name==='Titanium')
+  const distances=[1,1,1,1]
+  for(const cap of caps){
+    const pos=g.accessors[cap.attributes.POSITION],buf=g.bufferViews[pos.bufferView]
+    assert.equal(pos.componentType,5123)
+    for(let j=0;j<pos.count;j++){
+      const coord=(k:number)=>root.translation[k]+root.scale[k]*binary.readUInt16LE((buf.byteOffset||0)+(pos.byteOffset||0)+j*(buf.byteStride??6)+2*k)
+      const xx=coord(0),yy=coord(1),zz=coord(2)
+      if(yy<.0225)continue
+      const i=Number(xx>0)+2*Number(zz>0)
+      distances[i]=Math.min(distances[i],Math.hypot(Math.abs(xx)-x,Math.abs(zz)-z))
+    }
+  }
+  // No centre vertex is required on the cap, which is a 2.5 mm radius screw.
+  assert.ok(distances.every(d=>d<.0026),String(distances))
+})

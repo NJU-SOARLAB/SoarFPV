@@ -61,6 +61,8 @@ export class Library extends T.Group {
     }else if(kind==='boulder'){
       const model=this.site.place.id==='canyon'?id%3?'sandstone':'mesh-rock':this.site.place.id==='islands'?'reef':'stone'
       this.addModel(model,x,y,z,w,h,d,t*6.28,84*level,.77+t*.39,this.quality==='high'?105:60)
+    }else if(kind==='forklift'&&x>0){
+      this.addModel('lift',x,y,z,w,h,d,Math.PI,250)
     }else if(kind==='ship'||kind==='fire'||kind==='tug'||kind==='van'||kind==='forklift'||kind==='utility'){
       this.addModel(byKind[kind],x,y,z,d,h,w,quarter,kind==='ship'?2200:312)
     }else if(kind==='crane'){

@@ -68,9 +68,11 @@ export class Studio {
     this.scene.environment=this.env.texture
     this.renderer.setClearColor(0x000000,0)
   }
-  select(f:Frame){
+  async select(f:Frame){
     if(this.model){this.scene.remove(this.model);disposeTree(this.model)}
     const m=this.model=new Aircraft(f)
+    await m.ready
+    if(this.disposed||m!==this.model){disposeTree(m);return}
     this.scene.add(m)
     this.angle=f.kind==='quad'?-.47:f.kind==='wing'?-.86:-1.14
     this.tilt=f.kind==='quad'?.5:f.kind==='wing'?.43:.26

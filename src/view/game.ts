@@ -94,7 +94,7 @@ export class Game {
     this.hud.resize(w,h)
   }
   async launch(){
-    await Promise.all([this.renderer.prepare(),this.scene.assets.ready()])
+    await Promise.all([this.renderer.prepare(),this.scene.assets.ready(),this.aircraft.ready,this.ghost?.ready,...[...this.remote.values()].map(m=>m.ready)])
     if(this.disposed)return
     this.environment=environment(this.renderer)
     this.scene.environment=this.environment.texture
