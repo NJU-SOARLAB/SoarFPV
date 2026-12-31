@@ -306,7 +306,10 @@ if (!stills && shots.length === sorties.length) {
   }
   await writeFile(chapterFile, chapters)
   await writeFile(list, shots.map((s) => "file '" + s.id + ".mp4'\nduration " + s.duration).join('\n') + '\n')
+  // Keep each video's zero PTS. The concat input may report an earlier
+  // start for a discarded, primed audio packet.
   const film = ff(
+    '-copyts',
     '-f',
     'concat',
     '-safe',

@@ -6,6 +6,16 @@ English · [简体中文](README.md)　|　[GPL-3.0-only](LICENSE)　|　[Flight
 
 Fly a three-inch quad between warehouse racks, practice a landing circuit in a high-wing trainer, or start a race with friends. SoarFPV is an open browser simulator by SOAR Lab with nine aircraft, eight sites, four solo activities and two online game modes. The same installation serves the client and the multiplayer arena.
 
+## In flight
+
+The opening artwork is a [concept illustration](docs/cover.md). These images come from the live WebGPU renderer with the cockpit instruments enabled. See [all twelve flights](docs/flights.md) for the three camera modes and capture instructions.
+
+| MICA 3 · Hangar Zero | SCOUT 1200 · Onboard |
+| --- | --- |
+| ![Warehouse gate](docs/flights/hangar.webp) | ![Trainer nose camera](docs/flights/canopy.webp) |
+| **ATLAS 7 · Sierra Highline** | **VECTOR 80 · City after dark** |
+| ![Granite cliffs](docs/flights/ridge.webp) | ![EDF night flight](docs/flights/tower.webp) |
+
 ## First flight
 
 Install Node.js 22.14 or newer. Node.js 24 is recommended. You need a **WebGPU** adapter, hardware acceleration, and a secure browser context such as HTTPS or localhost. The flight renderer uses native WebGPU exclusively. No account or asset-service credentials are required.
@@ -113,6 +123,7 @@ The browser suite builds and starts its own temporary production server. With a 
 npm run audio-check
 npm run bench -- field hangar sierra docks
 node tools/previews.mjs --maps
+node tools/capture-flight.mjs --stills hangar canopy
 ```
 
 Include the aircraft, site, input method and steps to reproduce in bug reports. Accompany changes to flight behaviour, courses or rendering with relevant tests. When contributing assets, update the credits and source tooling.

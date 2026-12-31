@@ -6,6 +6,16 @@
 
 SoarFPV 是 SOAR Lab 的开源浏览器飞行模拟器。用 3 寸小机穿过仓库货架，用 1.2 米高翼练习机飞起落航线，或者和朋友开一局竞速、空战。9 款机型和 8 张地图都可以在本地使用。程序自带对局服务器，账号与云端素材服务均非运行依赖。
 
+## 飞行画面
+
+上图为[概念封面](docs/cover.md)。下面是带仪表的 WebGPU 实机截图，点击可查看原尺寸。完整的[十二段飞行记录](docs/flights.md)包含三种视角和每段的复现方法。
+
+| MICA 3 · 零号机库穿门 | SCOUT 1200 · 从机头看进近线 |
+| --- | --- |
+| ![机库 FPV](docs/flights/hangar.webp) | ![练习机机载相机](docs/flights/canopy.webp) |
+| **ATLAS 7 · 霜落山谷巡航** | **VECTOR 80 · 星港夜航** |
+| ![7 寸长航时](docs/flights/ridge.webp) | ![电涵道夜航](docs/flights/tower.webp) |
+
 ## 三分钟起飞
 
 安装 Node.js 22.14 或更新版本，推荐 Node.js 24。需要可用的 **WebGPU** 适配器、支持硬件加速的浏览器，以及 HTTPS 或 localhost 安全上下文。渲染器只有 WebGPU 一条路径。浏览器无法建立设备时，游戏会给出诊断提示。
@@ -111,6 +121,7 @@ npm run e2e
 npm run audio-check
 npm run bench -- field hangar sierra docks
 node tools/previews.mjs --maps
+node tools/capture-flight.mjs --stills hangar canopy
 ```
 
 [性能测试说明](docs/performance.md)记录了硬件、分辨率、帧时间和显卡队列口径。极高画质按设备像素比渲染，不动态降低分辨率。打开「飞行设置 → 显示帧率」，宽屏会额外显示最近 120 帧的间隔曲线和 P95，便于观察卡顿。提交飞行模型、关卡或图形改动时，请给出机型、地图、输入模式与复现步骤，并更新相应测试。修改资源时一并更新来源和制作脚本。

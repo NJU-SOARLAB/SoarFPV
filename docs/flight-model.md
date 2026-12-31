@@ -8,7 +8,7 @@ All aircraft are original simulated designs, with tuned estimates of lift, drag,
 
 - [Flight](../src/sim/flight.ts) advances at **120 Hz**. The world frame is right handed. At zero attitude, +X is right, +Y is up and forward is −Z. Rates are body-frame radians per second. The orientation quaternion maps body to world. Each step updates velocities before position and normalizes the incremental quaternion.
 - [Dynamics](../src/sim/aero.ts) subtracts the local wind, transforms velocity into body axes and applies gravity after rotating aerodynamic and propulsive forces back to world axes. Principal-axis Euler equations include inertia cross coupling. Sea-level density is 1.225 kg/m³ and the density approximation decays exponentially with altitude. High terrain changes available thrust and dynamic pressure.
-- [Site](../src/world/site.ts) uses shared terrain heights and deterministic obstacle placements. A spatial grid filters swept segment tests. Course crossings use the sign of the distance to the gate plane and the radial distance of the interpolated crossing. In multiplayer the server carries out these checks, scoring and hit tests.
+- [Site](../src/world/site.ts) uses shared terrain heights and deterministic obstacle placements. A spatial grid filters swept segment tests. The bridge stays use finite segment-to-capsule sweeps with the same endpoints as the visible cables. Course crossings use the sign of the distance to the gate plane and the radial distance of the interpolated crossing. In multiplayer the server carries out these checks, scoring and hit tests.
 - 飞行器的碰撞包络和复杂地物采用简化外形。高空树冠、细管、路面装饰和桨尖不会逐三角形判碰。轮胎接地按质心高度、姿态、下沉速度和简化侧向摩擦求解，未模拟每根减震支柱。渲染帧卡顿时，本地单次追赶限于 250 ms，联机服务端限于 100 ms。
 
 ## 动力启动 · Start interlocks
