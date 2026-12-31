@@ -32,9 +32,9 @@ export type Quad = Base & {
 }
 // Half the distance between the left and right, and the front and rear motors.
 // The diagonal wheelbase is independent of the arm angle on long-range frames.
-export function motorArms(f:Quad){
-  const x=f.span*(f.prop===7?.325:.354)
-  return {x,z:Math.sqrt((f.span/2)**2-x*x)}
+export function motorArms(f: Quad) {
+  const x = f.span * (f.prop === 7 ? 0.325 : 0.354)
+  return { x, z: Math.sqrt((f.span / 2) ** 2 - x * x) }
 }
 export type Heli = Base & {
   kind: 'heli'
@@ -335,8 +335,8 @@ export const fleet: Frame[] = [
   },
 ]
 export const types = { quad: '多旋翼', wing: '固定翼', heli: '直升机' }
-export function retractable(f:Frame){
-  return f.kind==='wing'&&f.engine!=='prop'
+export function retractable(f: Frame) {
+  return f.kind === 'wing' && f.engine !== 'prop'
 }
 export const frameById = (id: string) => fleet.find((f) => f.id === id)
 export const wingspeed = (f: Wing) =>

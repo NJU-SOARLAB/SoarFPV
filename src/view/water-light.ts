@@ -1,12 +1,12 @@
 import * as T from 'three/webgpu'
-import {float,wgslFn} from 'three/tsl'
-import type {Locale} from '../world/terrain'
+import { float, wgslFn } from 'three/tsl'
+import type { Locale } from '../world/terrain'
 
 // Intersect a reflected water ray with the long bridge, repeated pier
 // bays, tower legs and quay. These shapes extend outside the screen, so
 // the reflection doesn't disappear when the pilot pitches the camera down.
 // One surface pass. No second view of the entire world is needed.
-const waterStructures=wgslFn<T.Node[]>(`
+const waterStructures = wgslFn<T.Node[]>(`
  fn waterStructures(p:vec3f, r:vec3f, sky:vec3f, axis:f32, harbor:f32)->vec3f{
    let ray=vec3f(r.x,max(.001,r.y),r.z);
    let dz=select(max(.001,ray.z),min(-.001,ray.z),ray.z<0.);
@@ -45,7 +45,18 @@ const waterStructures=wgslFn<T.Node[]>(`
  }
 `)
 
-export function reflectedStructures(p:Locale,world:T.Node<'vec3'>,direction:T.Node<'vec3'>,sky:T.Node<'vec3'>){
-  if(p.id!=='islands'&&p.id!=='docks')return sky
-  return waterStructures(world,direction,sky,float(p.id==='islands'?-338:458),float(p.id==='docks'?1:0)) as T.Node<'vec3'>
+export function reflectedStructures(
+  p: Locale,
+  world: T.Node<'vec3'>,
+  direction: T.Node<'vec3'>,
+  sky: T.Node<'vec3'>,
+) {
+  if (p.id !== 'islands' && p.id !== 'docks') return sky
+  return waterStructures(
+    world,
+    direction,
+    sky,
+    float(p.id === 'islands' ? -338 : 458),
+    float(p.id === 'docks' ? 1 : 0),
+  ) as T.Node<'vec3'>
 }

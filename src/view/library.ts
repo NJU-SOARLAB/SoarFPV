@@ -1,78 +1,126 @@
-import {AssetError} from '../ui/errors'
+import { AssetError } from '../ui/errors'
 import * as T from 'three/webgpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Prop } from '../world/objects'
 import type { Site } from '../world/site'
-import type {Visibility} from "./visibility"
+import type { Visibility } from './visibility'
 import { random } from '../sim/math'
-import type { Quality,Resources } from './landscape'
+import type { Quality, Resources } from './landscape'
 import { batchPaint } from './models/palette'
 import { disposeTree } from './studio'
 
-type Placement={tilt?:T.Quaternion;x:number;y:number;z:number;w:number;h:number;d:number;yaw:number;shade:number;distance:number;radius:number;range:number}
-type Part={mesh:T.InstancedMesh; shadow?:T.InstancedMesh; normalize:T.Matrix4}
-type Batch={spots:Placement[];parts:Part[];budget:number; nearby:Placement[]; visible:Placement[]; casting:Placement[]}
-const turn=Math.PI/2
-const byKind:Record<string,string>={
-  bench:'bench',tower:'mesh-tower',fire:'mesh-fire',van:'mesh-van',tug:'mesh-tug',utility:'mesh-utility',cabinet:'mesh-cabinet',
-  pendant:'pendant',cart:'cart',hydrant:'hydrant',rack:'racking',hangar:'shed',forklift:'forklift',radar:'mesh-satel',beacon:'mesh-lighthouse',house:'mesh-villa',ship:'mesh-cargo',
-  crane:'mesh-crane',barrier:'barrier',dolly:'dolly',barrel:'barrel',lamp:'street',extinguisher:'extinguisher'
+type Placement = {
+  tilt?: T.Quaternion
+  x: number
+  y: number
+  z: number
+  w: number
+  h: number
+  d: number
+  yaw: number
+  shade: number
+  distance: number
+  radius: number
+  range: number
+}
+type Part = { mesh: T.InstancedMesh; shadow?: T.InstancedMesh; normalize: T.Matrix4 }
+type Batch = {
+  spots: Placement[]
+  parts: Part[]
+  budget: number
+  nearby: Placement[]
+  visible: Placement[]
+  casting: Placement[]
+}
+const turn = Math.PI / 2
+const byKind: Record<string, string> = {
+  bench: 'bench',
+  tower: 'mesh-tower',
+  fire: 'mesh-fire',
+  van: 'mesh-van',
+  tug: 'mesh-tug',
+  utility: 'mesh-utility',
+  cabinet: 'mesh-cabinet',
+  pendant: 'pendant',
+  cart: 'cart',
+  hydrant: 'hydrant',
+  rack: 'racking',
+  hangar: 'shed',
+  forklift: 'forklift',
+  radar: 'mesh-satel',
+  beacon: 'mesh-lighthouse',
+  house: 'mesh-villa',
+  ship: 'mesh-cargo',
+  crane: 'mesh-crane',
+  barrier: 'barrier',
+  dolly: 'dolly',
+  barrel: 'barrel',
+  lamp: 'street',
+  extinguisher: 'extinguisher',
 }
 
-export function useModel(kind:string){return kind in byKind||kind==='crate'||kind==='car'}
-const local=new T.Matrix4(),normal=new T.Matrix4(),quat=new T.Quaternion()
-const axis=new T.Vector3(0,1,0),v=new T.Vector3(),size=new T.Vector3()
-const shade=new T.Color(),bounds=new T.Sphere()
+export function useModel(kind: string) {
+  return kind in byKind || kind === 'crate' || kind === 'car'
+}
+const local = new T.Matrix4(),
+  normal = new T.Matrix4(),
+  quat = new T.Quaternion()
+const axis = new T.Vector3(0, 1, 0),
+  v = new T.Vector3(),
+  size = new T.Vector3()
+const shade = new T.Color(),
+  bounds = new T.Sphere()
 
-function stream(src:T.Mesh,capacity:number,shadow=false){
-  const mesh=new T.InstancedMesh(src.geometry,src.material,capacity)
-  mesh.count=0
-  mesh.frustumCulled=false
-  mesh.castShadow=shadow
-  mesh.receiveShadow=!shadow
-  if(shadow)mesh.layers.set(1)
+function stream(src: T.Mesh, capacity: number, shadow = false) {
+  const mesh = new T.InstancedMesh(src.geometry, src.material, capacity)
+  mesh.count = 0
+  mesh.frustumCulled = false
+  mesh.castShadow = shadow
+  mesh.receiveShadow = !shadow
+  if (shadow) mesh.layers.set(1)
   // Allocate before shader compilation, even for a species that is only
   // encountered later in flight. Avoid pipeline changes when it first appears.
-  mesh.setColorAt(0,shade.setScalar(1))
+  mesh.setColorAt(0, shade.setScalar(1))
   return mesh
 }
 
 // Keep the camera and the sun's visibility lists independent. Objects outside
 // the FPV frustum can still cast shadows into the frame.
-function submit(batch:Batch,frustum:T.Frustum,shadow:boolean){
-  const prior=shadow?batch.casting:batch.visible
-  let i=0,dirty=false
-  for(const item of batch.nearby){
-    const {x,y,z,w,h,d,yaw,shade:sh,radius}=item
-    bounds.center.set(x,y+.5*h,z)
-    bounds.radius=radius
-    if(!frustum.intersectsSphere(bounds))continue
-    if(item!==prior[i]){
-      prior[i]=item
-      dirty=true
-      quat.setFromAxisAngle(axis,yaw)
-      if(item.tilt)quat.premultiply(item.tilt)
-      v.set(x,y,z)
-      size.set(w,h,d)
+function submit(batch: Batch, frustum: T.Frustum, shadow: boolean) {
+  const prior = shadow ? batch.casting : batch.visible
+  let i = 0,
+    dirty = false
+  for (const item of batch.nearby) {
+    const { x, y, z, w, h, d, yaw, shade: sh, radius } = item
+    bounds.center.set(x, y + 0.5 * h, z)
+    bounds.radius = radius
+    if (!frustum.intersectsSphere(bounds)) continue
+    if (item !== prior[i]) {
+      prior[i] = item
+      dirty = true
+      quat.setFromAxisAngle(axis, yaw)
+      if (item.tilt) quat.premultiply(item.tilt)
+      v.set(x, y, z)
+      size.set(w, h, d)
       shade.setScalar(sh)
-      for(const part of batch.parts){
-        const m=shadow?part.shadow!:part.mesh
-        m.setMatrixAt(i,local.compose(v,quat,size).multiply(part.normalize))
-        m.setColorAt(i,shade)
+      for (const part of batch.parts) {
+        const m = shadow ? part.shadow! : part.mesh
+        m.setMatrixAt(i, local.compose(v, quat, size).multiply(part.normalize))
+        m.setColorAt(i, shade)
       }
     }
     ++i
   }
-  if(!dirty&&i===prior.length)return
-  prior.length=i
-  for(const part of batch.parts){
-    const m=shadow?part.shadow!:part.mesh
-    m.count=i
-    if(dirty){
-      m.instanceMatrix.addUpdateRange(0,i*16)
-      m.instanceMatrix.needsUpdate=true
-      m.instanceColor!.addUpdateRange(0,i*3)
-      m.instanceColor!.needsUpdate=true
+  if (!dirty && i === prior.length) return
+  prior.length = i
+  for (const part of batch.parts) {
+    const m = shadow ? part.shadow! : part.mesh
+    m.count = i
+    if (dirty) {
+      m.instanceMatrix.addUpdateRange(0, i * 16)
+      m.instanceMatrix.needsUpdate = true
+      m.instanceColor!.addUpdateRange(0, i * 3)
+      m.instanceColor!.needsUpdate = true
     }
   }
 }
@@ -81,238 +129,479 @@ function submit(batch:Batch,frustum:T.Frustum,shadow:boolean){
 // original node transforms with the world-space obstruction, preserving the
 // glTF vertex quantization transform. One instanced draw per rigid material.
 export class Library extends T.Group {
-  private loader=new GLTFLoader()
-  private batches=new Map<string,Batch>()
-  private last=new T.Vector3(Infinity,Infinity,Infinity)
-  private expired=false
+  private loader = new GLTFLoader()
+  private batches = new Map<string, Batch>()
+  private last = new T.Vector3(Infinity, Infinity, Infinity)
+  private expired = false
   // Fixed vertex/index buffers and GPU-written draw counts are safe to
   // record. Other materials and the foliage shadow pass stay unbundled.
-  readonly rocks=new T.BundleGroup()
-  private readonly rockIds=new Set<string>()
-  private indexData?:Promise<Record<string,[number[],number[]]>>
-  constructor(readonly site:Site,readonly quality:Quality,private visibility:Visibility,private assets:Resources) {
+  readonly rocks = new T.BundleGroup()
+  private readonly rockIds = new Set<string>()
+  private indexData?: Promise<Record<string, [number[], number[]]>>
+  constructor(
+    readonly site: Site,
+    readonly quality: Quality,
+    private visibility: Visibility,
+    private assets: Resources,
+  ) {
     super()
-    for(const prop of site.props)this.collect(prop)
+    for (const prop of site.props) this.collect(prop)
     this.extras()
-    if(this.rockIds.size)this.add(this.rocks)
-    for(const [name,batch] of this.batches)assets.add(this.load(name,batch))
+    if (this.rockIds.size) this.add(this.rocks)
+    for (const [name, batch] of this.batches) assets.add(this.load(name, batch))
   }
-  private addModel(id:string,x:number,y:number,z:number,w:number,h:number,d:number,yaw=0,distance=230,variation=1,budget=256){
-    let batch=this.batches.get(id)
-    if(!batch){batch={spots:[],parts:[],budget,nearby:[],visible:[],casting:[]};this.batches.set(id,batch)}
-    let tilt:T.Quaternion|undefined
-    if(['slab','granite','mesa','fin','twigs','gravel','log','sorrel','stump'].includes(id)){
-      const height=this.site.height,r=Math.max(.3,w*.29)
-      v.set(height(x-r,z)-height(x+r,z),2*r,height(x,z-r)-height(x,z+r)).normalize()
-      tilt=new T.Quaternion().setFromUnitVectors(axis,v)
+  private addModel(
+    id: string,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    yaw = 0,
+    distance = 230,
+    variation = 1,
+    budget = 256,
+  ) {
+    let batch = this.batches.get(id)
+    if (!batch) {
+      batch = { spots: [], parts: [], budget, nearby: [], visible: [], casting: [] }
+      this.batches.set(id, batch)
     }
-    const shade=variation*this.assets.sunlight(x,z)
-    batch.spots.push({x,y,z,w,h,d,yaw,shade,tilt,distance:distance*distance,radius:(tilt?.89:.501)*Math.hypot(w,h,d),range:0})
+    let tilt: T.Quaternion | undefined
+    if (['slab', 'granite', 'mesa', 'fin', 'twigs', 'gravel', 'log', 'sorrel', 'stump'].includes(id)) {
+      const height = this.site.height,
+        r = Math.max(0.3, w * 0.29)
+      v.set(height(x - r, z) - height(x + r, z), 2 * r, height(x, z - r) - height(x, z + r)).normalize()
+      tilt = new T.Quaternion().setFromUnitVectors(axis, v)
+    }
+    const shade = variation * this.assets.sunlight(x, z)
+    batch.spots.push({
+      x,
+      y,
+      z,
+      w,
+      h,
+      d,
+      yaw,
+      shade,
+      tilt,
+      distance: distance * distance,
+      radius: (tilt ? 0.89 : 0.501) * Math.hypot(w, h, d),
+      range: 0,
+    })
   }
-  private collect(o:Prop) {
-    const {kind,x,z,w,h,d,seed:t}=o,y=o.y-o.h*.5
-    const id=Math.floor(t*1000)
-    const quarter=id%2?turn:-turn
-    const level=this.quality==='high'?1.26:this.quality==='medium'?1:.63
-    if(kind==='crate'){
-      const model=['case','crate','tank','case','crate','barrel'][id%6]
-      const tiers=h>1.72?2:1
-      for(let floor=0;floor<tiers;floor++){
-        this.addModel(model,x,y+floor*h/tiers,z,w,h/tiers,d,t*.07,87,.73+t*.48)
+  private collect(o: Prop) {
+    const { kind, x, z, w, h, d, seed: t } = o,
+      y = o.y - o.h * 0.5
+    const id = Math.floor(t * 1000)
+    const quarter = id % 2 ? turn : -turn
+    const level = this.quality === 'high' ? 1.26 : this.quality === 'medium' ? 1 : 0.63
+    if (kind === 'crate') {
+      const model = ['case', 'crate', 'tank', 'case', 'crate', 'barrel'][id % 6]
+      const tiers = h > 1.72 ? 2 : 1
+      for (let floor = 0; floor < tiers; floor++) {
+        this.addModel(model, x, y + (floor * h) / tiers, z, w, h / tiers, d, t * 0.07, 87, 0.73 + t * 0.48)
       }
-    }else if(kind==='car'){
-      const city=this.site.place.id==='metro'
-      const sign=Math.sign(x-29-Math.round((x-29)/58)*58)
-      this.addModel(id%3?'mesh-coupe':'mesh-hatch',x,y,z,d,h,w,city?sign*turn:quarter,city?210:126,.72+.46*t,48)
-    }else if(kind==='tree'&&this.quality!=='low'){
-      const near=(this.quality==='high'?47:33)
-      const model=this.site.place.id==='islands'?id%2?'coastal':'coastal2':h<8?'sapling':id%2?'fir':'pine'
-      this.addModel(model,x,y,z,w,h,w,t*6.28,near,.85+t*.28,model==='sapling'?11:8)
-    }else if(kind==='boulder'){
-      const pool=this.site.place.id==='canyon'?['sandstone','duplex','talus','mesh-rock','talus','duplex']:
-        this.site.place.id==='islands'?['reef','escarpment']:['stone','lichen']
-      const model=pool[id%pool.length]
+    } else if (kind === 'car') {
+      const city = this.site.place.id === 'metro'
+      const sign = Math.sign(x - 29 - Math.round((x - 29) / 58) * 58)
+      this.addModel(
+        id % 3 ? 'mesh-coupe' : 'mesh-hatch',
+        x,
+        y,
+        z,
+        d,
+        h,
+        w,
+        city ? sign * turn : quarter,
+        city ? 210 : 126,
+        0.72 + 0.46 * t,
+        48,
+      )
+    } else if (kind === 'tree' && this.quality !== 'low') {
+      const near = this.quality === 'high' ? 47 : 33
+      const model =
+        this.site.place.id === 'islands'
+          ? id % 2
+            ? 'coastal'
+            : 'coastal2'
+          : h < 8
+            ? 'sapling'
+            : id % 2
+              ? 'fir'
+              : 'pine'
+      this.addModel(model, x, y, z, w, h, w, t * 6.28, near, 0.85 + t * 0.28, model === 'sapling' ? 11 : 8)
+    } else if (kind === 'boulder') {
+      const pool =
+        this.site.place.id === 'canyon'
+          ? ['sandstone', 'duplex', 'talus', 'mesh-rock', 'talus', 'duplex']
+          : this.site.place.id === 'islands'
+            ? ['reef', 'escarpment']
+            : ['stone', 'lichen']
+      const model = pool[id % pool.length]
       this.rockIds.add(model)
-      this.addModel(model,x,y,z,w,h,d,t*6.28,106*level,.77+t*.37)
-    }else if(kind==='factory'){
-      for(let j=-2;j<=2;j++)for(let i=1;i<h/5;i++)
-        this.addModel('factory-window',x-w/2-.07,y+5*i-2,z+j*d*.173,5.2,3.1,.35,-turn,420,.98,140)
-    }else if(kind==='tank'){
-      this.addModel('valve',x-w/2-.48,y+.45,z-1.1,.83,1.34,.72,turn,355)
-    }else if(kind==='office'){
-      for(let j=-1;j<=1;j++){
-        this.addModel('cooler',x+j*2.21,y+h+1.67,z,2.01,1.94,1.06,0,218,1,42)
+      this.addModel(model, x, y, z, w, h, d, t * 6.28, 106 * level, 0.77 + t * 0.37)
+    } else if (kind === 'factory') {
+      for (let j = -2; j <= 2; j++)
+        for (let i = 1; i < h / 5; i++)
+          this.addModel(
+            'factory-window',
+            x - w / 2 - 0.07,
+            y + 5 * i - 2,
+            z + j * d * 0.173,
+            5.2,
+            3.1,
+            0.35,
+            -turn,
+            420,
+            0.98,
+            140,
+          )
+    } else if (kind === 'tank') {
+      this.addModel('valve', x - w / 2 - 0.48, y + 0.45, z - 1.1, 0.83, 1.34, 0.72, turn, 355)
+    } else if (kind === 'office') {
+      for (let j = -1; j <= 1; j++) {
+        this.addModel('cooler', x + j * 2.21, y + h + 1.67, z, 2.01, 1.94, 1.06, 0, 218, 1, 42)
       }
-    }else if(kind==='column'&&this.site.place.id==='garage'){
-      this.addModel('sconce',x,y+2.8,z+d*.5+.051,.46,.36,.29,0,54,1,20)
-    }else if(kind==='hangar'){
-      this.addModel('shed',x,y,z,d,h,w,Math.sign(x)*turn,1800,.9+.17*t)
-      for(const q of [-1,1])this.addModel('cooler',x+Math.sign(x)*3.26,1.86,z+q*(d/2+.13),1.22,1.13,.48,q<0?Math.PI:0,145)
-    }else if(kind==='rack'){
-      this.addModel('racking',x,y,z,d,h,w,Math.sign(x)*turn,120,.84+.28*t)
-    }else if(kind==='forklift'&&x>0){
-      this.addModel('lift',x,y,z,w,h,d,Math.PI,250)
-    }else if(kind==='ship'||kind==='fire'||kind==='tug'||kind==='van'||kind==='forklift'||kind==='utility'){
-      this.addModel(byKind[kind],x,y,z,d,h,w,quarter,kind==='ship'?2200:312)
-    }else if(kind==='crane'){
-      this.addModel('mesh-crane',x-14,y,z,w,h,Math.min(19,d),0,1540)
-    }else if(kind==='house'){
-      const model=t<.37?'mesh-villa':t<.58?'barn':'lodge'
-      this.addModel(model,x,y-.34,z,w,h*(model==='mesh-villa'?1.23:1.1),d,id%2?0:Math.PI,810,.79+.31*Math.sin(id),62)
-    }else if(kind==='bench'){
-      if(this.site.indoor)this.addModel('bench',x,y,z,w,h,d,0,80)
-      else this.addModel('bench',x,y,z,d,h,w,Math.sign(x)*turn,92)
-    }else if(kind==='cabinet'&&!this.site.indoor){
-      this.addModel('mesh-cabinet',x,y,z,w,h,d,0,138)
-    }else if(kind==='barrel'){
-      this.addModel('barrel',x,y,z,w,h,d,t*6.28,112)
-    }else if(byKind[kind]){
-      this.addModel(byKind[kind],x,y,z,w,h,d,kind==='cabinet'?Math.PI:0,h>7?1490:146)
+    } else if (kind === 'column' && this.site.place.id === 'garage') {
+      this.addModel('sconce', x, y + 2.8, z + d * 0.5 + 0.051, 0.46, 0.36, 0.29, 0, 54, 1, 20)
+    } else if (kind === 'hangar') {
+      this.addModel('shed', x, y, z, d, h, w, Math.sign(x) * turn, 1800, 0.9 + 0.17 * t)
+      for (const q of [-1, 1])
+        this.addModel(
+          'cooler',
+          x + Math.sign(x) * 3.26,
+          1.86,
+          z + q * (d / 2 + 0.13),
+          1.22,
+          1.13,
+          0.48,
+          q < 0 ? Math.PI : 0,
+          145,
+        )
+    } else if (kind === 'rack') {
+      this.addModel('racking', x, y, z, d, h, w, Math.sign(x) * turn, 120, 0.84 + 0.28 * t)
+    } else if (kind === 'forklift' && x > 0) {
+      this.addModel('lift', x, y, z, w, h, d, Math.PI, 250)
+    } else if (
+      kind === 'ship' ||
+      kind === 'fire' ||
+      kind === 'tug' ||
+      kind === 'van' ||
+      kind === 'forklift' ||
+      kind === 'utility'
+    ) {
+      this.addModel(byKind[kind], x, y, z, d, h, w, quarter, kind === 'ship' ? 2200 : 312)
+    } else if (kind === 'crane') {
+      this.addModel('mesh-crane', x - 14, y, z, w, h, Math.min(19, d), 0, 1540)
+    } else if (kind === 'house') {
+      const model = t < 0.37 ? 'mesh-villa' : t < 0.58 ? 'barn' : 'lodge'
+      this.addModel(
+        model,
+        x,
+        y - 0.34,
+        z,
+        w,
+        h * (model === 'mesh-villa' ? 1.23 : 1.1),
+        d,
+        id % 2 ? 0 : Math.PI,
+        810,
+        0.79 + 0.31 * Math.sin(id),
+        62,
+      )
+    } else if (kind === 'bench') {
+      if (this.site.indoor) this.addModel('bench', x, y, z, w, h, d, 0, 80)
+      else this.addModel('bench', x, y, z, d, h, w, Math.sign(x) * turn, 92)
+    } else if (kind === 'cabinet' && !this.site.indoor) {
+      this.addModel('mesh-cabinet', x, y, z, w, h, d, 0, 138)
+    } else if (kind === 'barrel') {
+      this.addModel('barrel', x, y, z, w, h, d, t * 6.28, 112)
+    } else if (byKind[kind]) {
+      this.addModel(byKind[kind], x, y, z, w, h, d, kind === 'cabinet' ? Math.PI : 0, h > 7 ? 1490 : 146)
     }
   }
-  private extras(){
-    const {place:p,height}=this.site
-    const rng=random(37676)
-    if(p.id==='hangar'){
-      for(const side of [-1,1]){
-        for(let j=-3;j<=3;j++)this.addModel('lamp',side*(p.half-.35),6.82,j*9.46,.56,.7,.6,side*turn,95)
+  private extras() {
+    const { place: p, height } = this.site
+    const rng = random(37676)
+    if (p.id === 'hangar') {
+      for (const side of [-1, 1]) {
+        for (let j = -3; j <= 3; j++)
+          this.addModel('lamp', side * (p.half - 0.35), 6.82, j * 9.46, 0.56, 0.7, 0.6, side * turn, 95)
       }
     }
-    if(p.indoor||p.id==='metro'||p.id==='docks')return
-    for(let i=0;i<3200;i++){
-      const phi=rng()*6.28,distance=38+rng()**1.7*525
-      const x=distance*Math.cos(phi),z=distance*Math.sin(phi)*1.6
-      if(Math.abs(x)<28&&Math.abs(z)<176)continue
-      const y=height(x,z)
-      if(y<(p.water??-Infinity)+.48)continue
-      const slope=Math.hypot(height(x+.8,z)-height(x-.8,z),height(x,z+.8)-height(x,z-.8))/1.6
-      if(slope>.72)continue
-      if(y>81||slope>.49){
-        const w=rng()*10+4
-        const id=p.id==='canyon'?rng()<.66?'fin':'mesa':p.id==='islands'?'reef':rng()<.5?'slab':'granite'
-        this.addModel(id,x,y-w*.46,z,w,w*(.54+rng()*.14),w*.74,rng()*6,156,.44+rng()*.21,18)
-      }else{
-        const w=.46+rng()*1.8
-        if(p.id==='canyon'){
-          const id=rng()<.16?'twigs':'scrub'
-          this.addModel(id,x,y-.14,z,w,w*(id==='twigs'?.31:.68),w*.9,phi,87,.71+rng()*.42,95)
-        }else if(rng()<.15){
-          const stump=rng()<.51
-          this.addModel(stump?'stump':'log',x,y-.16,z,w*(stump?.71:2.7),w*.51,w*.62,phi,75,.85,13)
-        }else this.addModel('bush',x,y-.16,z,w,w*.83,w,rng()*6,85,.61+rng()*.69,63)
+    if (p.indoor || p.id === 'metro' || p.id === 'docks') return
+    for (let i = 0; i < 3200; i++) {
+      const phi = rng() * 6.28,
+        distance = 38 + rng() ** 1.7 * 525
+      const x = distance * Math.cos(phi),
+        z = distance * Math.sin(phi) * 1.6
+      if (Math.abs(x) < 28 && Math.abs(z) < 176) continue
+      const y = height(x, z)
+      if (y < (p.water ?? -Infinity) + 0.48) continue
+      const slope =
+        Math.hypot(height(x + 0.8, z) - height(x - 0.8, z), height(x, z + 0.8) - height(x, z - 0.8)) / 1.6
+      if (slope > 0.72) continue
+      if (y > 81 || slope > 0.49) {
+        const w = rng() * 10 + 4
+        const id =
+          p.id === 'canyon'
+            ? rng() < 0.66
+              ? 'fin'
+              : 'mesa'
+            : p.id === 'islands'
+              ? 'reef'
+              : rng() < 0.5
+                ? 'slab'
+                : 'granite'
+        this.addModel(
+          id,
+          x,
+          y - w * 0.46,
+          z,
+          w,
+          w * (0.54 + rng() * 0.14),
+          w * 0.74,
+          rng() * 6,
+          156,
+          0.44 + rng() * 0.21,
+          18,
+        )
+      } else {
+        const w = 0.46 + rng() * 1.8
+        if (p.id === 'canyon') {
+          const id = rng() < 0.16 ? 'twigs' : 'scrub'
+          this.addModel(
+            id,
+            x,
+            y - 0.14,
+            z,
+            w,
+            w * (id === 'twigs' ? 0.31 : 0.68),
+            w * 0.9,
+            phi,
+            87,
+            0.71 + rng() * 0.42,
+            95,
+          )
+        } else if (rng() < 0.15) {
+          const stump = rng() < 0.51
+          this.addModel(
+            stump ? 'stump' : 'log',
+            x,
+            y - 0.16,
+            z,
+            w * (stump ? 0.71 : 2.7),
+            w * 0.51,
+            w * 0.62,
+            phi,
+            75,
+            0.85,
+            13,
+          )
+        } else this.addModel('bush', x, y - 0.16, z, w, w * 0.83, w, rng() * 6, 85, 0.61 + rng() * 0.69, 63)
       }
     }
-    if(this.quality!=='low')for(let i=0;i<3500;i++){
-      const x=(rng()>.5?1:-1)*(8.95+rng()**2*156),z=(rng()-.5)*495
-      if(Math.abs(x)<26&&z>-106&&z<38)continue
-      const w=.17+rng()*.73
-      const y=height(x,z)
-      if(y<(p.water??-Infinity)||Math.abs(height(x+.5,z)-y)>.26)continue
-      if(p.id==='canyon'||rng()<.094)this.addModel('gravel',x,y-.036,z,w*2.16,w*.32,w*1.32,rng()*6.28,39,.69+rng()*.31,73)
-      else this.addModel(rng()<.16?'sorrel':'grass',x,y-.048,z,w,w*.74,w,rng()*6,38,.69+rng()*.39,164)
-    }
+    if (this.quality !== 'low')
+      for (let i = 0; i < 3500; i++) {
+        const x = (rng() > 0.5 ? 1 : -1) * (8.95 + rng() ** 2 * 156),
+          z = (rng() - 0.5) * 495
+        if (Math.abs(x) < 26 && z > -106 && z < 38) continue
+        const w = 0.17 + rng() * 0.73
+        const y = height(x, z)
+        if (y < (p.water ?? -Infinity) || Math.abs(height(x + 0.5, z) - y) > 0.26) continue
+        if (p.id === 'canyon' || rng() < 0.094)
+          this.addModel(
+            'gravel',
+            x,
+            y - 0.036,
+            z,
+            w * 2.16,
+            w * 0.32,
+            w * 1.32,
+            rng() * 6.28,
+            39,
+            0.69 + rng() * 0.31,
+            73,
+          )
+        else
+          this.addModel(
+            rng() < 0.16 ? 'sorrel' : 'grass',
+            x,
+            y - 0.048,
+            z,
+            w,
+            w * 0.74,
+            w,
+            rng() * 6,
+            38,
+            0.69 + rng() * 0.39,
+            164,
+          )
+      }
   }
-  private async rockIndices(){
-    if(!this.indexData){
-      this.indexData=fetch('./models/rock-indices.json').then(async r=>{
-        if(!r.ok)throw new AssetError()
+  private async rockIndices() {
+    if (!this.indexData) {
+      this.indexData = fetch('./models/rock-indices.json').then(async (r) => {
+        if (!r.ok) throw new AssetError()
         return r.json()
       })
     }
     return this.indexData
   }
-  private mountRocks(id:string,b:Batch,mesh:T.Mesh,transform:T.Matrix4,indices:[number[],number[]]){
-    const desert=this.site.place.id==='canyon'
-    const tones=id==='mesh-rock'?[.61,.52,.43]:desert?id==='duplex'?[.39,.21,.11]:[.56,.35,.19]:[.62,.67,.69]
-    const items=b.spots.map(({x,y,z,w,h,d,yaw,shade})=>{
-      const transformWorld=new T.Matrix4().compose(v.set(x,y,z),quat.setFromAxisAngle(axis,yaw),size.set(w,h,d))
-      return {transform:transformWorld.multiply(transform),color:new T.Color(tones[0]*shade,tones[1]*shade,tones[2]*shade)}
+  private mountRocks(id: string, b: Batch, mesh: T.Mesh, transform: T.Matrix4, indices: [number[], number[]]) {
+    const desert = this.site.place.id === 'canyon'
+    const tones =
+      id === 'mesh-rock'
+        ? [0.61, 0.52, 0.43]
+        : desert
+          ? id === 'duplex'
+            ? [0.39, 0.21, 0.11]
+            : [0.56, 0.35, 0.19]
+          : [0.62, 0.67, 0.69]
+    const items = b.spots.map(({ x, y, z, w, h, d, yaw, shade }) => {
+      const transformWorld = new T.Matrix4().compose(
+        v.set(x, y, z),
+        quat.setFromAxisAngle(axis, yaw),
+        size.set(w, h, d),
+      )
+      return {
+        transform: transformWorld.multiply(transform),
+        color: new T.Color(tones[0] * shade, tones[1] * shade, tones[2] * shade),
+      }
     })
-    const distances=this.quality==='high'?[0,113,398,7900]:this.quality==='medium'?[0,77,313,5900]:[0,58,168,4950]
-    const source=mesh.geometry
+    const distances =
+      this.quality === 'high'
+        ? [0, 113, 398, 7900]
+        : this.quality === 'medium'
+          ? [0, 77, 313, 5900]
+          : [0, 58, 168, 4950]
+    const source = mesh.geometry
     source.computeBoundingSphere()
-    for(let i=0;i<3;i++){
-      const geo=i===0?source:source.clone().setIndex(indices[i-1])
+    for (let i = 0; i < 3; i++) {
+      const geo = i === 0 ? source : source.clone().setIndex(indices[i - 1])
       // All tiers deliberately use the same bounds and transforms. Their
       // distance tests are mutually exclusive in both the sun and main view.
-      this.visibility.add(this.rocks,geo,mesh.material as T.Material,items,this.quality!=='low'&&i<2,true,{min:distances[i],max:distances[i+1]})
-      if(i)geo.dispose()
+      this.visibility.add(
+        this.rocks,
+        geo,
+        mesh.material as T.Material,
+        items,
+        this.quality !== 'low' && i < 2,
+        true,
+        { min: distances[i], max: distances[i + 1] },
+      )
+      if (i) geo.dispose()
     }
     source.dispose()
   }
-  private async load(id:string,b:Batch){
-    const rock=this.rockIds.has(id)
-    const [result,levels]=await Promise.all([await this.loader.loadAsync('./models/'+id+'.glb'),rock?this.rockIndices():undefined]).catch(cause=>{throw new AssetError(cause)})
-    const src=result.scene
-    if(this.expired){disposeTree(src);return}
-    if(['lift','racking','shed','bench','barn','lodge'].includes(id))batchPaint(src)
+  private async load(id: string, b: Batch) {
+    const rock = this.rockIds.has(id)
+    const [result, levels] = await Promise.all([
+      await this.loader.loadAsync('./models/' + id + '.glb'),
+      rock ? this.rockIndices() : undefined,
+    ]).catch((cause) => {
+      throw new AssetError(cause)
+    })
+    const src = result.scene
+    if (this.expired) {
+      disposeTree(src)
+      return
+    }
+    if (['lift', 'racking', 'shed', 'bench', 'barn', 'lodge'].includes(id)) batchPaint(src)
     src.updateMatrixWorld(true)
-    const box=new T.Box3().setFromObject(src)
-    const extent=box.getSize(new T.Vector3())
-    const center=box.getCenter(new T.Vector3())
-    normal.makeScale(1/extent.x,1/extent.y,1/extent.z).multiply(local.makeTranslation(-center.x,-box.min.y,-center.z))
-    src.traverse(o=>{
-      if(!(o instanceof T.Mesh))return
-      if(rock){
-        if(!levels?.[id])throw new AssetError()
-        if(o.material.map)o.material.map.anisotropy=4
-        o.material.envMapIntensity=.41
-        this.mountRocks(id,b,o,normal.clone().multiply(o.matrixWorld),levels[id])
+    const box = new T.Box3().setFromObject(src)
+    const extent = box.getSize(new T.Vector3())
+    const center = box.getCenter(new T.Vector3())
+    normal
+      .makeScale(1 / extent.x, 1 / extent.y, 1 / extent.z)
+      .multiply(local.makeTranslation(-center.x, -box.min.y, -center.z))
+    src.traverse((o) => {
+      if (!(o instanceof T.Mesh)) return
+      if (rock) {
+        if (!levels?.[id]) throw new AssetError()
+        if (o.material.map) o.material.map.anisotropy = 4
+        o.material.envMapIntensity = 0.41
+        this.mountRocks(id, b, o, normal.clone().multiply(o.matrixWorld), levels[id])
         return
       }
-      const capacity=Math.min(b.budget,b.spots.length)
-      const mesh=stream(o,capacity)
-      const shadow=this.quality!=='low'&&id!=='grass'?stream(o,capacity,true):undefined
-      if(shadow)this.add(shadow)
-      if(o.material instanceof T.MeshStandardMaterial){
-        if(o.material.map&&!o.geometry.hasAttribute('uv')){
+      const capacity = Math.min(b.budget, b.spots.length)
+      const mesh = stream(o, capacity)
+      const shadow = this.quality !== 'low' && id !== 'grass' ? stream(o, capacity, true) : undefined
+      if (shadow) this.add(shadow)
+      if (o.material instanceof T.MeshStandardMaterial) {
+        if (o.material.map && !o.geometry.hasAttribute('uv')) {
           // The scan's lowest trunk segment ships without UVs. Project the
           // bark over the cylinder in local object space.
-          const g=o.geometry,position=g.attributes.position
+          const g = o.geometry,
+            position = g.attributes.position
           g.computeBoundingBox()
-          const bounds=g.boundingBox!,mid=bounds.getCenter(new T.Vector3())
-          const uv=new T.BufferAttribute(new Float32Array(position.count*2),2)
-          for(let k=0;k<position.count;k++){
-            uv.setXY(k,Math.atan2(position.getZ(k)-mid.z,position.getX(k)-mid.x)/(2*Math.PI)+.5,
-              (position.getY(k)-bounds.min.y)/Math.max(.001,bounds.max.y-bounds.min.y))
+          const bounds = g.boundingBox!,
+            mid = bounds.getCenter(new T.Vector3())
+          const uv = new T.BufferAttribute(new Float32Array(position.count * 2), 2)
+          for (let k = 0; k < position.count; k++) {
+            uv.setXY(
+              k,
+              Math.atan2(position.getZ(k) - mid.z, position.getX(k) - mid.x) / (2 * Math.PI) + 0.5,
+              (position.getY(k) - bounds.min.y) / Math.max(0.001, bounds.max.y - bounds.min.y),
+            )
           }
-          g.setAttribute('uv',uv)
-          for(const tex of [o.material.map,o.material.normalMap,o.material.roughnessMap,o.material.metalnessMap,o.material.aoMap]){
-            if(tex){tex.repeat.set(1,6);tex.offset.set(0,0)}
+          g.setAttribute('uv', uv)
+          for (const tex of [
+            o.material.map,
+            o.material.normalMap,
+            o.material.roughnessMap,
+            o.material.metalnessMap,
+            o.material.aoMap,
+          ]) {
+            if (tex) {
+              tex.repeat.set(1, 6)
+              tex.offset.set(0, 0)
+            }
           }
         }
-        o.material.envMapIntensity=.68
-        if(id==='scrub'){o.material.emissive.setHex(0x4d3a22);o.material.emissiveIntensity=.71}
-        if(o.material.map)o.material.map.anisotropy=4
-        if(o.material.transparent){o.material.alphaTest=.29;o.material.transparent=false}
-        o.material.side=T.DoubleSide
+        o.material.envMapIntensity = 0.68
+        if (id === 'scrub') {
+          o.material.emissive.setHex(0x4d3a22)
+          o.material.emissiveIntensity = 0.71
+        }
+        if (o.material.map) o.material.map.anisotropy = 4
+        if (o.material.transparent) {
+          o.material.alphaTest = 0.29
+          o.material.transparent = false
+        }
+        o.material.side = T.DoubleSide
       }
-      b.parts.push({mesh,shadow,normalize:normal.clone().multiply(o.matrixWorld)})
+      b.parts.push({ mesh, shadow, normalize: normal.clone().multiply(o.matrixWorld) })
       this.add(mesh)
     })
     this.last.setScalar(Infinity)
   }
-  focus(pos:T.Vector3,view:T.Frustum,sun?:T.Frustum){
-    const moved=this.last.distanceToSquared(pos)>=5
-    if(moved)this.last.copy(pos)
-    for(const b of this.batches.values()){
-      if(!b.parts.length)continue
-      if(moved){
-        const list=b.nearby
-        list.length=0
-        for(const spot of b.spots){
-          const dx=pos.x-spot.x,dy=pos.y-spot.y-spot.h*.5,dz=pos.z-spot.z
-          spot.range=dx*dx+dy*dy+dz*dz
-          if(spot.range<spot.distance)list.push(spot)
+  focus(pos: T.Vector3, view: T.Frustum, sun?: T.Frustum) {
+    const moved = this.last.distanceToSquared(pos) >= 5
+    if (moved) this.last.copy(pos)
+    for (const b of this.batches.values()) {
+      if (!b.parts.length) continue
+      if (moved) {
+        const list = b.nearby
+        list.length = 0
+        for (const spot of b.spots) {
+          const dx = pos.x - spot.x,
+            dy = pos.y - spot.y - spot.h * 0.5,
+            dz = pos.z - spot.z
+          spot.range = dx * dx + dy * dy + dz * dz
+          if (spot.range < spot.distance) list.push(spot)
         }
-        if(list.length>b.budget){
-          list.sort((a,b)=>a.range-b.range)
-          list.length=b.budget
+        if (list.length > b.budget) {
+          list.sort((a, b) => a.range - b.range)
+          list.length = b.budget
         }
       }
-      submit(b,view,false)
-      if(sun&&b.parts[0].shadow)submit(b,sun,true)
+      submit(b, view, false)
+      if (sun && b.parts[0].shadow) submit(b, sun, true)
     }
   }
-  release(){this.expired=true}
+  release() {
+    this.expired = true
+  }
 }

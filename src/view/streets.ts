@@ -1,16 +1,16 @@
 import * as T from 'three/webgpu'
-import {cameraPosition,positionWorld,texture,wgslFn} from 'three/tsl'
-import type {Scenery} from './props'
+import { cameraPosition, positionWorld, texture, wgslFn } from 'three/tsl'
+import type { Scenery } from './props'
 
 // A single surface covers both axes of the street grid. Road paint is
 // filtered against the pixel footprint. Lamp pools and the short streaks
 // on wet pavement are analytical, not extra shadow-casting point lights.
-export function streets(s:Scenery){
-  const asphalt=s.resources.texture('asphalt_02')
-  const grain=s.resources.texture('asphalt_02-normal')
-  const rough=s.resources.texture('asphalt_02-rough')
-  const stone=s.resources.texture('concrete_wall_004')
-  const shade=wgslFn<T.Node[]>(`
+export function streets(s: Scenery) {
+  const asphalt = s.resources.texture('asphalt_02')
+  const grain = s.resources.texture('asphalt_02-normal')
+  const rough = s.resources.texture('asphalt_02-rough')
+  const stone = s.resources.texture('concrete_wall_004')
+  const shade = wgslFn<T.Node[]>(`
     fn nightRoad(p:vec3f, eye:vec3f, a:vec3f, n:vec3f, r:f32, stone:vec3f)->vec4f{
       let block=vec2f(58.,61.);
       let ij=floor(p.xz/block+.5);
@@ -77,41 +77,69 @@ export function streets(s:Scenery){
       let lit=(base+glow+gleam)*(1.-airport*.59);
       return vec4f(mix(vec3f(.024,.042,.076),lit,city),.65+.31*wet);
     }`)
-  const xz=positionWorld.xz
-  const result=shade(positionWorld,cameraPosition,texture(asphalt,xz.div(9)).rgb,
-    texture(grain,xz.div(7.6)).rgb,texture(rough,xz.div(29)).g,texture(stone,xz.div(12)).rgb) as T.Node<'vec4'>
-  const material=new T.MeshLambertNodeMaterial()
-  material.colorNode=result.rgb.mul(.74)
-  material.emissiveNode=result.rgb.mul(result.a)
-  const ground=new T.Mesh(new T.PlaneGeometry(5400,5400).rotateX(-Math.PI*.5),material)
-  ground.receiveShadow=true
+  const xz = positionWorld.xz
+  const result = shade(
+    positionWorld,
+    cameraPosition,
+    texture(asphalt, xz.div(9)).rgb,
+    texture(grain, xz.div(7.6)).rgb,
+    texture(rough, xz.div(29)).g,
+    texture(stone, xz.div(12)).rgb,
+  ) as T.Node<'vec4'>
+  const material = new T.MeshLambertNodeMaterial()
+  material.colorNode = result.rgb.mul(0.74)
+  material.emissiveNode = result.rgb.mul(result.a)
+  const ground = new T.Mesh(new T.PlaneGeometry(5400, 5400).rotateX(-Math.PI * 0.5), material)
+  ground.receiveShadow = true
   s.add(ground)
-  const b=s.block.bind(s)
-  for(let k=-13;k<=13;k++)for(let j=-13;j<=13;j++){
-    const avenue=k*58+29,z=61*j
-    for(const side of [-1,1]){
-      const x=avenue+side*5.94,offset=z+side*15
-      if(Math.abs(avenue)<30&&Math.sign(avenue)!==side&&Math.abs(z)<165)continue
-      b('#7e868e',avenue+side*6.96,.102,z,.21,.204,45.3)
-      if((j+k)%2===0){
-        s.round('#596679',x,3.57,offset,.088,7.14)
-        s.round('#303947',x,.51,offset,.23,1.02)
-        b('#6a7684',x-side*.63,7.21,offset,1.55,.14,.45)
-        b('#ffb779',x-side*.71,7.1,offset,1.32,.096,.32,'shine')
-      }
-      if(Math.abs(k)<8&&Math.abs(j)<8){
-        // Traffic signal on the downstream corner of each junction.
-        const ax=avenue+side*7.61,az=z+side*21.75
-        s.round('#535966',ax,2.31,az,.113,4.62)
-        b('#11171f',ax,4.28,az,.49,1.35,.34)
-        if((j+k)%3===0){
-          const sx=ax+side*1.42
-          b('#2f4551',sx,3.52,az,2.64,.81,.096)
-          s.signs.put(24+Math.abs(k+3*j)%8,sx,3.52,az-side*.056,2.61,.78,side>0?Math.PI:0)
+  const b = s.block.bind(s)
+  for (let k = -13; k <= 13; k++)
+    for (let j = -13; j <= 13; j++) {
+      const avenue = k * 58 + 29,
+        z = 61 * j
+      for (const side of [-1, 1]) {
+        const x = avenue + side * 5.94,
+          offset = z + side * 15
+        if (Math.abs(avenue) < 30 && Math.sign(avenue) !== side && Math.abs(z) < 165) continue
+        b('#7e868e', avenue + side * 6.96, 0.102, z, 0.21, 0.204, 45.3)
+        if ((j + k) % 2 === 0) {
+          s.round('#596679', x, 3.57, offset, 0.088, 7.14)
+          s.round('#303947', x, 0.51, offset, 0.23, 1.02)
+          b('#6a7684', x - side * 0.63, 7.21, offset, 1.55, 0.14, 0.45)
+          b('#ffb779', x - side * 0.71, 7.1, offset, 1.32, 0.096, 0.32, 'shine')
         }
-        const stop=(k+j)%3===0
-        for(const lamp of [-1,1])b(stop?'#f54626':'#45ffbe',ax,4.28+(stop?.397:-.397),az+lamp*.18,.243,.225,.065,'shine')
+        if (Math.abs(k) < 8 && Math.abs(j) < 8) {
+          // Traffic signal on the downstream corner of each junction.
+          const ax = avenue + side * 7.61,
+            az = z + side * 21.75
+          s.round('#535966', ax, 2.31, az, 0.113, 4.62)
+          b('#11171f', ax, 4.28, az, 0.49, 1.35, 0.34)
+          if ((j + k) % 3 === 0) {
+            const sx = ax + side * 1.42
+            b('#2f4551', sx, 3.52, az, 2.64, 0.81, 0.096)
+            s.signs.put(
+              24 + (Math.abs(k + 3 * j) % 8),
+              sx,
+              3.52,
+              az - side * 0.056,
+              2.61,
+              0.78,
+              side > 0 ? Math.PI : 0,
+            )
+          }
+          const stop = (k + j) % 3 === 0
+          for (const lamp of [-1, 1])
+            b(
+              stop ? '#f54626' : '#45ffbe',
+              ax,
+              4.28 + (stop ? 0.397 : -0.397),
+              az + lamp * 0.18,
+              0.243,
+              0.225,
+              0.065,
+              'shine',
+            )
+        }
       }
     }
-  }
 }

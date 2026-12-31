@@ -57,11 +57,20 @@ function parse(packet: unknown): ClientPacket | string {
   if (!object(packet)) return invalid
   const { type, sticks, fire, mode, map, airframe } = packet
   const size = Object.keys(packet).length
-  if ((type === 'start' || type === 'reset' || type==='ready') && size === 1) return { type }
+  if ((type === 'start' || type === 'reset' || type === 'ready') && size === 1) return { type }
   if (type === 'input' && size === 3 && object(sticks)) {
-    const { throttle, yaw, pitch, roll, assist, flaps, brake,gearUp } = sticks
-    if(Object.keys(sticks).length!==5+Number(flaps!==undefined)+Number(brake!==undefined)+Number(gearUp!==undefined))return invalid
-    if(flaps!==undefined&&typeof flaps!=='boolean'||brake!==undefined&&typeof brake!=='boolean'||gearUp!==undefined&&typeof gearUp!=='boolean')return invalid
+    const { throttle, yaw, pitch, roll, assist, flaps, brake, gearUp } = sticks
+    if (
+      Object.keys(sticks).length !==
+      5 + Number(flaps !== undefined) + Number(brake !== undefined) + Number(gearUp !== undefined)
+    )
+      return invalid
+    if (
+      (flaps !== undefined && typeof flaps !== 'boolean') ||
+      (brake !== undefined && typeof brake !== 'boolean') ||
+      (gearUp !== undefined && typeof gearUp !== 'boolean')
+    )
+      return invalid
     if (
       axis(throttle, 0) &&
       axis(yaw) &&
@@ -70,14 +79,14 @@ function parse(packet: unknown): ClientPacket | string {
       typeof assist === 'boolean' &&
       typeof fire === 'boolean'
     ) {
-      return { type, sticks: { throttle, yaw, pitch, roll, assist,flaps,brake,gearUp }, fire }
+      return { type, sticks: { throttle, yaw, pitch, roll, assist, flaps, brake, gearUp }, fire }
     }
     return invalid
   }
   if ((type !== 'create' && type !== 'join') || typeof packet.alias !== 'string') return invalid
-  if(packet.loading!==undefined&&packet.loading!==true)return invalid
-  const loading=packet.loading
-  const fields=size-Number(loading===true)
+  if (packet.loading !== undefined && packet.loading !== true) return invalid
+  const loading = packet.loading
+  const fields = size - Number(loading === true)
   const alias = packet.alias.normalize('NFC').trim()
   if ([...alias].length > MAX_ALIAS || !/^[\p{L}\p{N}_.-][\p{L}\p{N}\p{M} ._-]*$/u.test(alias)) {
     return `昵称需为 1 至 ${MAX_ALIAS} 个字符，可用中英文、数字、空格、点、下划线和连字符`
@@ -154,7 +163,7 @@ export function attachArena(server: Server, factory: ArenaFactory): () => void {
       room = rooms.get(packet.code)
       if (!room) return '房间不存在或已关闭'
     }
-    const error = room.game.add(peer.id, packet.alias,packet.loading)
+    const error = room.game.add(peer.id, packet.alias, packet.loading)
     if (error) return error
     peer.room = room
     room.peers.add(peer)
@@ -169,7 +178,7 @@ export function attachArena(server: Server, factory: ArenaFactory): () => void {
     if (!room) return '请先进入房间'
     switch (packet.type) {
       case 'ready':
-        if(room.game.ready(peer.id))broadcast(room)
+        if (room.game.ready(peer.id)) broadcast(room)
         break
       case 'start': {
         const error = room.game.start(peer.id)

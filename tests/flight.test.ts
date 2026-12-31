@@ -104,61 +104,61 @@ test('wind is evaluated in air-relative axes; reset ground state cannot ignore a
   assert.ok(a.pos.equals(p))
 })
 
-for(const f of fleet.filter(x=>x.kind==='wing'&&x.engine!=='prop')){
-  test(f.id+' retracts interlock on the ground, reverse smoothly and stay in the snapshot',()=>{
-    const ship=new Flight(f,flat).place(0,0,0)
-    advance(ship,{...cold(),gearUp:true},2.5)
-    assert.equal(ship.dyn.gear,1)
-    ship.launch(100,f.cruise)
-    assert.equal(ship.pose().gear,0)
-    const extend={...neutral(f),gearUp:false}
-    advance(ship,extend,.55)
-    const mid=ship.dyn.gear
-    assert.ok(mid>0&&mid<1)
-    ship.step({...extend,gearUp:true})
-    assert.ok(ship.dyn.gear<mid&&ship.dyn.gear>mid-.01)
-    assert.equal(ship.dyn.gear,ship.pose().gear)
+for (const f of fleet.filter((x) => x.kind === 'wing' && x.engine !== 'prop')) {
+  test(f.id + ' retracts interlock on the ground, reverse smoothly and stay in the snapshot', () => {
+    const ship = new Flight(f, flat).place(0, 0, 0)
+    advance(ship, { ...cold(), gearUp: true }, 2.5)
+    assert.equal(ship.dyn.gear, 1)
+    ship.launch(100, f.cruise)
+    assert.equal(ship.pose().gear, 0)
+    const extend = { ...neutral(f), gearUp: false }
+    advance(ship, extend, 0.55)
+    const mid = ship.dyn.gear
+    assert.ok(mid > 0 && mid < 1)
+    ship.step({ ...extend, gearUp: true })
+    assert.ok(ship.dyn.gear < mid && ship.dyn.gear > mid - 0.01)
+    assert.equal(ship.dyn.gear, ship.pose().gear)
     // A dropped command (including a disconnected controller) retains
     // the last gear target, even if the other axes have gone neutral.
-    advance(ship,neutral(f),.85)
-    assert.equal(ship.dyn.gear,0)
-    advance(ship,extend,2.2)
-    assert.equal(ship.dyn.gear,1)
-    assert.equal(ship.clearance,f.clearance)
+    advance(ship, neutral(f), 0.85)
+    assert.equal(ship.dyn.gear, 0)
+    advance(ship, extend, 2.2)
+    assert.equal(ship.dyn.gear, 1)
+    assert.equal(ship.clearance, f.clearance)
   })
-  test(f.id+' rejects an unlocked landing and adds drag only with gear extended',()=>{
-    const up=new Flight(f,flat).place(0,0,0).launch(20,f.cruise)
-    const down=new Flight(f,flat).place(0,0,0).launch(20,f.cruise)
-    down.dyn.gear=1
-    up.step({...neutral(f),gearUp:true})
-    down.step({...neutral(f),gearUp:false})
-    assert.ok(down.dyn.force.z>up.dyn.force.z)
-    for(const s of [up,down]){
-      s.pos.y=s.clearance+.0002
-      s.vel.y=-.39
+  test(f.id + ' rejects an unlocked landing and adds drag only with gear extended', () => {
+    const up = new Flight(f, flat).place(0, 0, 0).launch(20, f.cruise)
+    const down = new Flight(f, flat).place(0, 0, 0).launch(20, f.cruise)
+    down.dyn.gear = 1
+    up.step({ ...neutral(f), gearUp: true })
+    down.step({ ...neutral(f), gearUp: false })
+    assert.ok(down.dyn.force.z > up.dyn.force.z)
+    for (const s of [up, down]) {
+      s.pos.y = s.clearance + 0.0002
+      s.vel.y = -0.39
       s.step(neutral(f))
     }
-    assert.equal(up.fault,'起落架未锁定')
+    assert.equal(up.fault, '起落架未锁定')
     assert.ok(down.dyn.onGround)
-    assert.equal(down.phase,'live')
+    assert.equal(down.phase, 'live')
   })
 }
 
-test('a lake stops the flight at the surface and the altimeter excludes submerged terrain',()=>{
-  const f=fleet[0]
-  const world={...flat,height:()=>-56,water:-4}
-  const a=new Flight(f,world).place(0,0,0).launch(-3.9,0)
-  assert.ok(a.agl>=0&&a.agl<.1)
-  a.vel.y=-2
-  advance(a,{...cold(),assist:false},.24)
-  assert.equal(a.fault,'触水')
-  assert.ok(a.pos.y>-4.06)
+test('a lake stops the flight at the surface and the altimeter excludes submerged terrain', () => {
+  const f = fleet[0]
+  const world = { ...flat, height: () => -56, water: -4 }
+  const a = new Flight(f, world).place(0, 0, 0).launch(-3.9, 0)
+  assert.ok(a.agl >= 0 && a.agl < 0.1)
+  a.vel.y = -2
+  advance(a, { ...cold(), assist: false }, 0.24)
+  assert.equal(a.fault, '触水')
+  assert.ok(a.pos.y > -4.06)
 })
 
-test('a cliff cannot be used as a runway by holding vertical speed at zero',()=>{
-  const f=fleet.find(f=>f.id==='trainer')!
-  const world={...flat,height:(_x:number,z:number)=>Math.max(0,-z*2)}
-  const a=new Flight(f,world).place(0,0,0).launch(2,f.cruise)
-  advance(a,neutral(f),.2)
-  assert.equal(a.fault,'地形过陡')
+test('a cliff cannot be used as a runway by holding vertical speed at zero', () => {
+  const f = fleet.find((f) => f.id === 'trainer')!
+  const world = { ...flat, height: (_x: number, z: number) => Math.max(0, -z * 2) }
+  const a = new Flight(f, world).place(0, 0, 0).launch(2, f.cruise)
+  advance(a, neutral(f), 0.2)
+  assert.equal(a.fault, '地形过陡')
 })

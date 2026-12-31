@@ -1,37 +1,44 @@
-import {test,expect,type Page} from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 
-function report(page:Page){
-  const errors:string[]=[]
-  page.on('pageerror',e=>errors.push(e.message))
-  page.on('console',m=>{if(['error','warning'].includes(m.type()))errors.push(m.text().slice(0,240))})
-  page.on('response',r=>{if(!r.ok()&&r.status()!==304)errors.push(String(r.status())+' '+r.url())})
+function report(page: Page) {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (['error', 'warning'].includes(m.type())) errors.push(m.text().slice(0, 240))
+  })
+  page.on('response', (r) => {
+    if (!r.ok() && r.status() !== 304) errors.push(String(r.status()) + ' ' + r.url())
+  })
   return errors
 }
 
-async function home(page:Page,options:Record<string,unknown>={}){
-  await page.addInitScript(options=>{
-    if(!localStorage.getItem('soar.fpv.prefs'))localStorage.setItem('soar.fpv.prefs',JSON.stringify(options))
-  },{frame:'whoop3',place:'hangar',quality:'high',...options})
+async function home(page: Page, options: Record<string, unknown> = {}) {
+  await page.addInitScript(
+    (options) => {
+      if (!localStorage.getItem('soar.fpv.prefs')) localStorage.setItem('soar.fpv.prefs', JSON.stringify(options))
+    },
+    { frame: 'whoop3', place: 'hangar', quality: 'high', ...options },
+  )
   await page.goto('./')
   await expect(page.locator('.landing')).toBeVisible()
 }
-async function start(page:Page){
+async function start(page: Page) {
   await page.click('[data-do=go]')
-  await expect(page.locator('.flight-info span')).toBeVisible({timeout:48_000})
+  await expect(page.locator('.flight-info span')).toBeVisible({ timeout: 48_000 })
   await expect(page.locator('dialog')).not.toBeVisible()
-  await expect(page.locator('#view')).toHaveAttribute('data-engine',/webgpu/i)
+  await expect(page.locator('#view')).toHaveAttribute('data-engine', /webgpu/i)
 }
 
-test('unsupported WebGPU gives an actionable message without allocating a WebGL canvas',async({page})=>{
-  await page.addInitScript(()=>{
-    Object.defineProperty(navigator,'gpu',{value:undefined})
-    const getContext=HTMLCanvasElement.prototype.getContext
-    HTMLCanvasElement.prototype.getContext=function(this:HTMLCanvasElement,kind:string,...args:unknown[]){
-      if(kind.includes('webgl'))throw new Error('WebGL context was requested')
-      return Reflect.apply(getContext,this,[kind,...args])
+test('unsupported WebGPU gives an actionable message without allocating a WebGL canvas', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'gpu', { value: undefined })
+    const getContext = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...args: unknown[]) {
+      if (kind.includes('webgl')) throw new Error('WebGL context was requested')
+      return Reflect.apply(getContext, this, [kind, ...args])
     } as typeof getContext
   })
-  const errors=report(page)
+  const errors = report(page)
   await home(page)
   await page.click('[data-do=go]')
   await expect(page.locator('dialog')).toContainText('WebGPU')
@@ -41,32 +48,32 @@ test('unsupported WebGPU gives an actionable message without allocating a WebGL 
   expect(errors).toEqual([])
 })
 
-test('both languages, all aircraft, indoor compatibility and maps',async({browser})=>{
-  const page=await browser.newPage({locale:'zh-HK',viewport:{width:1320,height:812}})
-  const errors=report(page)
-  try{
-    await home(page,{place:'field',frame:'spark5'})
-    await expect(page.locator('html')).toHaveAttribute('lang','zh-CN')
+test('both languages, all aircraft, indoor compatibility and maps', async ({ browser }) => {
+  const page = await browser.newPage({ locale: 'zh-HK', viewport: { width: 1320, height: 812 } })
+  const errors = report(page)
+  try {
+    await home(page, { place: 'field', frame: 'spark5' })
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
     await expect(page.locator('[data-do=go]')).toContainText('开始飞行')
     await page.click('.tools [data-do=options]')
     await page.click('[data-choice=language][data-val=en]')
     await page.click('[data-do=apply]')
     await page.reload()
-    await expect(page.locator('html')).toHaveAttribute('lang','en')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
     await expect(page.locator('.landing')).not.toContainText(/[一-龥]/u)
     await page.click('.vehicle')
-    for(const kind of ['quad','wing','heli']){
-      await page.click('[data-choice=type][data-val='+kind+']')
-      const rows=page.locator('[data-plane]')
-      await expect(rows).toHaveCount(kind==='quad'?3:kind==='wing'?4:2)
-      for(let i=0;i<await rows.count();i++){
-        const name=await rows.nth(i).locator('b').innerText()
+    for (const kind of ['quad', 'wing', 'heli']) {
+      await page.click('[data-choice=type][data-val=' + kind + ']')
+      const rows = page.locator('[data-plane]')
+      await expect(rows).toHaveCount(kind === 'quad' ? 3 : kind === 'wing' ? 4 : 2)
+      for (let i = 0; i < (await rows.count()); i++) {
+        const name = await rows.nth(i).locator('b').innerText()
         await rows.nth(i).click()
         await expect(page.locator('.model-name h2')).toHaveText(name)
         await expect(page.locator('.hangar')).not.toContainText(/[一-龥]/u)
       }
     }
-    await expect(page.locator('#studio')).toHaveAttribute('data-engine',/webgpu/i)
+    await expect(page.locator('#studio')).toHaveAttribute('data-engine', /webgpu/i)
     await page.click('[data-do=select]')
     await page.click('.location')
     await expect(page.locator('[data-map]')).toHaveCount(8)
@@ -76,28 +83,30 @@ test('both languages, all aircraft, indoor compatibility and maps',async({browse
     await page.click('.tools [data-do=options]')
     await page.click('[data-choice=language][data-val=auto]')
     await page.click('[data-do=apply]')
-    await expect(page.locator('html')).toHaveAttribute('lang','zh-CN')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
     expect(errors).toEqual([])
-  }finally{await page.close()}
+  } finally {
+    await page.close()
+  }
 })
 
-test('cold-start, throttle interlock, flight cameras, live language, reset and exit',async({page})=>{
-  const errors=report(page)
+test('cold-start, throttle interlock, flight cameras, live language, reset and exit', async ({ page }) => {
+  const errors = report(page)
   await home(page)
   await start(page)
-  const size=await page.locator('#view').evaluate((c:HTMLCanvasElement)=>[c.width,c.height])
-  expect(size).toEqual([1280,800])
+  const size = await page.locator('#view').evaluate((c: HTMLCanvasElement) => [c.width, c.height])
+  expect(size).toEqual([1280, 800])
   await expect(page.locator('#cam')).toHaveText('FPV')
   await page.keyboard.down('w')
   await page.waitForTimeout(440)
   await page.keyboard.up('w')
   await page.keyboard.press('b')
   await expect(page.locator('#startup')).toContainText(/throttle/i)
-  await page.keyboard.press('0',{delay:210})
+  await page.keyboard.press('0', { delay: 210 })
   await expect(page.locator('button[data-do=arm]')).toBeVisible()
   await page.keyboard.press('e')
   await expect(page.locator('#startup')).toContainText(/armed/i)
-  await page.keyboard.press('w',{delay:890})
+  await page.keyboard.press('w', { delay: 890 })
   await expect(page.locator('#startup')).toBeHidden()
   await page.keyboard.press('c')
   await expect(page.locator('#cam')).toHaveText('Chase')
@@ -106,7 +115,7 @@ test('cold-start, throttle interlock, flight cameras, live language, reset and e
   await page.click('[data-val=zh]')
   await page.click('[data-do=apply]')
   await expect(page.locator('#cam')).toHaveText('第三人称')
-  await expect(page.locator('#hud')).toHaveAttribute('aria-label','飞行仪表')
+  await expect(page.locator('#hud')).toHaveAttribute('aria-label', '飞行仪表')
   await page.keyboard.press('c')
   await expect(page.locator('#cam')).toHaveText('地面视角')
   await page.keyboard.press('r')
@@ -118,35 +127,49 @@ test('cold-start, throttle interlock, flight cameras, live language, reset and e
   expect(errors).toEqual([])
 })
 
-test('radio calibration, persistence, valid travel and hot unplug',async({page})=>{
-  const errors=report(page)
-  await page.addInitScript(()=>{
-    const pad={connected:true,index:1,id:'Test transmitter',mapping:'',timestamp:0,axes:[.04,-.04,.06,-.07],buttons:Array.from({length:11},()=>({pressed:false,value:0,touched:false}))}
-    Object.assign(window,{pad})
-    Object.defineProperty(navigator,'getGamepads',{value:()=>pad.connected?[null,pad]:[]})
+test('radio calibration, persistence, valid travel and hot unplug', async ({ page }) => {
+  const errors = report(page)
+  await page.addInitScript(() => {
+    const pad = {
+      connected: true,
+      index: 1,
+      id: 'Test transmitter',
+      mapping: '',
+      timestamp: 0,
+      axes: [0.04, -0.04, 0.06, -0.07],
+      buttons: Array.from({ length: 11 }, () => ({ pressed: false, value: 0, touched: false })),
+    }
+    Object.assign(window, { pad })
+    Object.defineProperty(navigator, 'getGamepads', { value: () => (pad.connected ? [null, pad] : []) })
   })
-  const toggle=async(values:number[])=>{
-    await page.evaluate(values=>{(window as any).pad.axes=values},values)
+  const toggle = async (values: number[]) => {
+    await page.evaluate((values) => {
+      ;(window as any).pad.axes = values
+    }, values)
     await page.waitForTimeout(160)
   }
-  await home(page,{air:true})
+  await home(page, { air: true })
   await page.click('.tools [data-do=controls]')
   await page.click('[data-val=gamepad]')
   await page.click('[data-pad=center]')
-  await toggle([-.97,-.95,-.92,-.76])
-  await toggle([.91,.93,.78,.84])
-  await toggle([.04,-.04,.06,-.07])
+  await toggle([-0.97, -0.95, -0.92, -0.76])
+  await toggle([0.91, 0.93, 0.78, 0.84])
+  await toggle([0.04, -0.04, 0.06, -0.07])
   await page.click('[data-pad=finish]')
   await page.click('[data-pad=save]')
   await expect(page.locator('dialog')).toBeHidden()
-  const profile=await page.evaluate(()=>JSON.parse(localStorage.getItem('soar.fpv.pad.Test transmitter|4|11')!))
-  expect(profile.channels.roll).toMatchObject({axis:2,low:-.92,center:.06,high:.78})
+  const profile = await page.evaluate(() => JSON.parse(localStorage.getItem('soar.fpv.pad.Test transmitter|4|11')!))
+  expect(profile.channels.roll).toMatchObject({ axis: 2, low: -0.92, center: 0.06, high: 0.78 })
   await page.reload()
   await expect(page.locator('.device-btn')).not.toContainText('Keyboard')
   await start(page)
-  await page.evaluate(()=>{(window as any).pad.buttons[1].pressed=true})
+  await page.evaluate(() => {
+    ;(window as any).pad.buttons[1].pressed = true
+  })
   await expect(page.locator('#cam')).toHaveText('Chase')
-  await page.evaluate(()=>{(window as any).pad.connected=false})
+  await page.evaluate(() => {
+    ;(window as any).pad.connected = false
+  })
   await expect(page.locator('dialog')).toContainText('Controller disconnected')
   await page.click('[data-do=resume]')
   await expect(page.locator('[data-val=keyboard]')).toBeVisible()
@@ -157,145 +180,170 @@ test('radio calibration, persistence, valid travel and hot unplug',async({page})
   expect(errors).toEqual([])
 })
 
-test('mobile controls, viewport and first target',async({browser})=>{
-  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
-  try{
-    const errors=report(page)
+test('mobile controls, viewport and first target', async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  try {
+    const errors = report(page)
     await home(page)
-    expect(await page.evaluate(()=>document.body.scrollWidth)).toBeLessThanOrEqual(390)
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(390)
     await page.click('[data-mode=target]')
-    await page.setViewportSize({width:844,height:390})
+    await page.setViewportSize({ width: 844, height: 390 })
     await start(page)
     await expect(page.locator('#virtual')).toBeVisible()
     await page.locator('[data-hold=fire]').tap()
     await expect(page.locator('#flight-note strong').first()).toHaveText('2/10')
     await expect(page.locator('[data-stick]')).toHaveCount(2)
     expect(errors).toEqual([])
-  }finally{await page.close()}
-})
-
-for(const mode of ['battle','race'])test('two browser pilots complete a '+mode+' action through the live server',async({browser})=>{
-  const a=await browser.newPage({viewport:{width:1040,height:690}})
-  const b=await browser.newPage({viewport:{width:1040,height:690}})
-  try{
-    const errors=[report(a),report(b)]
-    const packets:any[]=[]
-    b.on('websocket',ws=>ws.on('framereceived',m=>{
-      const packet=JSON.parse(m.payload.toString())
-      if(packet.type==='state')packets.push(packet)
-    }))
-    for(const [page,name] of [[a,'Pilot-A'],[b,'Pilot-B']] as const){
-      await home(page,{quality:'medium'})
-      await page.click('nav [data-do=online]')
-      await page.fill('#alias',name)
-    }
-    await a.click('[data-choice=online][data-val='+mode+']')
-    await a.click('[data-do=create]')
-    const code=await a.locator('.room-top h2').innerText()
-    expect(code).toMatch(/^[A-Z2-9]{6}$/)
-    await b.fill('#code',code)
-    await b.click('[data-do=join]')
-    await expect(b.locator('.flight-info span')).toBeVisible({timeout:45000})
-    await expect(a.locator('[data-do=match]')).toBeEnabled({timeout:45000})
-    await a.click('[data-do=match]')
-    await expect.poll(()=>packets.at(-1)?.state.phase).toBe('play')
-    await expect(a.locator('dialog')).toBeHidden()
-    if(mode==='battle'){
-      await a.keyboard.down('Space')
-      await expect.poll(()=>packets.some(p=>p.events.some((e:any)=>e.type==='down'&&e.by))).toBe(true)
-      await a.keyboard.up('Space')
-      await expect.poll(()=>packets.some(p=>p.events.some((e:any)=>e.type==='respawn'))).toBe(true)
-      expect(packets.at(-1).state.players.some((p:any)=>p.alias==='Pilot-A'&&p.score>=1)).toBe(true)
-    }else{
-      await a.keyboard.down('ArrowUp')
-      await expect.poll(()=>packets.some(p=>p.events.some((e:any)=>e.type==='gate'&&e.gate===0))).toBe(true)
-      await a.keyboard.up('ArrowUp')
-    }
-    await a.keyboard.press('p')
-    await a.click('[data-do=leave]')
-    await expect.poll(()=>packets.at(-1)?.state.players.length).toBe(1)
-    expect(errors.flat()).toEqual([])
-  }finally{
-    await a.close();await b.close()
+  } finally {
+    await page.close()
   }
 })
 
-test('losing the WebGPU device ends the flight and reloads with a fresh device',async({page})=>{
+for (const mode of ['battle', 'race'])
+  test('two browser pilots complete a ' + mode + ' action through the live server', async ({ browser }) => {
+    const a = await browser.newPage({ viewport: { width: 1040, height: 690 } })
+    const b = await browser.newPage({ viewport: { width: 1040, height: 690 } })
+    try {
+      const errors = [report(a), report(b)]
+      const packets: any[] = []
+      b.on('websocket', (ws) =>
+        ws.on('framereceived', (m) => {
+          const packet = JSON.parse(m.payload.toString())
+          if (packet.type === 'state') packets.push(packet)
+        }),
+      )
+      for (const [page, name] of [
+        [a, 'Pilot-A'],
+        [b, 'Pilot-B'],
+      ] as const) {
+        await home(page, { quality: 'medium' })
+        await page.click('nav [data-do=online]')
+        await page.fill('#alias', name)
+      }
+      await a.click('[data-choice=online][data-val=' + mode + ']')
+      await a.click('[data-do=create]')
+      const code = await a.locator('.room-top h2').innerText()
+      expect(code).toMatch(/^[A-Z2-9]{6}$/)
+      await b.fill('#code', code)
+      await b.click('[data-do=join]')
+      await expect(b.locator('.flight-info span')).toBeVisible({ timeout: 45000 })
+      await expect(a.locator('[data-do=match]')).toBeEnabled({ timeout: 45000 })
+      await a.click('[data-do=match]')
+      await expect.poll(() => packets.at(-1)?.state.phase).toBe('play')
+      await expect(a.locator('dialog')).toBeHidden()
+      if (mode === 'battle') {
+        await a.keyboard.down('Space')
+        await expect.poll(() => packets.some((p) => p.events.some((e: any) => e.type === 'down' && e.by))).toBe(true)
+        await a.keyboard.up('Space')
+        await expect.poll(() => packets.some((p) => p.events.some((e: any) => e.type === 'respawn'))).toBe(true)
+        expect(packets.at(-1).state.players.some((p: any) => p.alias === 'Pilot-A' && p.score >= 1)).toBe(true)
+      } else {
+        await a.keyboard.down('ArrowUp')
+        await expect
+          .poll(() => packets.some((p) => p.events.some((e: any) => e.type === 'gate' && e.gate === 0)))
+          .toBe(true)
+        await a.keyboard.up('ArrowUp')
+      }
+      await a.keyboard.press('p')
+      await a.click('[data-do=leave]')
+      await expect.poll(() => packets.at(-1)?.state.players.length).toBe(1)
+      expect(errors.flat()).toEqual([])
+    } finally {
+      await a.close()
+      await b.close()
+    }
+  })
+
+test('losing the WebGPU device ends the flight and reloads with a fresh device', async ({ page }) => {
   // A device.destroy() is an intentional teardown and Three ignores it.
   // Reproduce the unexpected device.lost notification independently.
-  await page.addInitScript(()=>{
-    const request=GPUAdapter.prototype.requestDevice
-    GPUAdapter.prototype.requestDevice=async function(this:GPUAdapter,options?:GPUDeviceDescriptor){
-      const device=await request.call(this,options)
-      const signal=new Promise(resolve=>{
-        window.addEventListener('simulated-loss',()=>resolve({reason:'unknown',message:'test event'}),{once:true})
+  await page.addInitScript(() => {
+    const request = GPUAdapter.prototype.requestDevice
+    GPUAdapter.prototype.requestDevice = async function (this: GPUAdapter, options?: GPUDeviceDescriptor) {
+      const device = await request.call(this, options)
+      const signal = new Promise((resolve) => {
+        window.addEventListener('simulated-loss', () => resolve({ reason: 'unknown', message: 'test event' }), {
+          once: true,
+        })
       })
-      Object.defineProperty(device,'lost',{value:Promise.race([device.lost,signal])})
+      Object.defineProperty(device, 'lost', { value: Promise.race([device.lost, signal]) })
       return device
     }
   })
-  const errors=report(page)
-  await home(page,{quality:'medium'})
+  const errors = report(page)
+  await home(page, { quality: 'medium' })
   await start(page)
-  await page.evaluate(()=>window.dispatchEvent(new Event('simulated-loss')))
-  const dialog=page.locator('dialog')
+  await page.evaluate(() => window.dispatchEvent(new Event('simulated-loss')))
+  const dialog = page.locator('dialog')
   await expect(dialog).toContainText('WebGPU connection lost')
   await expect(page.locator('#view')).toHaveCount(0)
   await expect(dialog.locator('[data-do=resume]')).toHaveCount(0)
   await dialog.locator('[data-do=go]').click()
-  await expect(page.locator('.flight-info span')).toBeVisible({timeout:45000})
+  await expect(page.locator('.flight-info span')).toBeVisible({ timeout: 45000 })
   await expect(dialog).not.toBeVisible()
   expect(errors).toEqual([])
 })
 
-test('a missing texture stops loading and retry restores the complete scene',async({page})=>{
-  const exceptions:string[]=[]
-  page.on('pageerror',e=>exceptions.push(e.message))
-  await page.route('**/textures/hangar_concrete_floor.jpg',r=>r.abort(),{times:1})
-  await home(page,{quality:'medium'})
+test('a missing texture stops loading and retry restores the complete scene', async ({ page }) => {
+  const exceptions: string[] = []
+  page.on('pageerror', (e) => exceptions.push(e.message))
+  await page.route('**/textures/hangar_concrete_floor.jpg', (r) => r.abort(), { times: 1 })
+  await home(page, { quality: 'medium' })
   await page.click('[data-do=go]')
   await expect(page.locator('dialog')).toContainText('Some scene assets could not be downloaded.')
   await expect(page.locator('#view')).toHaveCount(0)
   await page.click('dialog [data-do=go]')
-  await expect(page.locator('.flight-info span')).toBeVisible({timeout:45000})
+  await expect(page.locator('.flight-info span')).toBeVisible({ timeout: 45000 })
   expect(exceptions).toEqual([])
 })
 
-test('a cancelled launch cannot take over a subsequent flight',async({page})=>{
-  let release!:()=>void,started!:()=>void
-  const gate=new Promise<void>(resolve=>{release=resolve})
-  const request=new Promise<void>(resolve=>{started=resolve})
-  const errors=report(page)
-  await page.route('**/models/racking.glb',async route=>{started();await gate;await route.continue()},{times:1})
-  await home(page,{quality:'medium'})
+test('a cancelled launch cannot take over a subsequent flight', async ({ page }) => {
+  let release!: () => void, started!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const request = new Promise<void>((resolve) => {
+    started = resolve
+  })
+  const errors = report(page)
+  await page.route(
+    '**/models/racking.glb',
+    async (route) => {
+      started()
+      await gate
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  await home(page, { quality: 'medium' })
   await page.click('[data-do=go]')
   await request
   await expect(page.locator('#load-label')).toHaveText('Loading models and materials')
   await expect(page.locator('#load-units')).toHaveText(/\d+ \/ \d+/)
-  const fraction=await page.locator('#load-progress').evaluate(el=>(el as HTMLProgressElement).position)
+  const fraction = await page.locator('#load-progress').evaluate((el) => (el as HTMLProgressElement).position)
   expect(fraction).toBeGreaterThanOrEqual(0)
   expect(fraction).toBeLessThan(1)
   await page.click('dialog [data-do=leave]')
   await expect(page.locator('.landing')).toBeVisible()
   await page.click('[data-do=go]')
   release()
-  await expect(page.locator('.flight-info span')).toBeVisible({timeout:45000})
+  await expect(page.locator('.flight-info span')).toBeVisible({ timeout: 45000 })
   await expect(page.locator('#view')).toHaveCount(1)
   await expect(page.locator('dialog')).not.toBeVisible()
   expect(errors).toEqual([])
 })
 
-test('gear, flaps and a live language change stay in sync on the EDF',async({page})=>{
-  const errors=report(page)
-  await home(page,{frame:'vector',place:'field',air:true,camera:'chase'})
+test('gear, flaps and a live language change stay in sync on the EDF', async ({ page }) => {
+  const errors = report(page)
+  await home(page, { frame: 'vector', place: 'field', air: true, camera: 'chase' })
   await start(page)
-  const gear=page.locator('#mechanics [data-do=gear]')
-  const flaps=page.locator('#mechanics [data-do=flaps]')
+  const gear = page.locator('#mechanics [data-do=gear]')
+  const flaps = page.locator('#mechanics [data-do=flaps]')
   await expect(gear).toContainText('Gear · Up')
   await page.keyboard.press('l')
   await expect(gear).toContainText('Gear · Down')
   await flaps.click()
-  await expect(flaps).toHaveAttribute('aria-pressed','true')
+  await expect(flaps).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('p')
   await page.click('dialog [data-do=options]')
   await page.click('[data-choice=language][data-val=zh]')
@@ -304,6 +352,6 @@ test('gear, flaps and a live language change stay in sync on the EDF',async({pag
   await gear.click()
   await expect(gear).toContainText('起落架 · 已收起')
   await page.keyboard.press('f')
-  await expect(flaps).toHaveAttribute('aria-pressed','false')
+  await expect(flaps).toHaveAttribute('aria-pressed', 'false')
   expect(errors).toEqual([])
 })

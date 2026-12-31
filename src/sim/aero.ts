@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three'
 import { clamp, DEG, mix, smooth, track } from './math'
-import { retractable,motorArms, wingspeed, type Frame, type Heli, type Quad, type Wing } from './fleet'
+import { retractable, motorArms, wingspeed, type Frame, type Heli, type Quad, type Wing } from './fleet'
 import type { Sticks } from './arena'
 
 export const G = 9.80665
@@ -60,8 +60,10 @@ export class Dynamics {
   collective = 0
   tail = 0
 
-  private readonly arms: {x:number;z:number}|undefined
-  constructor(readonly f: Frame) {if(f.kind==='quad')this.arms=motorArms(f)}
+  private readonly arms: { x: number; z: number } | undefined
+  constructor(readonly f: Frame) {
+    if (f.kind === 'quad') this.arms = motorArms(f)
+  }
 
   // Quadratic drag along three body axes. f.drag is the equivalent CdA.
   parasitic() {
@@ -195,7 +197,7 @@ export class Dynamics {
     this.separation = separation
     const qs = 0.5 * this.rho * (v.y * v.y + v.z * v.z) * f.area
     const lift = qs * cl,
-      drag = qs * (cd + (retractable(f)?.017*this.gear:0))
+      drag = qs * (cd + (retractable(f) ? 0.017 * this.gear : 0))
     const a = this.alpha
     // Lift is perpendicular to the *air-relative* velocity, even at high AoA.
     this.force.set(

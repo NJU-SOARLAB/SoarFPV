@@ -1,20 +1,20 @@
-import {tr} from '../ui/i18n'
+import { tr } from '../ui/i18n'
 import { button, esc, icon, prefs, views, $ } from '../ui/common'
 import type { Inputs } from '../sim/input'
 import type { Flight } from '../sim/flight'
 import { type Mission, fmtTime } from '../sim/mission'
 import type { ArenaClient } from '../net/client'
 import { clamp } from '../sim/math'
-import { retractable,wingspeed } from '../sim/fleet'
+import { retractable, wingspeed } from '../sim/fleet'
 import { colours } from '../ui/lobby'
 
-export function flightShell(){
+export function flightShell() {
   return `<div id="flight">
     <canvas id="view" aria-label="${tr('三维飞行场景')}"></canvas><canvas id="hud" aria-label="${tr('飞行仪表')}"></canvas>
     <div class="in-game flight-info"></div>
     <div class="in-game flight-actions">
      <button class="viewbtn" data-do="view" aria-label="${tr('切换视角')}">${icon('video')}<span id="cam"></span><kbd>C</kbd></button>
-     ${button('restart','reset',tr('复位'))}${button('help','help',tr('操作指南'))}${button('pause','pause',tr('暂停与设置'))}
+     ${button('restart', 'reset', tr('复位'))}${button('help', 'help', tr('操作指南'))}${button('pause', 'pause', tr('暂停与设置'))}
     </div>
     <div id="startup" class="in-game" aria-live="polite"></div>
     <div id="flight-note" class="in-game"></div>
@@ -24,73 +24,129 @@ export function flightShell(){
     <div id="virtual" hidden>
      <div data-stick="left" class="stick" aria-label="${tr('油门和偏航')}"><i></i></div>
      <div data-stick="right" class="stick" aria-label="${tr('俯仰和横滚')}"><i></i></div>
-     <button data-hold="fire" aria-label="${tr('发射')}">${icon('crosshair',26)}</button>
+     <button data-hold="fire" aria-label="${tr('发射')}">${icon('crosshair', 26)}</button>
      <button data-hold="brake" aria-label="${tr('刹车')}">${tr('刹车')}</button>
     </div>
   </div>`
 }
 
 // Keep the live WebGPU and HUD canvases, pointer capture and listeners.
-export function translateFlightShell(){
-  const next=document.createElement('template')
-  next.innerHTML=flightShell()
-  const live=$('#flight')
-  for(const attr of ['aria-label','title']) {
-    const nodes=live.querySelectorAll('['+attr+']')
-    next.content.querySelectorAll('['+attr+']').forEach((el,i)=>nodes[i]?.setAttribute(attr,el.getAttribute(attr)!))
+export function translateFlightShell() {
+  const next = document.createElement('template')
+  next.innerHTML = flightShell()
+  const live = $('#flight')
+  for (const attr of ['aria-label', 'title']) {
+    const nodes = live.querySelectorAll('[' + attr + ']')
+    next.content
+      .querySelectorAll('[' + attr + ']')
+      .forEach((el, i) => nodes[i]?.setAttribute(attr, el.getAttribute(attr)!))
   }
-  $('[data-hold=brake]',live).textContent=tr('刹车')
+  $('[data-hold=brake]', live).textContent = tr('刹车')
 }
 
-const lastValues=new WeakMap<HTMLElement,string>()
-function put(q:string,value:string) {
-  const el=$(q)
-  if(lastValues.get(el)===value)return
-  lastValues.set(el,value)
-  el.hidden=!value
-  el.innerHTML=value
+const lastValues = new WeakMap<HTMLElement, string>()
+function put(q: string, value: string) {
+  const el = $(q)
+  if (lastValues.get(el) === value) return
+  lastValues.set(el, value)
+  el.hidden = !value
+  el.innerHTML = value
 }
-export function progress(a:Flight,controls:Inputs){
-  const f=a.f
-  const low=a.throttle<=.04
-  const keys=controls.device==='keyboard'
-  if(a.phase==='crashed'||a.phase==='cut')return ''
-  if(a.phase==='live'){
-    if(a.flown||a.elapsed>15)return ''
-    const tip=f.kind==='wing'?(keys?tr('按住 W 加速，按 ↓ 抬头'):tr('推油门滑跑，轻拉俯仰杆'))+tr(' · 抬轮约 ')+Math.round(wingspeed(f)*4.35)+' km/h':
-      (keys?tr('按住 W 升空，↑ 向前飞'):tr('缓推左杆升空，前推右杆飞行'))
-    return `<div class="power-line">${icon('ok',17)} ${tr(a.status())}　·　${tip}</div>`
+export function progress(a: Flight, controls: Inputs) {
+  const f = a.f
+  const low = a.throttle <= 0.04
+  const keys = controls.device === 'keyboard'
+  if (a.phase === 'crashed' || a.phase === 'cut') return ''
+  if (a.phase === 'live') {
+    if (a.flown || a.elapsed > 15) return ''
+    const tip =
+      f.kind === 'wing'
+        ? (keys ? tr('按住 W 加速，按 ↓ 抬头') : tr('推油门滑跑，轻拉俯仰杆')) +
+          tr(' · 抬轮约 ') +
+          Math.round(wingspeed(f) * 4.35) +
+          ' km/h'
+        : keys
+          ? tr('按住 W 升空，↑ 向前飞')
+          : tr('缓推左杆升空，前推右杆飞行')
+    return `<div class="power-line">${icon('ok', 17)} ${tr(a.status())}　·　${tip}</div>`
   }
-  const off=a.phase==='off',wait=a.phase==='ready'&&low
-  const ratio=clamp(a.elapsed/(a.phase==='check'?1.2:f.startTime))
-  return `<div class="power-line">${icon('power',17)}<strong>${tr(a.status())}</strong> · ${a.f.name}</div>
-  ${off?`<div class="boot-action"><button class="primary" data-do="start">${tr('一键启动')} ${keys?'↵':''}</button><button class="secondary" data-do="power">${tr('手动通电')} ${keys?'B':''}</button></div>`:
-    wait?`<button class="primary" data-do="arm">${tr('解锁动力')} ${keys?'E':''}</button>`:
-    a.phase==='ready'?'':`<progress max="100" value="${Math.round(ratio*100)}"></progress>`}
-  <p>${!low?tr('请保持油门最低')+(keys?tr('，按 0 归零'):tr('，左杆拉到底')):off?tr('通电自检 → 低油门解锁 → ')+(f.kind==='wing'&&f.engine==='jet'?tr('点火与怠速'):tr('动力就绪')):wait?tr('自检通过，确认油门保持最低'):tr('启动中，保持油门最低')}</p>`
+  const off = a.phase === 'off',
+    wait = a.phase === 'ready' && low
+  const ratio = clamp(a.elapsed / (a.phase === 'check' ? 1.2 : f.startTime))
+  return `<div class="power-line">${icon('power', 17)}<strong>${tr(a.status())}</strong> · ${a.f.name}</div>
+  ${
+    off
+      ? `<div class="boot-action"><button class="primary" data-do="start">${tr('一键启动')} ${keys ? '↵' : ''}</button><button class="secondary" data-do="power">${tr('手动通电')} ${keys ? 'B' : ''}</button></div>`
+      : wait
+        ? `<button class="primary" data-do="arm">${tr('解锁动力')} ${keys ? 'E' : ''}</button>`
+        : a.phase === 'ready'
+          ? ''
+          : `<progress max="100" value="${Math.round(ratio * 100)}"></progress>`
+  }
+  <p>${!low ? tr('请保持油门最低') + (keys ? tr('，按 0 归零') : tr('，左杆拉到底')) : off ? tr('通电自检 → 低油门解锁 → ') + (f.kind === 'wing' && f.engine === 'jet' ? tr('点火与怠速') : tr('动力就绪')) : wait ? tr('自检通过，确认油门保持最低') : tr('启动中，保持油门最低')}</p>`
 }
-export function instrumentText(a:Flight,control:Inputs,mission?:Mission,net?:ArenaClient) {
-  const state=net?.state,me=net?.me
-  put('.flight-info',`<span>${a.f.name}</span><b>${prefs.assist?tr('自稳'):a.f.kind==='quad'?'ACRO':tr('手动')}${control.stick.brake?tr(' · 刹车'):''}</b>`)
-  put('#cam',prefs.camera==='fpv'?'FPV':tr(views[prefs.camera]))
-  const gear=a.dyn.gear
-  const status=gear===1?tr('已放下'):gear===0?tr('已收起'):Math.round(gear*100)+'%'
-  put('#mechanics',a.f.kind!=='wing'?'':`
+export function instrumentText(a: Flight, control: Inputs, mission?: Mission, net?: ArenaClient) {
+  const state = net?.state,
+    me = net?.me
+  put(
+    '.flight-info',
+    `<span>${a.f.name}</span><b>${prefs.assist ? tr('自稳') : a.f.kind === 'quad' ? 'ACRO' : tr('手动')}${control.stick.brake ? tr(' · 刹车') : ''}</b>`,
+  )
+  put('#cam', prefs.camera === 'fpv' ? 'FPV' : tr(views[prefs.camera]))
+  const gear = a.dyn.gear
+  const status = gear === 1 ? tr('已放下') : gear === 0 ? tr('已收起') : Math.round(gear * 100) + '%'
+  put(
+    '#mechanics',
+    a.f.kind !== 'wing'
+      ? ''
+      : `
     <button data-do="flaps" aria-pressed="${!!control.stick.flaps}">${tr('襟翼')} <kbd>F</kbd></button>
-    ${retractable(a.f)?`<button data-do="gear" data-motion="${gear>0&&gear<1}">${tr('起落架')} · ${status} <kbd>L</kbd></button>`:''}`)
-  put('#startup',state?'':progress(a,control))
-  put('#signal',state?.phase==='countdown'?Math.ceil(state.remaining)+`<small>${tr('准备起飞')}</small>`:me&&me.respawn>0?Math.ceil(me.respawn)+`<small>${tr('即将重生')}</small>`:'')
-  if(state&&me){
-    const race=state.mode==='race'
-    put('#flight-note',`<strong>${fmtTime(state.remaining)}</strong>${race?(me.finish!==null?tr('已完赛'):`${tr('第')} ${me.laps+1}/${state.target} ${tr('圈  ·')}  ${me.next+1} ${tr('号门')}`):
-        `${tr('护盾')} ${me.health}%　·　${me.shield>0?tr('重生保护'):me.score+' / '+state.target+tr(' 分')}`}`)
-    put('#stats',state.players.map((p,i)=>`<div class="${p.id===me.id?'self':''}">${i+1}　${esc(p.alias)}<b>${race?p.laps+' / '+p.next:p.score+tr(' 分')}</b></div>`).join(''))
-  }else if(mission&&mission.mode!=='free'){
-    const timed=mission.mode==='target'?mission.limit-mission.elapsed:mission.elapsed
-    put('#flight-note',`<strong>${Math.min(mission.index+1,mission.total)}/${mission.total}</strong> ${tr(mission.hint)}
-      ${mission.mode==='school'&&mission.task?.hold?`<progress max="${mission.task.hold}" value="${mission.hold}"></progress>`:''}
-      <strong>${fmtTime(Math.max(0,timed))}</strong>`)
-  }else{
-    put('#flight-note',a.phase==='live'&&a.flown&&a.dyn.onGround?tr('成功接地　·　下沉率 ')+Math.max(0,a.touchdown).toFixed(1)+' m/s':'')
+    ${retractable(a.f) ? `<button data-do="gear" data-motion="${gear > 0 && gear < 1}">${tr('起落架')} · ${status} <kbd>L</kbd></button>` : ''}`,
+  )
+  put('#startup', state ? '' : progress(a, control))
+  put(
+    '#signal',
+    state?.phase === 'countdown'
+      ? Math.ceil(state.remaining) + `<small>${tr('准备起飞')}</small>`
+      : me && me.respawn > 0
+        ? Math.ceil(me.respawn) + `<small>${tr('即将重生')}</small>`
+        : '',
+  )
+  if (state && me) {
+    const race = state.mode === 'race'
+    put(
+      '#flight-note',
+      `<strong>${fmtTime(state.remaining)}</strong>${
+        race
+          ? me.finish !== null
+            ? tr('已完赛')
+            : `${tr('第')} ${me.laps + 1}/${state.target} ${tr('圈  ·')}  ${me.next + 1} ${tr('号门')}`
+          : `${tr('护盾')} ${me.health}%　·　${me.shield > 0 ? tr('重生保护') : me.score + ' / ' + state.target + tr(' 分')}`
+      }`,
+    )
+    put(
+      '#stats',
+      state.players
+        .map(
+          (p, i) =>
+            `<div class="${p.id === me.id ? 'self' : ''}">${i + 1}　${esc(p.alias)}<b>${race ? p.laps + ' / ' + p.next : p.score + tr(' 分')}</b></div>`,
+        )
+        .join(''),
+    )
+  } else if (mission && mission.mode !== 'free') {
+    const timed = mission.mode === 'target' ? mission.limit - mission.elapsed : mission.elapsed
+    put(
+      '#flight-note',
+      `<strong>${Math.min(mission.index + 1, mission.total)}/${mission.total}</strong> ${tr(mission.hint)}
+      ${mission.mode === 'school' && mission.task?.hold ? `<progress max="${mission.task.hold}" value="${mission.hold}"></progress>` : ''}
+      <strong>${fmtTime(Math.max(0, timed))}</strong>`,
+    )
+  } else {
+    put(
+      '#flight-note',
+      a.phase === 'live' && a.flown && a.dyn.onGround
+        ? tr('成功接地　·　下沉率 ') + Math.max(0, a.touchdown).toFixed(1) + ' m/s'
+        : '',
+    )
   }
 }

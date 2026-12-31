@@ -1,16 +1,16 @@
 import * as T from 'three/webgpu'
-import {attribute,cameraPosition,normalWorldGeometry,positionGeometry,positionWorld,wgslFn} from 'three/tsl'
-import type {Prop} from '../world/objects'
+import { attribute, cameraPosition, normalWorldGeometry, positionGeometry, positionWorld, wgslFn } from 'three/tsl'
+import type { Prop } from '../world/objects'
 
 // World-anchored windows. Floor height, mullions, blinds, illuminated offices,
 // air plant and roof parapets stay fixed as the camera moves. Only reflections
 // and the interior parallax use view direction.
-export function facades(props:Prop[],night:boolean){
-  const blocks=props.filter(t=>t.kind==='office')
-  const geometry=new T.BoxGeometry()
-  const dimensions=new T.InstancedBufferAttribute(new Float32Array(blocks.length*4),4)
-  geometry.setAttribute('tower',dimensions)
-  const shader=wgslFn<T.Node[]>(`
+export function facades(props: Prop[], night: boolean) {
+  const blocks = props.filter((t) => t.kind === 'office')
+  const geometry = new T.BoxGeometry()
+  const dimensions = new T.InstancedBufferAttribute(new Float32Array(blocks.length * 4), 4)
+  geometry.setAttribute('tower', dimensions)
+  const shader = wgslFn<T.Node[]>(`
     fn facade(local:vec3f, position:vec3f, n:vec3f, eye:vec3f, data:vec4f)->vec3f{
       let lateral=abs(n.x)>.51;
       let width=select(data.x,data.z,lateral);
@@ -51,7 +51,9 @@ export function facades(props:Prop[],night:boolean){
       let facingFactor=dot(n,facing);
       var glass=mix(vec3f(.025,.04,.081),vec3f(.137,.204,.29),smoothstep(-.06,.68,-facing.y));
       glass*=.84+.33*door+.54*pow(1.-abs(facingFactor),2.);
-      ${night?`
+      ${
+        night
+          ? `
       base*=select(.52,1.14,cladding);
       let spandrel=step(.987,fract(uv.x*.2))*step(.29,style);
       base+=vec3f(.026,.058,.092)*spandrel;
@@ -59,11 +61,13 @@ export function facades(props:Prop[],night:boolean){
       glass+=lights*bayLights*blind*divider*(.44+.31*luminance+ceiling*.846);
       if( style>.54&&cell.y%9.==0. ){
         glass=mix(glass,vec3f(.048,.09,.119),.86);
-      }`:`
+      }`
+          : `
       base*=vec3f(1.29,.98,.81);
       glass*=vec3f(1.78,1.38,1.12);
       glass+=warm*bayLights*blind*divider*(.083+ceiling*.26);
-      `}
+      `
+      }
       base*=1.-.69*border.x*border.y;
       // Trace the ray through the nearest box in a 3-bay office. A ray can
       // hit the ceiling, floor, sides or the back wall. All details are
@@ -117,15 +121,21 @@ export function facades(props:Prop[],night:boolean){
       let color=mix(wall,farColor,smoothstep(450.,1400.,dist)*.87);
       return select(color,vec3f(.086,.106,.124),abs(n.y)>.8);
     }`)
-  const material=new T.MeshBasicNodeMaterial()
-  material.colorNode=shader(positionGeometry,positionWorld,normalWorldGeometry,cameraPosition,attribute('tower','vec4')) as T.Node<'vec3'>
-  const mesh=new T.InstancedMesh(geometry,material,blocks.length)
-  const m=new T.Matrix4()
-  blocks.forEach(({x,y,z,w,h,d,seed},i)=>{
-    m.makeScale(w,h,d).setPosition(x,y,z)
-    dimensions.setXYZW(i,w,h,d,seed)
-    mesh.setMatrixAt(i,m)
+  const material = new T.MeshBasicNodeMaterial()
+  material.colorNode = shader(
+    positionGeometry,
+    positionWorld,
+    normalWorldGeometry,
+    cameraPosition,
+    attribute('tower', 'vec4'),
+  ) as T.Node<'vec3'>
+  const mesh = new T.InstancedMesh(geometry, material, blocks.length)
+  const m = new T.Matrix4()
+  blocks.forEach(({ x, y, z, w, h, d, seed }, i) => {
+    m.makeScale(w, h, d).setPosition(x, y, z)
+    dimensions.setXYZW(i, w, h, d, seed)
+    mesh.setMatrixAt(i, m)
   })
-  mesh.castShadow=true
+  mesh.castShadow = true
   return mesh
 }
