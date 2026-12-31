@@ -63,7 +63,7 @@ export class Studio {
   private disposed=false
   async prepare(){
     await this.renderer.prepare()
-    if(this.disposed){this.renderer.dispose();return}
+    if(this.disposed)return
     this.env=environment(this.renderer)
     this.scene.environment=this.env.texture
     this.renderer.setClearColor(0x000000,0)

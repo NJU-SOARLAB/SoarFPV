@@ -1,3 +1,4 @@
+import {AssetError} from '../ui/errors'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Prop } from '../world/objects'
@@ -178,7 +179,7 @@ export class Library extends T.Group {
     }
   }
   private async load(id:string,b:Batch){
-    const result=await this.loader.loadAsync('./models/'+id+'.glb')
+    const result=await this.loader.loadAsync('./models/'+id+'.glb').catch(cause=>{throw new AssetError(cause)})
     const src=result.scene
     if(this.expired){disposeTree(src);return}
     if(['lift','racking','shed'].includes(id))batchPaint(src)

@@ -1,3 +1,4 @@
+import {AssetError} from '../ui/errors'
 import {TilePool, quadtree} from './terrain-grid'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import * as T from 'three/webgpu'
@@ -10,20 +11,26 @@ export type Quality='low'|'medium'|'high'
 export class Resources {
   private files=new Map<string,T.Texture>()
   private loading:Promise<void>[]=[]
+  private track(){
+    let loaded!:()=>void,failed!:(reason:unknown)=>void
+    this.loading.push(new Promise<void>((resolve,reject)=>{
+      loaded=()=>resolve()
+      failed=error=>reject(new AssetError(error))
+    }))
+    return {loaded,failed}
+  }
   sky(id:string) {
     if(this.files.has(id))return this.files.get(id)!
-    let loaded!:()=>void
-    this.loading.push(new Promise<void>(done=>{loaded=done}))
-    const t=new HDRLoader().load('./sky/'+id+'.hdr',loaded,undefined,loaded)
+    const {loaded,failed}=this.track()
+    const t=new HDRLoader().load('./sky/'+id+'.hdr',loaded,undefined,failed)
     t.wrapS=T.RepeatWrapping
     this.files.set(id,t)
     return t
   }
   texture(id:string){
     if(!this.files.has(id)){
-      let loaded!:()=>void
-      this.loading.push(new Promise<void>(done=>{loaded=done}))
-      const t=new T.TextureLoader().load('./textures/'+id+(['fir','pine','island_tree_01','island_tree_02'].includes(id)?'.webp':'.jpg'),loaded,undefined,loaded)
+      const {loaded,failed}=this.track()
+      const t=new T.TextureLoader().load('./textures/'+id+(['fir','pine','island_tree_01','island_tree_02'].includes(id)?'.webp':'.jpg'),loaded,undefined,failed)
       t.colorSpace=/-(rough|normal)$/.test(id)?T.NoColorSpace:T.SRGBColorSpace
       t.wrapS=t.wrapT=T.RepeatWrapping
       t.anisotropy=4

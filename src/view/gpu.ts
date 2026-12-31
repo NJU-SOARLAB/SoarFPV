@@ -2,7 +2,7 @@ import { ACESFilmicToneMapping, PCFShadowMap, Renderer, StandardNodeLibrary, Web
 import type { Quality } from './landscape'
 import { tr } from '../ui/i18n'
 
-export class GpuError extends Error {}
+import { GpuError } from '../ui/errors'
 
 export function checkGpu(){
   if(!window.isSecureContext)throw new GpuError(tr('请在 HTTPS 或 localhost 下使用 WebGPU。'))
@@ -13,9 +13,13 @@ export async function requestGpu() {
   checkGpu()
   // Ask only for capabilities the simulator actually uses. Some adapters
   // advertise optional format tiers that cannot be used for presentation.
-  const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'})
-  if(!adapter)throw new GpuError(tr('没有可用的 WebGPU 适配器，请检查显卡驱动和浏览器设置。'))
-  return adapter.requestDevice({requiredFeatures:adapter.features.has('timestamp-query')?['timestamp-query']:[]})
+  try {
+    const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'})
+    if(!adapter)throw new Error('No adapter')
+    return await adapter.requestDevice({requiredFeatures:adapter.features.has('timestamp-query')?['timestamp-query']:[]})
+  }catch(cause){
+    throw new GpuError(tr('没有可用的 WebGPU 适配器，请检查显卡驱动和浏览器设置。'),{cause})
+  }
 }
 
 // Use the native backend directly. Unsupported devices must fail explicitly,
@@ -34,7 +38,12 @@ export class FlightRenderer extends Renderer {
     this.toneMapping=ACESFilmicToneMapping
     this.toneMappingExposure=1.04
   }
-  override async dispose(){await super.dispose();this.device.destroy()}
+  private released=false
+  override async dispose(){
+    if(this.released)return
+    this.released=true
+    try{await super.dispose()}finally{this.device.destroy()}
+  }
   async prepare(){
     try{await this.init()}
     catch (cause) {throw new GpuError(tr('没有可用的 WebGPU 适配器，请检查显卡驱动和浏览器设置。'),{cause})}

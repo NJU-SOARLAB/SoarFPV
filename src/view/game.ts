@@ -59,6 +59,7 @@ export class Game {
   private first=true
   private frameHandle=0
   onMenu:(menu:Menu)=>void=()=>{}
+  onDeviceLost:()=>void=()=>{}
 
   constructor(device:GPUDevice,readonly site:Site,readonly controls:Inputs,readonly mode:Solo,readonly net?:ArenaClient,ctx?:AudioContext) {
     const type=net?.state?.mode??mode
@@ -83,8 +84,7 @@ export class Game {
   }
   private lost=()=>{
     if(this.disposed)return
-    this.pause('pause')
-    notify(tr('显卡上下文已中断，请返回大厅并降低画质后重新进入'),7)
+    this.onDeviceLost()
   }
   private size(){
     const w=this.canvas.clientWidth,h=this.canvas.clientHeight
@@ -384,6 +384,7 @@ export class Game {
     if(this.mission?.timedOut)this.pause('timeout')
   }
   dispose(){
+    if(this.disposed)return
     this.disposed=true
     if(this.net)this.net.onEvent=undefined
     this.resize.disconnect()

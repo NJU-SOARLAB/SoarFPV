@@ -219,3 +219,63 @@ for(const mode of ['battle','race'])test('two browser pilots complete a '+mode+'
     await a.close();await b.close()
   }
 })
+
+test('losing the WebGPU device ends the flight and reloads with a fresh device',async({page})=>{
+  // A device.destroy() is an intentional teardown and Three ignores it.
+  // Reproduce the unexpected device.lost notification independently.
+  await page.addInitScript(()=>{
+    const request=GPUAdapter.prototype.requestDevice
+    GPUAdapter.prototype.requestDevice=async function(this:GPUAdapter,options?:GPUDeviceDescriptor){
+      const device=await request.call(this,options)
+      const signal=new Promise(resolve=>{
+        window.addEventListener('simulated-loss',()=>resolve({reason:'unknown',message:'test event'}),{once:true})
+      })
+      Object.defineProperty(device,'lost',{value:Promise.race([device.lost,signal])})
+      return device
+    }
+  })
+  const errors=report(page)
+  await home(page,{quality:'medium'})
+  await start(page)
+  await page.evaluate(()=>window.dispatchEvent(new Event('simulated-loss')))
+  const dialog=page.locator('dialog')
+  await expect(dialog).toContainText('WebGPU connection lost')
+  await expect(page.locator('#view')).toHaveCount(0)
+  await expect(dialog.locator('[data-do=resume]')).toHaveCount(0)
+  await dialog.locator('[data-do=go]').click()
+  await expect(page.locator('.flight-info span')).toBeVisible({timeout:45000})
+  await expect(dialog).not.toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('a missing texture stops loading and retry restores the complete scene',async({page})=>{
+  const exceptions:string[]=[]
+  page.on('pageerror',e=>exceptions.push(e.message))
+  await page.route('**/textures/hangar_concrete_floor.jpg',r=>r.abort(),{times:1})
+  await home(page,{quality:'medium'})
+  await page.click('[data-do=go]')
+  await expect(page.locator('dialog')).toContainText('Some scene assets could not be downloaded.')
+  await expect(page.locator('#view')).toHaveCount(0)
+  await page.click('dialog [data-do=go]')
+  await expect(page.locator('.flight-info span')).toBeVisible({timeout:45000})
+  expect(exceptions).toEqual([])
+})
+
+test('a cancelled launch cannot take over a subsequent flight',async({page})=>{
+  let release!:()=>void,started!:()=>void
+  const gate=new Promise<void>(resolve=>{release=resolve})
+  const request=new Promise<void>(resolve=>{started=resolve})
+  const errors=report(page)
+  await page.route('**/models/racking.glb',async route=>{started();await gate;await route.continue()},{times:1})
+  await home(page,{quality:'medium'})
+  await page.click('[data-do=go]')
+  await request
+  await page.click('dialog [data-do=leave]')
+  await expect(page.locator('.landing')).toBeVisible()
+  await page.click('[data-do=go]')
+  release()
+  await expect(page.locator('.flight-info span')).toBeVisible({timeout:45000})
+  await expect(page.locator('#view')).toHaveCount(1)
+  await expect(page.locator('dialog')).not.toBeVisible()
+  expect(errors).toEqual([])
+})

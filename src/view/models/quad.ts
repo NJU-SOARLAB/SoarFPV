@@ -1,3 +1,4 @@
+import {AssetError} from '../../ui/errors'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { batchPaint } from './palette'
@@ -10,7 +11,7 @@ const cache=new Map<string,Promise<T.Group>>()
 function body(name:string){
   let pending=cache.get(name)
   if(!pending){
-    pending=new GLTFLoader().loadAsync('./models/'+name+'.glb').then(g=>g.scene)
+    pending=new GLTFLoader().loadAsync('./models/'+name+'.glb').then(g=>g.scene,cause=>{throw new AssetError(cause)})
     cache.set(name,pending)
     pending.catch(()=>cache.delete(name))
   }

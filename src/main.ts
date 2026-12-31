@@ -1,4 +1,5 @@
 import {tr,language,setLanguage,preferredLanguage,languageKey,type Language} from './ui/i18n'
+import { GpuError,AssetError } from './ui/errors'
 import './ui/ui.css'
 import './ui/flight.css'
 import { ArenaClient, type Mode, type RoomState } from './net/client'
@@ -96,12 +97,18 @@ async function setupStudio(id:number) {
     const device=await requestGpu()
     if(id!==epoch){device.destroy();return}
     const view=studio=new Studio(canvas,device)
+    view.renderer.onDeviceLost=()=>{
+      if(id!==epoch||studio!==view)return
+      disposeStudio()
+      canvas.outerHTML=img(current.id,'fallback')
+      notify(tr('显卡连接已断开，请返回大厅重试。'))
+    }
     await view.prepare()
     if(id!==epoch||view!==studio)return
     await view.select(current)
     if(id===epoch&&studio===view)view.start()
   }catch{
-    if(id===epoch)canvas.outerHTML=img(current.id,'fallback')
+    if(id===epoch){disposeStudio();canvas.outerHTML=img(current.id,'fallback')}
   }
 }
 function render() {
@@ -214,6 +221,13 @@ async function start(action:'go'|'create'|'join'){
     const g=game=new Game(device,site,input,prefs.mode,multi?net:undefined,ctx)
     device=undefined
     g.onMenu=showMenu
+    g.onDeviceLost=()=>{
+      if(id!==epoch||game!==g)return
+      // Drop the whole session, including any server input stream. Never
+      // resume into a dead device or auto-recreate an online room.
+      leave()
+      recovery(tr('WebGPU 连接已中断'),multi?tr('已退出对局。请重新加入房间。'):tr('本次飞行已结束。重新载入将申请新的显卡连接。'),multi)
+    }
     await g.launch()
     if(id!==epoch)return
     pending=false
@@ -223,9 +237,14 @@ async function start(action:'go'|'create'|'join'){
     if(id!==epoch)return
     const e=err instanceof Error?err.message:tr('载入失败')
     leave()
-    if(e.includes('WebGPU'))modalBox('support',tr('此设备暂不支持飞行'),'<p>'+esc(e)+'</p>')
+    if(err instanceof GpuError)modalBox('support',tr('此设备暂不支持飞行'),'<p>'+esc(e)+'</p>')
+    else if(err instanceof AssetError)recovery(tr('载入失败'),tr(e),multi)
     else notify(tr(e),6)
   }finally{device?.destroy()}
+}
+function recovery(title:string,description:string,multiplayer:boolean){
+  const retry=multiplayer?'':'<button class="primary wide" data-do="go">'+tr('重新载入')+'</button>'
+  modalBox('recovery',title,'<p>'+esc(description)+'</p>'+retry)
 }
 function action(key:string) {
   if(key==='leave'){leave();return}
