@@ -106,6 +106,10 @@ docker run --rm --read-only --cap-drop ALL -p 127.0.0.1:8787:8787 soarfpv:local
 
 默认监听 `127.0.0.1:8787`，可通过 `HOST` 和 `PORT` 调整。远程玩家使用同一 HTTPS 域名访问 `/soarfpv/`，反向代理须保留路径、Host 和 Origin，将 `/soarfpv/ws` 升级为同源 WebSocket，并传递正确的外层协议。健康检查为 `/soarfpv/healthz`。单机部署的房间保存在服务进程内，重启会结束对局。静态托管不能提供联机服务。内网门户可在入口另加登录验证。参见[部署和协议细节](docs/multiplayer.md)。
 
+## 美术与模型
+
+[20 份 Meshy 样品](docs/meshy-gallery.md)包括 15 份入库模型和 5 份评估样品。[五组同棚对照](docs/mesh-comparison.md)展示了选型依据。可将[九架整机导出到 Blender](docs/assets.md#blender)检查舵面、桨叶和起落架。
+
 ## 开发与验证
 
 ```sh

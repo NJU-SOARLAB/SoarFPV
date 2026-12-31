@@ -90,6 +90,10 @@ Pair Bluetooth devices with the operating system or connect a USB controller. A 
 - **Time trials** track directional gate crossings. Lime marks the current gate and cyan the next. Personal times, stars and best-run ghosts stay in local storage. **Target runs** require ten hits before timeout.
 - **Online** rooms host 2–8 pilots. Choose a site, airframe and ruleset, then share the six-character room code. The host can start when every player has loaded. Race for three laps or score ten aerial eliminations. The server owns flight integration, line of sight, hits, respawns and scoring. Opening the menu keeps the match running.
 
+## Models and artwork
+
+See the [20 Meshy samples](docs/meshy-gallery.md) and [five studio comparisons](docs/mesh-comparison.md) for asset selection and geometry checks. You can [export all nine airframes to Blender](docs/assets.md#blender) with separate surface, wheel and rotor pivots.
+
 ## Production
 
 ```sh

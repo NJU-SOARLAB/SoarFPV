@@ -30,8 +30,29 @@ Credit for the RGB orthophotography goes to **USDA Farm Production and Conservat
 We used the [Meshy v2 API](https://docs.meshy.ai/en/api/v2) offline with original text prompts and no uploaded reference material. The [published API terms on ownership](https://help.meshy.ai/en/articles/16102098-can-i-use-meshy-assets-commercially) identify the API user as the owner of the generated results. They are distributed here as part of SoarFPV. Source settings were `meshy-7.5`, `meshy-7` textures, 4K PBR, triangular remesh, a 70,000 face target and GLB export. Evaluation used 20 results. No paid API operations run on checkout, build, test or gameplay.
 
 - Runtime filenames under [public/models](../public/models) are `forklift.glb` and the `mesh-` prefixed assets. These include airport vehicles, control tower, tug, mobile cabinet, radar antenna, road cars, cargo ship, cranes, villa, lighthouse and sandstone. The scenes normalize their bounds and reuse instances.
-- The quad, trainer, jet, helicopter and tree samples were evaluated without shipping their meshes. The [comparison](mesh-comparison.md) shows the generated quad and forklift next to the authored Blender versions. Generation is stochastic. The packed models and original prompts in this repository can be used without another paid generation.
+- The quad, trainer, jet, helicopter and tree samples were evaluated without shipping their meshes. The [sample sheet](meshy-gallery.md) covers all 20 originals. The [studio comparison](mesh-comparison.md) covers the quad, forklift, trainer, jet and helicopter. Generation is stochastic. The packed models and original prompts in this repository can be used without another paid generation.
 - gltfpack applies simplification with locked seams where supported, vertex quantization and embedded WebP texture limits from 1024 to 2048. No model requires a remote decoder.
+
+## Blender
+
+启动开发服务器并安装 Playwright 的 Chromium 后，在仓库根目录执行以下命令。首条命令导出九架完整停放状态的飞机。第二条命令把它们转成使用米制单位的 Blender 文件，保存贴图和独立的旋翼、轮架、机轮及舵面转轴，再逐个重开校验。原始机架和机场道具仍使用下文中的 Blender 制作脚本。
+
+With the development server running, use the [fleet exporter](../tools/export-fleet.mjs) to write full-scale GLBs. The optional [Blender importer](../tools/blender_fleet.py) requires bpy or Blender with its glTF importer. It creates editable metric scenes with packed images and a separate Studio collection for lighting. The parked models retain named control pivots. Controller logic, motor physics and the high-speed shutter effect remain in the game code.
+
+```sh
+node tools/export-fleet.mjs --comparisons
+python tools/blender_fleet.py build/airframes
+# Alternatively, with Blender on PATH
+blender -b --python tools/blender_fleet.py -- build/airframes
+```
+
+The `--comparisons` option adds three stripped configurations in the same folder. Pass individual IDs to export a subset, for example `node tools/export-fleet.mjs whoop3 trainer zen700`. Use a fresh `OUTPUT` directory to keep edits separate from regenerated assets. Blender files are independent exports. Changes made to those files do not automatically update the flight model.
+
+```sh
+for name in trainer turbine zen700; do
+  python tools/product_shot.py "build/airframes/$name-comparison.glb" "build/airframes/$name.png" 0 hero
+done
+```
 
 ## Poly Haven
 
