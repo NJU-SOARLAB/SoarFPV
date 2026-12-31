@@ -1,0 +1,146 @@
+{
+  "revision": "576539763a81209f017d997b7d746b360f58a003",
+  "browser": "156.0.8078.4",
+  "unpaced": false,
+  "adapter": "NVIDIA RTX5880-Ada-24Q",
+  "driver": "570.172.18",
+  "result": {
+    "site": "islands",
+    "frame": "spark5",
+    "width": 1920,
+    "height": 1080,
+    "quality": "high",
+    "cycles": 1800,
+    "sampleEvery": 6,
+    "pipeline": {
+      "backend": "webgpu",
+      "reversedDepth": true,
+      "samples": 4,
+      "postProcessing": true,
+      "hud": true,
+      "shadowSize": 2048,
+      "pixelRatio": 1
+    },
+    "startupMs": {
+      "terrain": 12.4,
+      "buildScene": 321.3,
+      "assets": 845.9,
+      "firstFrame": 4051.5,
+      "total": 5231.1
+    },
+    "adapter": {
+      "vendor": "nvidia",
+      "architecture": "lovelace",
+      "description": "",
+      "isFallbackAdapter": false
+    },
+    "fps": 54.82,
+    "completedFps": 54.82,
+    "drainMs": 1.1,
+    "frameMs": {
+      "p50": 16.7,
+      "p95": 32.6,
+      "max": 88.8
+    },
+    "cpuMs": {
+      "p50": 2.9,
+      "p95": 3.4,
+      "max": 20.2
+    },
+    "gpuMs": {
+      "p50": 11.506,
+      "p95": 19.981,
+      "max": 45.724
+    },
+    "gpuSamples": 300,
+    "gpuCompactMs": {
+      "p50": 0.094,
+      "p95": 0.101,
+      "max": 2.265
+    },
+    "gpuDrawMs": {
+      "p50": 4.602,
+      "p95": 7.901,
+      "max": 15.574
+    },
+    "directDrawCalls": {
+      "p50": 103,
+      "p95": 113,
+      "max": 120
+    },
+    "directTriangles": {
+      "p50": 2163973,
+      "p95": 2294806,
+      "max": 2383989
+    },
+    "lastIndirect": {
+      "batches": 10,
+      "draws": 18,
+      "testedInstances": 12812,
+      "camera": 5727,
+      "shadow": 1229,
+      "triangles": 556764
+    },
+    "memoryMiB": 1028,
+    "turns": {
+      "camera": [
+        4889,
+        4446,
+        1736,
+        599,
+        901
+      ],
+      "bundlePixels": {
+        "peak": 5,
+        "over3": 8.43942901234568e-07,
+        "mean": 5.54591049382716e-06,
+        "stablePeak": 0,
+        "frames": 5
+      }
+    }
+  },
+  "blocks": [
+    {
+      "first": 1,
+      "intervals": 300,
+      "meanMs": 18.999,
+      "p95Ms": 33.3,
+      "over25": 36
+    },
+    {
+      "first": 301,
+      "intervals": 300,
+      "meanMs": 18.833,
+      "p95Ms": 33.4,
+      "over25": 34
+    },
+    {
+      "first": 601,
+      "intervals": 300,
+      "meanMs": 18.055,
+      "p95Ms": 28.4,
+      "over25": 21
+    },
+    {
+      "first": 901,
+      "intervals": 300,
+      "meanMs": 17.944,
+      "p95Ms": 29.9,
+      "over25": 18
+    },
+    {
+      "first": 1201,
+      "intervals": 300,
+      "meanMs": 18.333,
+      "p95Ms": 32.9,
+      "over25": 28
+    },
+    {
+      "first": 1501,
+      "intervals": 300,
+      "meanMs": 17.277,
+      "p95Ms": 17.6,
+      "over25": 11
+    }
+  ]
+}

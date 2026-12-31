@@ -30,6 +30,62 @@ The definitions follow the browser's [animation timing](https://developer.mozill
 
 ## 逐图复测 · Interleaved 1080p Ultra results
 
+[版本 `5765397`](https://github.com/NJU-SOARLAB/SoarFPV/commit/576539763a81209f017d997b7d746b360f58a003) 包含[岩层、山体遮挡和物体贴地更新](terrain-comparison.md)。每张地图运行两次，使用相同的机型与相机轨迹。每次从新的 Chromium 进程开始，先预热 60 帧，再测 240 帧。第一张图先用默认调度再关闭限帧，第二张图反过来，以此交替。八张图默认调度为 **50.51–59.99 FPS**，关闭浏览器限帧后为 **59.88–69.23 FPS**。表中的 P95 为帧间隔，单位是毫秒。后两列为两种调度模式各自的场景启动时间，单位是秒。保留全部慢帧。10,000 FPS 的整帧预算为 0.1 毫秒，本次未达到。
+
+The [interleaved harness](../tools/paired-benchmark.mjs) launches a fresh Chromium process for each case. It alternates order at each site. The [16 runs](benchmark-terrain.json) used a shared NVIDIA RTX5880-Ada-24Q virtual GPU, driver 570.172.18 and Chromium 156.0.8078.4. All cases checked hardware WebGPU, 1920 × 1080 at DPR 1, 4× MSAA, 2048² sun shadows, reversed depth, post-processing and HUD. Results include a GPU queue drain. P95 columns are milliseconds. Start columns are seconds to the first completed scene render.
+
+```sh
+VERIFY=1 TRACE=1 FRAMES=240 OUTPUT=paired.json node tools/paired-benchmark.mjs
+```
+
+| Map | FPS | P95 | Unpaced FPS | Unpaced P95 | Start (s) | Unpaced start (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 零号机库 · hangar | 59.99 | 16.8 | 63.20 | 21.7 | 2.41 | 2.45 |
+| 地下三层 · garage | 59.25 | 16.9 | 63.48 | 21.1 | 1.26 | 1.29 |
+| 云溪航校 · field | 58.77 | 17.1 | 61.91 | 21.6 | 5.15 | 5.58 |
+| 霜落山谷 · sierra | 57.82 | 16.9 | 62.34 | 22.3 | 4.94 | 4.95 |
+| 赤岩峡谷 · canyon | 59.01 | 16.8 | 63.51 | 22.5 | 4.41 | 4.18 |
+| 离岛风场 · islands | 50.51 | 36.4 | 69.23 | 22.2 | 5.08 | 4.78 |
+| 临港日落 · docks | 57.43 | 16.9 | 59.88 | 21.4 | 4.51 | 4.62 |
+| 星港夜航 · metro | 58.26 | 17.1 | 60.19 | 37.4 | 4.45 | 3.83 |
+
+Linux `cpuPsiAvg10` records system CPU pressure over the preceding 10 seconds at the start and end of each case. The boundary samples ranged from 0.01% to 1.14%. Shared-host contention and presentation scheduling remain uncontrolled. The two modes use the same scene quality.
+
+After timing, the harness checked both camera and light buffers at five additional poses per site and mode. The [CPU reference](../tools/visibility-check.mjs) includes the attachment offsets and tests the compacted matrices and colors. It also compared cached and uncached rendering of the rocky sites from the same buffers. All 40 pairs produced identical 1920 × 1080 RGBA readbacks on this run. This comparison covers the cache toggle within the same revision.
+
+### 离岛风场慢帧复查 · Extended island flight
+
+逐图测试中，离岛风场默认调度的 240 帧有 36 个帧间隔超过 25 ms，完成帧率为 50.51 FPS，P95 为 36.4 ms。保留原结果，另用新的浏览器进程按相同设置[延长到 1,800 帧](benchmark-islands.json)。完成帧率为 **54.82 FPS**，P95 为 **32.6 ms**。最初 240 帧有 32 个间隔超过 25 ms，后续 1,560 帧有 116 个。共享主机的调度有波动，这两次测量无法确定每个慢帧的成因。
+
+The extended run used the same path generator, pacing, native resolution and effects in a new Chromium process. Across 1,800 measured intervals, 148 exceeded 25 ms. The slowest interval was 88.8 ms. The JSON also retains six consecutive 300-frame summaries. Both runs include their entire measured interval and the queue drain.
+
+```sh
+FRAMES=1800 VERIFY=1 TRACE=1 OUTPUT=islands.json npm run bench -- islands
+```
+
+## 场景加载 · Scene startup
+
+`startupMs` 从 WebGPU 设备就绪后开始，到场景首次渲染并等待显卡队列完成时结束。计时不含打开大厅、下载游戏代码、申请设备、真人操作或公网往返。这里使用 localhost。四张场地各增加约 0.42–0.57 MiB 的光照文件，初次加载可能受网速影响。进入同一地图时，已校验的光照数据可在当前页面内复用。
+
+This [separate comparison](benchmark-loading.json) used two fresh processes per revision per site. The first pass alternated which revision ran first. The second pass reversed that order at every site. The earlier [3ba74cf](https://github.com/NJU-SOARLAB/SoarFPV/commit/3ba74cf30f1c23140498f270f74e30f48bd85576) checkout was instrumented with the same startup timer, retaining its original terrain loader. All values below are means in milliseconds. With two observations each these describe individual runs, with no estimate of significance.
+
+| Map | Terrain before | Terrain after | Build before | Build after | Total before | Total after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 云溪航校 · field | 0.1 | 12.8 | 602.2 | 521.2 | 5326.3 | 5228.6 |
+| 霜落山谷 · sierra | 92.4 | 86.3 | 451.9 | 343.6 | 5143.1 | 4964.1 |
+| 赤岩峡谷 · canyon | 84.2 | 93.0 | 226.2 | 121.8 | 4262.5 | 4696.5 |
+| 离岛风场 · islands | 0.1 | 10.3 | 471.6 | 327.8 | 5393.0 | 4973.8 |
+
+- **Terrain** includes elevation and lighting file requests, decompression and validation. The earlier procedural maps could return immediately here because light was computed during construction.
+- **Build** includes the collision scene, actor placement, horizon or cover preparation, render objects and asset request setup. The new code precomputes terrain horizons offline and prepares per-flight ground cover and anchor slots.
+- **Total** also includes the remaining asynchronous assets, environment, shader compilation, post-processing and initial queue completion. The raw rows distinguish `assets` from `firstFrame` at the final asset notification. Renderer setup and file requests can overlap.
+
+这四组样本中，场景构建平均少用约 81–144 毫秒。首帧总等待在云溪航校、霜落山谷和离岛风场分别缩短约 98、179、419 毫秒，在赤岩峡谷增加 434 毫秒。峡谷在最后一个资源通知之后多花约 403 毫秒，这段也包括着色器和显卡等待。每个组合仅测两次，无法从中分离主机波动或单项改动的影响。
+
+The original Green Valley build had a procedural terrain loader that could complete within one clock tick. Its zero reading is retained. Two system pressure fields for that observation are unavailable and marked null. The terrain and scene timings are complete. In Red Mesa, the average total increased by 434 ms, including about 403 ms in the final compilation and rendering interval.
+
+## 更新前的交替测量 · Previous interleaved runs
+
 [版本 `3a0f9fe`](https://github.com/NJU-SOARLAB/SoarFPV/commit/3a0f9fe5e2ea7c344af4bb2edf472af25ffaa956) 使用相同的地图、机型与相机轨迹，各跑两次。每次从新的 Chromium 进程开始，先预热 60 帧，再测 240 帧。第一张图先用默认调度再关闭限帧，第二张图反过来，以此交替。八张图默认调度为 **49.77–58.99 FPS**，解除浏览器限帧后为 **51.89–61.42 FPS**。以下 P95 为帧间隔，单位是毫秒。所有数据保留慢帧。10,000 FPS 要求整帧在 0.1 ms 内完成，本次未达到。
 
 The [interleaved harness](../tools/paired-benchmark.mjs) launches a fresh Chromium process for each case. It alternates the order at each site so the second mode does not always run later. The [16 measurements in run order](benchmark-paired.json) used a shared NVIDIA RTX5880-Ada-24Q virtual GPU, driver 570.172.18 and Chromium 156.0.8078.4. Every case checked hardware WebGPU, 1920 × 1080 at DPR 1, 4× MSAA, 2048² sun shadows, reversed depth, post-processing and HUD. Results include a GPU queue drain. P95 columns are milliseconds.

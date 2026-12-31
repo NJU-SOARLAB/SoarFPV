@@ -12,11 +12,11 @@ Each pair uses the same camera position, view target, time of day and VOLT 5 cou
 
 - **赤岩峡谷**。正射航拍在陡壁上缺少侧向细节。把岩石的裂隙沿两个斜方向投影，再按高度、坡度和矿物颜色分层。车辙只保留在机场周围。
 - **霜落山谷**。远处松林和巨石的投影随太阳方向变化。投影长度按坡度修正。接近物体时使用实时阴影贴图。
-- **云溪航校**。树、仙人掌和岩块按各自的根部坐标贴合当前地表。真实的碰撞高度函数不受视距和画质选项影响。
+- **云溪航校**。林缘树木和岩块按各自的底部坐标贴合当前地表。峡谷的仙人掌也使用同一算法。碰撞检测使用的原始高程不受视距和画质选项影响。
 
 ## 落点测试 · Surface checks
 
-远处地形减少三角形数量时，原始高程和屏幕上画出的表面会有差别。[地形锚点](../src/view/terrain-pins.ts)只更新本次切换网格的区块。树干、树冠和近景模型使用同一高度差。一块岩石的三个细节层级共用同一个偏移量。[WebGPU 可见性计算](../src/view/visibility.ts)同时调整包围球、相机和阴影矩阵。
+远处地形减少三角形数量时，原始高程和屏幕上画出的表面会有差别。[地形锚点](../src/view/terrain-pins.ts)只更新本次切换网格的区块。树干、树冠和近景模型使用同一高度差。一块岩石的三个细节层级共用同一个偏移量。[WebGPU 可见性计算](../src/view/visibility.ts)同时更新物体的包围球，以及用于主画面和阴影的两组实例矩阵。
 
 The [regression test](../tests/terrain-pins.test.ts) constructs an independent plane from the three terrain samples under each object. It checks nine camera poses in the four mountainous or coastal sites. The figures below count object/pose observations inside the frustum, including objects behind other surfaces. They do not represent distinct objects or necessarily visible pixels.
 
