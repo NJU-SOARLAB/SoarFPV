@@ -14,11 +14,16 @@ const runs=[]
 try{
   for(const siteId of sites){
     const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1})
-    page.on('pageerror',e=>console.error(e))
-    page.on('console',msg=>{if(['warning','error'].includes(msg.type()))console.error(msg.text().slice(0,400))})
+    const errors=[]
+    page.on('pageerror',e=>errors.push(e.message))
+    page.on('console',msg=>{
+      if(msg.type()==='error')errors.push(msg.text().slice(0,400))
+      if(msg.type()==='warning')console.warn(msg.text().slice(0,400))
+    })
     await page.goto(url)
     const result=await page.evaluate(async options=>(await import('./tools/benchmark-client.mjs')).benchmark(options),
-      {siteId,cycles,width,height,sampleEvery,trace:!!process.env.TRACE})
+      {siteId,cycles,width,height,sampleEvery,trace:!!process.env.TRACE,verify:process.env.VERIFY==="1"})
+    if(errors.length)throw Error(errors.join("\n"))
     console.log(JSON.stringify({...result,raw:undefined}))
     runs.push(result)
     await page.close()

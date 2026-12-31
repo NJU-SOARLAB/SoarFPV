@@ -93,7 +93,11 @@ export class Stage extends T.Scene {
     this.decor.tick(dt)
     this.rings?.focus(goal)
   }
+  cull(renderer:T.Renderer){
+    this.decor.visibility.run(renderer,this.frustum,this.sun.castShadow?this.sun.shadow.getFrustum():undefined)
+  }
   dispose(){
+    this.decor.visibility.dispose()
     this.library.release()
     this.assets.dispose()
     disposeTree(this)
@@ -126,6 +130,7 @@ export async function preview(canvas:HTMLCanvasElement,site:Site) {
   scene.update(camera,0)
   await scene.assets.ready()
   scene.update(camera,0)
+  scene.cull(renderer)
   await renderer.compileAsync(scene,camera)
   const lens=opticalPass(renderer,scene,camera)
   lens.render()

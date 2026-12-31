@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
 import {texture} from 'three/tsl'
 import {blade as rotorBlade,batch,ball,rod as modelRod,paint,group} from './models/parts'
+import {Visibility} from './visibility'
 import {facades} from './facades'
 import { useModel } from './library'
 import type { Prop } from '../world/objects'
@@ -53,8 +54,7 @@ function shadow(){
   return new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1})
 }
 
-// Grouping by material, geometry and district keeps the number of draws bounded
-// while allowing Three to cull entire neighbourhoods of forest behind the pilot.
+// Group by material and geometry. Large populations use GPU-driven draws.
 export class Scenery extends T.Group {
   private batches=new Map<string,Instance[]>()
   private materials=new Map<string,T.Material>()
@@ -65,7 +65,7 @@ export class Scenery extends T.Group {
     shadow:new T.PlaneGeometry(1,1).rotateX(-Math.PI*.5),
   }
   private rotating:T.Group[]=[]
-  private sector=''
+  readonly visibility=new Visibility()
   constructor(readonly site:Site, readonly quality:Quality,readonly resources:Resources){
     super()
     if(!site.indoor&&site.place.id!=='metro'&&site.place.id!=='docks'){
@@ -89,7 +89,7 @@ export class Scenery extends T.Group {
     for(const prop of site.props)this.addProp(prop)
   }
   private instance(shape:Shape,c:string,x:number,y:number,z:number,w:number,h:number,d:number,texture='lit',q=none){
-    const key=shape+':'+texture+':'+this.sector
+    const key=shape+':'+texture
     let list=this.batches.get(key)
     if(!list){list=[];this.batches.set(key,list)}
     list.push({transform:new T.Matrix4().compose(unit.set(x,y,z),q,size.set(w,h,d)),color:new T.Color(c)})
@@ -106,7 +106,6 @@ export class Scenery extends T.Group {
     this.instance('cylinder',c,x,y,z,w,h,w,tex)
   }
   finish(){
-    this.sector=''
     for(const [key,items] of this.batches){
       const [shape,tex]=key.split(':')
       const s=shape as Shape
@@ -118,9 +117,16 @@ export class Scenery extends T.Group {
         material=mat
         this.materials.set(tex,material)
       }
+      const lit=tex!=='shadow'&&tex!=='shine'
+      // A standalone compute pass costs more than a small direct draw.
+      // Compact only large material groups such as forests and city blocks.
+      if(items.length>=1536){
+        this.visibility.add(this,this.geometries[s],material,items,lit&&this.quality!=='low',lit)
+        continue
+      }
       const mesh=new T.InstancedMesh(this.geometries[s],material,items.length)
       items.forEach(({transform,color},i)=>{mesh.setMatrixAt(i,transform);mesh.setColorAt(i,color)})
-      mesh.receiveShadow=tex!=='shadow'&&tex!=='shine'
+      mesh.receiveShadow=lit
       mesh.castShadow=mesh.receiveShadow&&this.quality!=='low'
       mesh.computeBoundingSphere()
       this.add(mesh)
@@ -134,7 +140,6 @@ export class Scenery extends T.Group {
     const night=p.night,garage=p.id==='garage'
     const id=Math.floor(t*1000)
     const pick=(...s:string[])=>s[id%s.length]
-    this.sector=(kind==='tree'||kind==='boulder'||kind==='cactus')?Math.floor(x/520)+','+Math.floor(z/520):''
     const block=this.block.bind(this),bar=this.beam.bind(this),round=this.round.bind(this)
     const steel='#657684',black='#243142',yellow='#ffad1c',light='#ecf1eb'
     const metal='corrugated_iron_02'
@@ -145,13 +150,11 @@ export class Scenery extends T.Group {
       const crownWidth=coast?h*1.053:h*.50
       this.instance('crown',pick('#f3ffed','#d9ebda','#d5e4de','#a6c6bd'),x,y,z,crownWidth,h,crownWidth,species,turn.setFromAxisAngle(yUp,t*6))
       if(Math.abs(x)+Math.abs(z)<840)this.instance('shadow','#ffffff',x,base+.32,z,w*1.55,1,w*1.55,'shadow')
-      this.sector=''
       return
     }
     if(kind==='boulder'){
       const c=p.id==='canyon'?pick('#b87151','#a96645','#bb9477','#bd987e'):pick('#a49c8a','#776f60','#a5a397','#858471')
       this.instance('stone',c,x,y-h*.19,z,w*.86,h*.81,d*.89,'outcrop',turn.setFromEuler(new T.Euler(t,t*11,t*2)))
-      this.sector=''
       return
     }
     if(kind==='cactus'){
@@ -162,7 +165,6 @@ export class Scenery extends T.Group {
         block(color,x+s*.16*w,y1,z,.34*w,.18*w,.18*w)
         round(color,x+s*.32*w,y1+h*.12,z,w*.16,h*.29)
       }
-      this.sector=''
       return
     }
     if(kind!=='bridge'&&kind!=='beam'&&kind!=='pendant'&&base>=-.1&&h<110&&w>.4)this.instance('shadow','#ffffff',x,base+.018,z,w*1.73,1,d*1.69,'shadow')

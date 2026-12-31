@@ -2,6 +2,7 @@
 // Exercise the same game loop with a reproducible virtual clock. The
 // virtual timestep is independent of the measured wall clock and GPU.
 import {GPUTimer} from 'three/webgpu'
+import {readVisibility,checkTurns} from './visibility-check.mjs'
 import {Game} from '../src/view/game.ts'
 import {requestGpu} from '../src/view/gpu.ts'
 import {Inputs} from '../src/sim/input.ts'
@@ -14,7 +15,7 @@ import {prefs} from '../src/ui/common.ts'
 const quantile=(a,p)=>a.length?+a.slice().sort((a,b)=>a-b)[Math.floor((a.length-1)*p)].toFixed(3):null
 const summary=a=>({p50:quantile(a,.5),p95:quantile(a,.95),max:quantile(a,1)})
 const raf=()=>new Promise(requestAnimationFrame)
-export async function benchmark({siteId,cycles,width,height,trace=false,sampleEvery=6}){
+export async function benchmark({siteId,cycles,width,height,trace=false,sampleEvery=6,verify=false}){
   const place=placeById(siteId)
   const frame=frameById(place.indoor?'whoop3':'spark5')
   Object.assign(prefs,{quality:'high',air:true,assist:true,camera:'chase',hud:true,mode:'free',fps:false,frame:frame.id,place:siteId})
@@ -28,6 +29,20 @@ export async function benchmark({siteId,cycles,width,height,trace=false,sampleEv
   if(canvas.width!==width||canvas.height!==height)throw Error('Unexpected render size '+canvas.width+'×'+canvas.height)
   const timer=new GPUTimer(renderer)
   const jobs=[],gpu=[],cpu=[],intervals=[],calls=[],triangles=[]
+  // Nested measurement boundaries reuse the existing timestamp pairs.
+  // No transfers or synchronization are inserted between the passes.
+  const compactTimer=new GPUTimer(renderer),drawTimer=new GPUTimer(renderer)
+  const compact=[],gpuDraw=[]
+  const visibility=game.scene.cull.bind(game.scene)
+  let measuring=false
+  game.scene.cull=(renderer)=>{
+    if(measuring)compactTimer.begin()
+    visibility(renderer)
+    if(measuring){
+      jobs.push(compactTimer.end().then(r=>{if(r?.delta>0)compact.push(r.delta)}))
+      drawTimer.begin()
+    }
+  }
   let previous,first,last
   renderer.info.autoReset=false
   const warmup=60
@@ -52,15 +67,18 @@ export async function benchmark({siteId,cycles,width,height,trace=false,sampleEv
     if(tick===cycles){last=now;intervals.push(now-previous);break}
     if(tick>0)intervals.push(now-previous)
     previous=now
-    const measure=tick>=0&&sampleEvery>0&&tick%sampleEvery===0
-    if(measure)timer.begin()
+    measuring=tick>=0&&sampleEvery>0&&tick%sampleEvery===0
+    if(measuring)timer.begin()
     game.loop(1000+i*(1000/60))
     cancelAnimationFrame(game.frameHandle)
     const end=performance.now()
     if(!renderer.info.render.drawCalls)throw Error('No WebGPU draw commands in measured frame '+i)
     if(game.paused)throw Error('Unexpected scene pause at frame '+i+' '+game.ship.phase)
     if(tick>=0){
-      if(measure)jobs.push(timer.end().then(r=>{if(r?.delta>0)gpu.push(r.delta)}))
+      if(measuring){
+        jobs.push(timer.end().then(r=>{if(r?.delta>0)gpu.push(r.delta)}))
+        jobs.push(drawTimer.end().then(r=>{if(r?.delta>0)gpuDraw.push(r.delta)}))
+      }
       calls.push(renderer.info.render.drawCalls)
       triangles.push(renderer.info.render.triangles)
       cpu.push(end-now)
@@ -74,8 +92,9 @@ export async function benchmark({siteId,cycles,width,height,trace=false,sampleEv
     adapter:{vendor,architecture,description,isFallbackAdapter},fps:+(cycles*1000/(last-first)).toFixed(2),
     completedFps:+(cycles*1000/(drained-first)).toFixed(2),drainMs:+(drained-last).toFixed(2),
     frameMs:summary(intervals),cpuMs:summary(cpu),gpuMs:summary(gpu),gpuSamples:gpu.length,
-    drawCalls:summary(calls),triangles:summary(triangles),memoryMiB:Math.round(renderer.info.memory.total/(1024**2))}
-  if(trace)Object.assign(result,{raw:{gpu,cpu,intervals,calls,triangles}})
+    gpuCompactMs:summary(compact),gpuDrawMs:summary(gpuDraw),directDrawCalls:summary(calls),directTriangles:summary(triangles),lastIndirect:await readVisibility(game,verify),memoryMiB:Math.round(renderer.info.memory.total/(1024**2))}
+  if(verify)result.turns=await checkTurns(game)
+  if(trace)Object.assign(result,{raw:{gpu,gpuDraw,compact,cpu,intervals,calls,triangles}})
   game.dispose()
   return result
 }

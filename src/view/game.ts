@@ -104,6 +104,7 @@ export class Game {
     this.scene.environment=this.environment.texture
     this.camera.follow(this.ship,0,prefs,this.aiming)
     this.scene.update(this.camera,0)
+    this.scene.cull(this.renderer)
     await this.renderer.compileAsync(this.scene,this.camera)
     if(this.disposed)return
     if(this.scene.quality==='high'){
@@ -362,6 +363,7 @@ export class Game {
     const dt=this.last?clamp((now-this.last)/1000,0,.25):0
     this.last=now
     this.fly(dt)
+    this.scene.cull(this.renderer)
     if(this.lens)this.lens.render()
     else this.renderer.render(this.scene,this.camera)
     this.frames.submit(this.renderer.device.queue,now)
