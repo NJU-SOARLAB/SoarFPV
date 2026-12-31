@@ -75,6 +75,18 @@ export class Stage extends T.Scene {
     this.decor.finish()
     this.add(this.decor)
   }
+  // Batch transforms are immutable. Instance buffers, wind-deformed
+  // vertices, turbine pivots and the active aircraft still update normally.
+  freezeScenery(){
+    for(const group of [this.decor,this.library]){
+      group.updateMatrixWorld(true)
+      for(const obj of group.children){
+        if(!(obj instanceof T.Mesh))continue
+        obj.matrixAutoUpdate=false
+        obj.matrixWorldAutoUpdate=false
+      }
+    }
+  }
   update(camera:T.PerspectiveCamera,dt:number,goal=0,clock=0){
     const p=camera.position
     this.origin.copy(p)
@@ -130,6 +142,7 @@ export async function preview(canvas:HTMLCanvasElement,site:Site) {
   camera.lookAt(...look)
   scene.update(camera,0)
   await scene.assets.ready()
+  scene.freezeScenery()
   scene.update(camera,0)
   scene.cull(renderer)
   await renderer.compileAsync(scene,camera)

@@ -1,5 +1,5 @@
 import {AssetError} from '../ui/errors'
-import * as T from 'three'
+import * as T from 'three/webgpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Prop } from '../world/objects'
 import type { Site } from '../world/site'
@@ -85,12 +85,16 @@ export class Library extends T.Group {
   private batches=new Map<string,Batch>()
   private last=new T.Vector3(Infinity,Infinity,Infinity)
   private expired=false
+  // Fixed vertex/index buffers and GPU-written draw counts are safe to
+  // record. Other materials and the foliage shadow pass stay unbundled.
+  readonly rocks=new T.BundleGroup()
   private readonly rockIds=new Set<string>()
   private indexData?:Promise<Record<string,[number[],number[]]>>
   constructor(readonly site:Site,readonly quality:Quality,private visibility:Visibility,private assets:Resources) {
     super()
     for(const prop of site.props)this.collect(prop)
     this.extras()
+    if(this.rockIds.size)this.add(this.rocks)
     for(const [name,batch] of this.batches)assets.add(this.load(name,batch))
   }
   private addModel(id:string,x:number,y:number,z:number,w:number,h:number,d:number,yaw=0,distance=230,variation=1,budget=256){
@@ -231,7 +235,7 @@ export class Library extends T.Group {
       const geo=i===0?source:source.clone().setIndex(indices[i-1])
       // All tiers deliberately use the same bounds and transforms. Their
       // distance tests are mutually exclusive in both the sun and main view.
-      this.visibility.add(this,geo,mesh.material as T.Material,items,this.quality!=='low'&&i<2,true,{min:distances[i],max:distances[i+1]})
+      this.visibility.add(this.rocks,geo,mesh.material as T.Material,items,this.quality!=='low'&&i<2,true,{min:distances[i],max:distances[i+1]})
       if(i)geo.dispose()
     }
     source.dispose()

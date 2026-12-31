@@ -106,6 +106,7 @@ export class Game {
       if(!this.disposed)progress?.(tr('加载模型与材质'),done,total)
     })])
     if(this.disposed)return
+    this.scene.freezeScenery()
     progress?.(tr('编译 WebGPU 着色器'))
     this.environment=environment(this.renderer)
     this.scene.environment=this.environment.texture

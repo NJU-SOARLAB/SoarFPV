@@ -9,6 +9,7 @@ const wind=new T.Vector3()
 // raises the tail and convects ripples away from the mouth. The flight
 // model, wind arrow and cloth query the same gust field in world space.
 export class Windsock extends T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>{
+  private calm=false
   private positions=new T.BufferAttribute(new Float32Array((rows+1)*stride*3),3).setUsage(T.DynamicDrawUsage)
   private normals=new T.BufferAttribute(new Float32Array((rows+1)*stride*3),3).setUsage(T.DynamicDrawUsage)
   constructor(private site:Site,x:number,y:number,z:number){
@@ -34,6 +35,8 @@ export class Windsock extends T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>{
     this.pose(0)
   }
   pose(time:number){
+    if(this.calm&&this.site.windSpeed===0)return
+    this.calm=this.site.windSpeed===0
     this.site.windAt(this.position,time,wind)
     const speed=Math.hypot(wind.x,wind.z)
     const bearing=speed>.001?Math.atan2(wind.z,wind.x):0

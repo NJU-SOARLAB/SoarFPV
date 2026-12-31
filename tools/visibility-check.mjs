@@ -70,6 +70,19 @@ export async function readVisibility(game,deep=false){
 export async function checkTurns(game){
   const seen=[]
   const {camera,scene,renderer}=game
+  const bundle=scene.library.rocks
+  const read=document.createElement('canvas')
+  read.width=game.canvas.width;read.height=game.canvas.height
+  const copy=read.getContext('2d',{willReadFrequently:true})
+  const pixels=async enabled=>{
+    bundle.isBundleGroup=enabled
+    game.lens.render()
+    await new Promise(requestAnimationFrame)
+    game.lens.render()
+    copy.drawImage(game.canvas,0,0)
+    return copy.getImageData(0,0,read.width,read.height).data
+  }
+  let peak=0,mean=0,frames=0,over3=0,stablePeak=0
   for(let i=0;i<5;i++){
     camera.rotation.set(-.17,i*1.42,i*.07,'YXZ')
     camera.position.x+=scene.site.indoor?1:100
@@ -78,7 +91,27 @@ export async function checkTurns(game){
     scene.cull(renderer)
     const counts=await readVisibility(game,true)
     seen.push(counts.camera)
+    if(bundle.children.length){
+      // Run both render paths on the same GPU buffers. Do not advance
+      // physics, camera, lighting or water between the two samples.
+      const bundled=await pixels(true)
+      const direct=await pixels(false)
+      const repeat=await pixels(false)
+      let error=0,changed=0
+      for(let j=0;j<direct.length;j++){
+        const d=Math.abs(bundled[j]-direct[j])
+        error+=d;peak=Math.max(peak,d)
+        stablePeak=Math.max(stablePeak,Math.abs(direct[j]-repeat[j]))
+        if(d>3)changed++
+      }
+      mean=Math.max(mean,error/direct.length)
+      over3=Math.max(over3,changed/direct.length)
+      frames++
+      bundle.isBundleGroup=true
+    }
   }
   if(seen[0]>0&&new Set(seen).size===1)throw Error('Camera turns did not change visibility')
-  return seen
+  // Measure edge rounding separately from changes over a visible area.
+  if(over3>.00001||mean>.0002)throw Error('Render bundle pixel mismatch '+JSON.stringify({peak,over3,mean,stablePeak,frames}))
+  return {camera:seen,bundlePixels:{peak,over3,mean,stablePeak,frames}}
 }
