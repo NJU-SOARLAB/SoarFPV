@@ -1,0 +1,2726 @@
+[
+  {
+    "revision": "028e3ef7dd55631e5846f29b49293388117ff1cb",
+    "scenario": "Shared host under concurrent CPU load",
+    "gpu": "NVIDIA RTX5880-Ada-24Q",
+    "driver": "570.172.18",
+    "paced": {
+      "browser": "156.0.8078.4",
+      "unpaced": false,
+      "runs": [
+        {
+          "site": "hangar",
+          "frame": "whoop3",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 240,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 55.39,
+          "completedFps": 55.39,
+          "drainMs": 0.3,
+          "frameMs": {
+            "p50": 16.7,
+            "p95": 26.3,
+            "max": 87.3
+          },
+          "cpuMs": {
+            "p50": 3,
+            "p95": 3.4,
+            "max": 4.2
+          },
+          "gpuMs": {
+            "p50": 4.706,
+            "p95": 8.073,
+            "max": 8.403
+          },
+          "gpuSamples": 40,
+          "gpuCompactMs": {
+            "p50": null,
+            "p95": null,
+            "max": null
+          },
+          "gpuDrawMs": {
+            "p50": 4.706,
+            "p95": 8.073,
+            "max": 8.403
+          },
+          "directDrawCalls": {
+            "p50": 78,
+            "p95": 80,
+            "max": 80
+          },
+          "directTriangles": {
+            "p50": 806594,
+            "p95": 824979,
+            "max": 829927
+          },
+          "lastIndirect": {
+            "batches": 0,
+            "draws": 0,
+            "testedInstances": 0,
+            "camera": 0,
+            "shadow": 0,
+            "triangles": 0
+          },
+          "memoryMiB": 473,
+          "turns": {
+            "camera": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "bundlePixels": {
+              "peak": 0,
+              "over3": 0,
+              "mean": 0,
+              "stablePeak": 0,
+              "frames": 0
+            }
+          }
+        },
+        {
+          "site": "field",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 240,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 42.73,
+          "completedFps": 42.63,
+          "drainMs": 13.6,
+          "frameMs": {
+            "p50": 17.2,
+            "p95": 41.4,
+            "max": 68.7
+          },
+          "cpuMs": {
+            "p50": 4.3,
+            "p95": 12.6,
+            "max": 27.7
+          },
+          "gpuMs": {
+            "p50": 12.467,
+            "p95": 18.066,
+            "max": 24.962
+          },
+          "gpuSamples": 40,
+          "gpuCompactMs": {
+            "p50": 0.085,
+            "p95": 0.091,
+            "max": 0.092
+          },
+          "gpuDrawMs": {
+            "p50": 5.306,
+            "p95": 8.402,
+            "max": 9.604
+          },
+          "directDrawCalls": {
+            "p50": 102,
+            "p95": 109,
+            "max": 109
+          },
+          "directTriangles": {
+            "p50": 1923805,
+            "p95": 1982839,
+            "max": 2000324
+          },
+          "lastIndirect": {
+            "batches": 9,
+            "draws": 16,
+            "testedInstances": 30453,
+            "camera": 5587,
+            "shadow": 2140,
+            "triangles": 386806
+          },
+          "memoryMiB": 973,
+          "turns": {
+            "camera": [
+              5525,
+              7868,
+              6610,
+              1255,
+              1672
+            ],
+            "bundlePixels": {
+              "peak": 23,
+              "over3": 3.616898148148148e-07,
+              "mean": 6.872106481481481e-06,
+              "stablePeak": 0,
+              "frames": 5
+            }
+          }
+        },
+        {
+          "site": "sierra",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 240,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 39.24,
+          "completedFps": 39.11,
+          "drainMs": 19,
+          "frameMs": {
+            "p50": 24.3,
+            "p95": 42.3,
+            "max": 108.5
+          },
+          "cpuMs": {
+            "p50": 5.5,
+            "p95": 10.9,
+            "max": 36.2
+          },
+          "gpuMs": {
+            "p50": 13.707,
+            "p95": 24.492,
+            "max": 37.489
+          },
+          "gpuSamples": 40,
+          "gpuCompactMs": {
+            "p50": 0.085,
+            "p95": 0.09,
+            "max": 2.193
+          },
+          "gpuDrawMs": {
+            "p50": 5.204,
+            "p95": 15.138,
+            "max": 28.088
+          },
+          "directDrawCalls": {
+            "p50": 100,
+            "p95": 107,
+            "max": 108
+          },
+          "directTriangles": {
+            "p50": 2073984,
+            "p95": 2168690,
+            "max": 2185496
+          },
+          "lastIndirect": {
+            "batches": 9,
+            "draws": 16,
+            "testedInstances": 25178,
+            "camera": 4811,
+            "shadow": 2201,
+            "triangles": 352098
+          },
+          "memoryMiB": 985,
+          "turns": {
+            "camera": [
+              4178,
+              6422,
+              5729,
+              462,
+              0
+            ],
+            "bundlePixels": {
+              "peak": 0,
+              "over3": 0,
+              "mean": 0,
+              "stablePeak": 0,
+              "frames": 5
+            }
+          }
+        },
+        {
+          "site": "docks",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 240,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 37.89,
+          "completedFps": 37.8,
+          "drainMs": 15.2,
+          "frameMs": {
+            "p50": 23.5,
+            "p95": 45.1,
+            "max": 150
+          },
+          "cpuMs": {
+            "p50": 4.9,
+            "p95": 10.3,
+            "max": 16
+          },
+          "gpuMs": {
+            "p50": 13.071,
+            "p95": 21.663,
+            "max": 34.154
+          },
+          "gpuSamples": 40,
+          "gpuCompactMs": {
+            "p50": 0.014,
+            "p95": 0.016,
+            "max": 0.016
+          },
+          "gpuDrawMs": {
+            "p50": 4.992,
+            "p95": 8.539,
+            "max": 18.469
+          },
+          "directDrawCalls": {
+            "p50": 88,
+            "p95": 90,
+            "max": 91
+          },
+          "directTriangles": {
+            "p50": 1595613,
+            "p95": 1672880,
+            "max": 1694074
+          },
+          "lastIndirect": {
+            "batches": 1,
+            "draws": 2,
+            "testedInstances": 22596,
+            "camera": 1168,
+            "shadow": 10141,
+            "triangles": 135708
+          },
+          "memoryMiB": 830,
+          "turns": {
+            "camera": [
+              6796,
+              12301,
+              5393,
+              228,
+              188
+            ],
+            "bundlePixels": {
+              "peak": 0,
+              "over3": 0,
+              "mean": 0,
+              "stablePeak": 0,
+              "frames": 0
+            }
+          }
+        },
+        {
+          "site": "garage",
+          "frame": "whoop3",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 240,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 46.76,
+          "completedFps": 46.6,
+          "drainMs": 16.8,
+          "frameMs": {
+            "p50": 17.7,
+            "p95": 34.7,
+            "max": 68.4
+          },
+          "cpuMs": {
+            "p50": 3,
+            "p95": 7.9,
+            "max": 23.2
+          },
+          "gpuMs": {
+            "p50": 4.548,
+            "p95": 14.884,
+            "max": 27.669
+          },
+          "gpuSamples": 40,
+          "gpuCompactMs": {
+            "p50": null,
+            "p95": null,
+            "max": null
+          },
+          "gpuDrawMs": {
+            "p50": 4.548,
+            "p95": 14.884,
+            "max": 27.669
+          },
+          "directDrawCalls": {
+            "p50": 53,
+            "p95": 54,
+            "max": 54
+          },
+          "directTriangles": {
+            "p50": 853452,
+            "p95": 940830,
+            "max": 956828
+          },
+          "lastIndirect": {
+            "batches": 0,
+            "draws": 0,
+            "testedInstances": 0,
+            "camera": 0,
+            "shadow": 0,
+            "triangles": 0
+          },
+          "memoryMiB": 203,
+          "turns": {
+            "camera": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "bundlePixels": {
+              "peak": 0,
+              "over3": 0,
+              "mean": 0,
+              "stablePeak": 0,
+              "frames": 0
+            }
+          }
+        },
+        {
+          "site": "canyon",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 240,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 36.53,
+          "completedFps": 36.52,
+          "drainMs": 0.5,
+          "frameMs": {
+            "p50": 25,
+            "p95": 51.9,
+            "max": 111.7
+          },
+          "cpuMs": {
+            "p50": 5.7,
+            "p95": 11.4,
+            "max": 17.3
+          },
+          "gpuMs": {
+            "p50": 13.257,
+            "p95": 33.126,
+            "max": 63.149
+          },
+          "gpuSamples": 40,
+          "gpuCompactMs": {
+            "p50": 0.11,
+            "p95": 0.116,
+            "max": 2.264
+          },
+          "gpuDrawMs": {
+            "p50": 5.318,
+            "p95": 12.391,
+            "max": 16.737
+          },
+          "directDrawCalls": {
+            "p50": 88,
+            "p95": 89,
+            "max": 89
+          },
+          "directTriangles": {
+            "p50": 1718033,
+            "p95": 1854804,
+            "max": 1882110
+          },
+          "lastIndirect": {
+            "batches": 12,
+            "draws": 20,
+            "testedInstances": 14859,
+            "camera": 1108,
+            "shadow": 326,
+            "triangles": 1017739
+          },
+          "memoryMiB": 928,
+          "turns": {
+            "camera": [
+              1029,
+              1574,
+              1026,
+              380,
+              428
+            ],
+            "bundlePixels": {
+              "peak": 0,
+              "over3": 0,
+              "mean": 0,
+              "stablePeak": 0,
+              "frames": 5
+            }
+          }
+        },
+        {
+          "site": "islands",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 240,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 41.19,
+          "completedFps": 41.09,
+          "drainMs": 13.1,
+          "frameMs": {
+            "p50": 21.5,
+            "p95": 40.4,
+            "max": 58.7
+          },
+          "cpuMs": {
+            "p50": 6.7,
+            "p95": 12,
+            "max": 24.4
+          },
+          "gpuMs": {
+            "p50": 13.557,
+            "p95": 24.745,
+            "max": 29.242
+          },
+          "gpuSamples": 40,
+          "gpuCompactMs": {
+            "p50": 0.075,
+            "p95": 0.095,
+            "max": 2.226
+          },
+          "gpuDrawMs": {
+            "p50": 5.251,
+            "p95": 12.441,
+            "max": 14.879
+          },
+          "directDrawCalls": {
+            "p50": 105,
+            "p95": 109,
+            "max": 109
+          },
+          "directTriangles": {
+            "p50": 1975239,
+            "p95": 2069322,
+            "max": 2081965
+          },
+          "lastIndirect": {
+            "batches": 8,
+            "draws": 14,
+            "testedInstances": 9738,
+            "camera": 3568,
+            "shadow": 786,
+            "triangles": 567242
+          },
+          "memoryMiB": 1012,
+          "turns": {
+            "camera": [
+              3387,
+              3415,
+              1099,
+              323,
+              506
+            ],
+            "bundlePixels": {
+              "peak": 0,
+              "over3": 0,
+              "mean": 0,
+              "stablePeak": 0,
+              "frames": 5
+            }
+          }
+        },
+        {
+          "site": "metro",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 240,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 40.45,
+          "completedFps": 40.36,
+          "drainMs": 12.9,
+          "frameMs": {
+            "p50": 21.2,
+            "p95": 38.7,
+            "max": 86.9
+          },
+          "cpuMs": {
+            "p50": 5.5,
+            "p95": 10.2,
+            "max": 14.7
+          },
+          "gpuMs": {
+            "p50": 12.579,
+            "p95": 20.764,
+            "max": 46.468
+          },
+          "gpuSamples": 40,
+          "gpuCompactMs": {
+            "p50": 0.041,
+            "p95": 0.045,
+            "max": 2.176
+          },
+          "gpuDrawMs": {
+            "p50": 4.87,
+            "p95": 11.443,
+            "max": 13.188
+          },
+          "directDrawCalls": {
+            "p50": 91,
+            "p95": 92,
+            "max": 92
+          },
+          "directTriangles": {
+            "p50": 2577621,
+            "p95": 2644866,
+            "max": 2684481
+          },
+          "lastIndirect": {
+            "batches": 4,
+            "draws": 6,
+            "testedInstances": 26731,
+            "camera": 6716,
+            "shadow": 903,
+            "triangles": 108256
+          },
+          "memoryMiB": 719,
+          "turns": {
+            "camera": [
+              6337,
+              10373,
+              6618,
+              1314,
+              1503
+            ],
+            "bundlePixels": {
+              "peak": 0,
+              "over3": 0,
+              "mean": 0,
+              "stablePeak": 0,
+              "frames": 0
+            }
+          }
+        }
+      ]
+    },
+    "unpaced": {
+      "browser": "156.0.8078.4",
+      "unpaced": true,
+      "runs": [
+        {
+          "site": "hangar",
+          "frame": "whoop3",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 300,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 38.33,
+          "completedFps": 38.29,
+          "drainMs": 6.5,
+          "frameMs": {
+            "p50": 24.3,
+            "p95": 45.7,
+            "max": 64.5
+          },
+          "cpuMs": {
+            "p50": 4.7,
+            "p95": 8.5,
+            "max": 27.8
+          },
+          "gpuMs": {
+            "p50": 4.78,
+            "p95": 12.542,
+            "max": 13.61
+          },
+          "gpuSamples": 50,
+          "gpuCompactMs": {
+            "p50": null,
+            "p95": null,
+            "max": null
+          },
+          "gpuDrawMs": {
+            "p50": 4.78,
+            "p95": 12.542,
+            "max": 13.61
+          },
+          "directDrawCalls": {
+            "p50": 78,
+            "p95": 83,
+            "max": 83
+          },
+          "directTriangles": {
+            "p50": 810411,
+            "p95": 891104,
+            "max": 891104
+          },
+          "lastIndirect": {
+            "batches": 0,
+            "draws": 0,
+            "testedInstances": 0,
+            "camera": 0,
+            "shadow": 0,
+            "triangles": 0
+          },
+          "memoryMiB": 473
+        },
+        {
+          "site": "field",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 300,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 35.25,
+          "completedFps": 35.25,
+          "drainMs": 0.4,
+          "frameMs": {
+            "p50": 26.3,
+            "p95": 49.3,
+            "max": 92.3
+          },
+          "cpuMs": {
+            "p50": 6.5,
+            "p95": 12.4,
+            "max": 31.1
+          },
+          "gpuMs": {
+            "p50": 16.296,
+            "p95": 26.292,
+            "max": 55.011
+          },
+          "gpuSamples": 50,
+          "gpuCompactMs": {
+            "p50": 0.083,
+            "p95": 0.091,
+            "max": 2.33
+          },
+          "gpuDrawMs": {
+            "p50": 5.341,
+            "p95": 12.904,
+            "max": 17.069
+          },
+          "directDrawCalls": {
+            "p50": 101,
+            "p95": 109,
+            "max": 109
+          },
+          "directTriangles": {
+            "p50": 1919005,
+            "p95": 1977534,
+            "max": 2000324
+          },
+          "lastIndirect": {
+            "batches": 9,
+            "draws": 16,
+            "testedInstances": 30453,
+            "camera": 5946,
+            "shadow": 2117,
+            "triangles": 400126
+          },
+          "memoryMiB": 973
+        },
+        {
+          "site": "sierra",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 300,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 34.13,
+          "completedFps": 34.04,
+          "drainMs": 25,
+          "frameMs": {
+            "p50": 26.7,
+            "p95": 48,
+            "max": 93.7
+          },
+          "cpuMs": {
+            "p50": 5.6,
+            "p95": 10.4,
+            "max": 13.6
+          },
+          "gpuMs": {
+            "p50": 16.374,
+            "p95": 26.251,
+            "max": 31.622
+          },
+          "gpuSamples": 50,
+          "gpuCompactMs": {
+            "p50": 0.084,
+            "p95": 0.088,
+            "max": 2.398
+          },
+          "gpuDrawMs": {
+            "p50": 6.014,
+            "p95": 16.755,
+            "max": 18.879
+          },
+          "directDrawCalls": {
+            "p50": 100,
+            "p95": 107,
+            "max": 108
+          },
+          "directTriangles": {
+            "p50": 2090493,
+            "p95": 2167335,
+            "max": 2185496
+          },
+          "lastIndirect": {
+            "batches": 9,
+            "draws": 16,
+            "testedInstances": 25178,
+            "camera": 4636,
+            "shadow": 2225,
+            "triangles": 354182
+          },
+          "memoryMiB": 985
+        },
+        {
+          "site": "docks",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 300,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 36.69,
+          "completedFps": 36.64,
+          "drainMs": 10.2,
+          "frameMs": {
+            "p50": 24.7,
+            "p95": 46.4,
+            "max": 56.2
+          },
+          "cpuMs": {
+            "p50": 4.7,
+            "p95": 8.8,
+            "max": 17.5
+          },
+          "gpuMs": {
+            "p50": 13.242,
+            "p95": 23.554,
+            "max": 46.59
+          },
+          "gpuSamples": 50,
+          "gpuCompactMs": {
+            "p50": 0.015,
+            "p95": 0.016,
+            "max": 0.024
+          },
+          "gpuDrawMs": {
+            "p50": 4.942,
+            "p95": 8.413,
+            "max": 16.336
+          },
+          "directDrawCalls": {
+            "p50": 88,
+            "p95": 90,
+            "max": 91
+          },
+          "directTriangles": {
+            "p50": 1611333,
+            "p95": 1672043,
+            "max": 1694074
+          },
+          "lastIndirect": {
+            "batches": 1,
+            "draws": 2,
+            "testedInstances": 22596,
+            "camera": 4717,
+            "shadow": 10990,
+            "triangles": 188484
+          },
+          "memoryMiB": 830
+        },
+        {
+          "site": "garage",
+          "frame": "whoop3",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 300,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 39.26,
+          "completedFps": 39.2,
+          "drainMs": 10.9,
+          "frameMs": {
+            "p50": 23.9,
+            "p95": 43.8,
+            "max": 84.3
+          },
+          "cpuMs": {
+            "p50": 3,
+            "p95": 7.9,
+            "max": 13.2
+          },
+          "gpuMs": {
+            "p50": 5.44,
+            "p95": 16.89,
+            "max": 29.277
+          },
+          "gpuSamples": 50,
+          "gpuCompactMs": {
+            "p50": null,
+            "p95": null,
+            "max": null
+          },
+          "gpuDrawMs": {
+            "p50": 5.44,
+            "p95": 16.89,
+            "max": 29.277
+          },
+          "directDrawCalls": {
+            "p50": 53,
+            "p95": 55,
+            "max": 56
+          },
+          "directTriangles": {
+            "p50": 882840,
+            "p95": 955336,
+            "max": 965134
+          },
+          "lastIndirect": {
+            "batches": 0,
+            "draws": 0,
+            "testedInstances": 0,
+            "camera": 0,
+            "shadow": 0,
+            "triangles": 0
+          },
+          "memoryMiB": 203
+        },
+        {
+          "site": "canyon",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 300,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 37.53,
+          "completedFps": 37.49,
+          "drainMs": 8.8,
+          "frameMs": {
+            "p50": 25.8,
+            "p95": 45.8,
+            "max": 79.6
+          },
+          "cpuMs": {
+            "p50": 5.8,
+            "p95": 11.3,
+            "max": 17.8
+          },
+          "gpuMs": {
+            "p50": 14,
+            "p95": 24.898,
+            "max": 33.244
+          },
+          "gpuSamples": 50,
+          "gpuCompactMs": {
+            "p50": 0.109,
+            "p95": 0.11,
+            "max": 0.118
+          },
+          "gpuDrawMs": {
+            "p50": 4.812,
+            "p95": 12.35,
+            "max": 20.663
+          },
+          "directDrawCalls": {
+            "p50": 88,
+            "p95": 89,
+            "max": 89
+          },
+          "directTriangles": {
+            "p50": 1728210,
+            "p95": 1852383,
+            "max": 1882110
+          },
+          "lastIndirect": {
+            "batches": 12,
+            "draws": 20,
+            "testedInstances": 14859,
+            "camera": 1131,
+            "shadow": 345,
+            "triangles": 1071411
+          },
+          "memoryMiB": 928
+        },
+        {
+          "site": "islands",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 300,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 38.35,
+          "completedFps": 38.32,
+          "drainMs": 6,
+          "frameMs": {
+            "p50": 25.6,
+            "p95": 45.9,
+            "max": 97.2
+          },
+          "cpuMs": {
+            "p50": 6.2,
+            "p95": 12.2,
+            "max": 57.2
+          },
+          "gpuMs": {
+            "p50": 12.911,
+            "p95": 21.802,
+            "max": 78.201
+          },
+          "gpuSamples": 50,
+          "gpuCompactMs": {
+            "p50": 0.075,
+            "p95": 0.076,
+            "max": 2.238
+          },
+          "gpuDrawMs": {
+            "p50": 5.142,
+            "p95": 12.367,
+            "max": 67.148
+          },
+          "directDrawCalls": {
+            "p50": 105,
+            "p95": 109,
+            "max": 110
+          },
+          "directTriangles": {
+            "p50": 1986217,
+            "p95": 2062721,
+            "max": 2081965
+          },
+          "lastIndirect": {
+            "batches": 8,
+            "draws": 14,
+            "testedInstances": 9738,
+            "camera": 3823,
+            "shadow": 792,
+            "triangles": 600189
+          },
+          "memoryMiB": 1012
+        },
+        {
+          "site": "metro",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 300,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 42.26,
+          "completedFps": 42.23,
+          "drainMs": 5.5,
+          "frameMs": {
+            "p50": 20.9,
+            "p95": 51.8,
+            "max": 88
+          },
+          "cpuMs": {
+            "p50": 2.9,
+            "p95": 10.5,
+            "max": 57.1
+          },
+          "gpuMs": {
+            "p50": 11.185,
+            "p95": 33.161,
+            "max": 40.563
+          },
+          "gpuSamples": 50,
+          "gpuCompactMs": {
+            "p50": 0.041,
+            "p95": 0.042,
+            "max": 0.042
+          },
+          "gpuDrawMs": {
+            "p50": 4.387,
+            "p95": 12.923,
+            "max": 18.312
+          },
+          "directDrawCalls": {
+            "p50": 91,
+            "p95": 92,
+            "max": 93
+          },
+          "directTriangles": {
+            "p50": 2591110,
+            "p95": 2684043,
+            "max": 2705738
+          },
+          "lastIndirect": {
+            "batches": 4,
+            "draws": 6,
+            "testedInstances": 26731,
+            "camera": 6987,
+            "shadow": 850,
+            "triangles": 111544
+          },
+          "memoryMiB": 719
+        }
+      ]
+    }
+  },
+  {
+    "revision": "6717c1fab5e567a8bc2c8a211e31ea865863d39e",
+    "scenario": "Preceding revision with updated light filter and forest placement",
+    "gpu": "NVIDIA RTX5880-Ada-24Q",
+    "driver": "570.172.18",
+    "paced": {
+      "browser": "156.0.8078.4",
+      "unpaced": false,
+      "runs": [
+        {
+          "site": "hangar",
+          "frame": "whoop3",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 240,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 57.15,
+          "completedFps": 57.1,
+          "drainMs": 3.5,
+          "frameMs": {
+            "p50": 16.7,
+            "p95": 19.5,
+            "max": 50
+          },
+          "cpuMs": {
+            "p50": 2.4,
+            "p95": 3.1,
+            "max": 3.9
+          },
+          "gpuMs": {
+            "p50": 4.385,
+            "p95": 6.785,
+            "max": 11.884
+          },
+          "gpuSamples": 40,
+          "gpuCompactMs": {
+            "p50": null,
+            "p95": null,
+            "max": null
+          },
+          "gpuDrawMs": {
+            "p50": 4.385,
+            "p95": 6.785,
+            "max": 11.884
+          },
+          "directDrawCalls": {
+            "p50": 78,
+            "p95": 80,
+            "max": 80
+          },
+          "directTriangles": {
+            "p50": 806594,
+            "p95": 824979,
+            "max": 829927
+          },
+          "lastIndirect": {
+            "batches": 0,
+            "draws": 0,
+            "testedInstances": 0,
+            "camera": 0,
+            "shadow": 0,
+            "triangles": 0
+          },
+          "memoryMiB": 473,
+          "turns": {
+            "camera": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "bundlePixels": {
+              "peak": 0,
+              "over3": 0,
+              "mean": 0,
+              "stablePeak": 0,
+              "frames": 0
+            }
+          }
+        },
+        {
+          "site": "field",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 240,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 48.98,
+          "completedFps": 48.86,
+          "drainMs": 12,
+          "frameMs": {
+            "p50": 16.7,
+            "p95": 37.3,
+            "max": 138.1
+          },
+          "cpuMs": {
+            "p50": 3.1,
+            "p95": 4.1,
+            "max": 8.8
+          },
+          "gpuMs": {
+            "p50": 12.022,
+            "p95": 25.724,
+            "max": 41.115
+          },
+          "gpuSamples": 40,
+          "gpuCompactMs": {
+            "p50": 0.086,
+            "p95": 0.094,
+            "max": 0.135
+          },
+          "gpuDrawMs": {
+            "p50": 5.027,
+            "p95": 13.202,
+            "max": 17.238
+          },
+          "directDrawCalls": {
+            "p50": 102,
+            "p95": 109,
+            "max": 109
+          },
+          "directTriangles": {
+            "p50": 1928029,
+            "p95": 1987063,
+            "max": 2004548
+          },
+          "lastIndirect": {
+            "batches": 9,
+            "draws": 16,
+            "testedInstances": 30453,
+            "camera": 5587,
+            "shadow": 2140,
+            "triangles": 386806
+          },
+          "memoryMiB": 973,
+          "turns": {
+            "camera": [
+              5525,
+              7868,
+              6610,
+              1255,
+              1672
+            ],
+            "bundlePixels": {
+              "peak": 23,
+              "over3": 3.616898148148148e-07,
+              "mean": 6.872106481481481e-06,
+              "stablePeak": 0,
+              "frames": 5
+            }
+          }
+        },
+        {
+          "site": "sierra",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 240,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 50,
+          "completedFps": 49.99,
+          "drainMs": 0.7,
+          "frameMs": {
+            "p50": 16.7,
+            "p95": 31,
+            "max": 478.5
+          },
+          "cpuMs": {
+            "p50": 3,
+            "p95": 4,
+            "max": 5.1
+          },
+          "gpuMs": {
+            "p50": 11.806,
+            "p95": 12.892,
+            "max": 42.381
+          },
+          "gpuSamples": 40,
+          "gpuCompactMs": {
+            "p50": 0.088,
+            "p95": 0.095,
+            "max": 2.199
+          },
+          "gpuDrawMs": {
+            "p50": 4.77,
+            "p95": 7.229,
+            "max": 9.16
+          },
+          "directDrawCalls": {
+            "p50": 100,
+            "p95": 107,
+            "max": 108
+          },
+          "directTriangles": {
+            "p50": 2078208,
+            "p95": 2172914,
+            "max": 2189720
+          },
+          "lastIndirect": {
+            "batches": 9,
+            "draws": 16,
+            "testedInstances": 63368,
+            "camera": 19481,
+            "shadow": 2664,
+            "triangles": 563282
+          },
+          "memoryMiB": 994,
+          "turns": {
+            "camera": [
+              17683,
+              11645,
+              23621,
+              1449,
+              0
+            ],
+            "bundlePixels": {
+              "peak": 0,
+              "over3": 0,
+              "mean": 0,
+              "stablePeak": 0,
+              "frames": 5
+            }
+          }
+        },
+        {
+          "site": "docks",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 240,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 49.32,
+          "completedFps": 49.21,
+          "drainMs": 10.8,
+          "frameMs": {
+            "p50": 16.7,
+            "p95": 33.8,
+            "max": 144.6
+          },
+          "cpuMs": {
+            "p50": 2.5,
+            "p95": 3.1,
+            "max": 4.9
+          },
+          "gpuMs": {
+            "p50": 11.628,
+            "p95": 25.309,
+            "max": 72.699
+          },
+          "gpuSamples": 40,
+          "gpuCompactMs": {
+            "p50": 0.015,
+            "p95": 0.017,
+            "max": 0.018
+          },
+          "gpuDrawMs": {
+            "p50": 4.583,
+            "p95": 12.591,
+            "max": 29.727
+          },
+          "directDrawCalls": {
+            "p50": 88,
+            "p95": 90,
+            "max": 91
+          },
+          "directTriangles": {
+            "p50": 1595613,
+            "p95": 1672880,
+            "max": 1694074
+          },
+          "lastIndirect": {
+            "batches": 1,
+            "draws": 2,
+            "testedInstances": 22772,
+            "camera": 1261,
+            "shadow": 10314,
+            "triangles": 138900
+          },
+          "memoryMiB": 830,
+          "turns": {
+            "camera": [
+              6800,
+              12477,
+              5393,
+              228,
+              188
+            ],
+            "bundlePixels": {
+              "peak": 0,
+              "over3": 0,
+              "mean": 0,
+              "stablePeak": 0,
+              "frames": 0
+            }
+          }
+        },
+        {
+          "site": "garage",
+          "frame": "whoop3",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 240,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 56.92,
+          "completedFps": 56.89,
+          "drainMs": 1.8,
+          "frameMs": {
+            "p50": 16.7,
+            "p95": 17,
+            "max": 78.2
+          },
+          "cpuMs": {
+            "p50": 2,
+            "p95": 2.6,
+            "max": 3.4
+          },
+          "gpuMs": {
+            "p50": 4.259,
+            "p95": 4.992,
+            "max": 5.037
+          },
+          "gpuSamples": 40,
+          "gpuCompactMs": {
+            "p50": null,
+            "p95": null,
+            "max": null
+          },
+          "gpuDrawMs": {
+            "p50": 4.259,
+            "p95": 4.992,
+            "max": 5.037
+          },
+          "directDrawCalls": {
+            "p50": 53,
+            "p95": 54,
+            "max": 54
+          },
+          "directTriangles": {
+            "p50": 853452,
+            "p95": 940830,
+            "max": 956828
+          },
+          "lastIndirect": {
+            "batches": 0,
+            "draws": 0,
+            "testedInstances": 0,
+            "camera": 0,
+            "shadow": 0,
+            "triangles": 0
+          },
+          "memoryMiB": 204,
+          "turns": {
+            "camera": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "bundlePixels": {
+              "peak": 0,
+              "over3": 0,
+              "mean": 0,
+              "stablePeak": 0,
+              "frames": 0
+            }
+          }
+        },
+        {
+          "site": "canyon",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 240,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 39.45,
+          "completedFps": 39.44,
+          "drainMs": 1.6,
+          "frameMs": {
+            "p50": 16.8,
+            "p95": 40.2,
+            "max": 83.5
+          },
+          "cpuMs": {
+            "p50": 2.8,
+            "p95": 3.4,
+            "max": 4.7
+          },
+          "gpuMs": {
+            "p50": 21.261,
+            "p95": 44.469,
+            "max": 67.894
+          },
+          "gpuSamples": 40,
+          "gpuCompactMs": {
+            "p50": 0.12,
+            "p95": 0.188,
+            "max": 2.289
+          },
+          "gpuDrawMs": {
+            "p50": 8.853,
+            "p95": 15.443,
+            "max": 39.029
+          },
+          "directDrawCalls": {
+            "p50": 88,
+            "p95": 89,
+            "max": 89
+          },
+          "directTriangles": {
+            "p50": 1722257,
+            "p95": 1859028,
+            "max": 1886334
+          },
+          "lastIndirect": {
+            "batches": 12,
+            "draws": 20,
+            "testedInstances": 14859,
+            "camera": 1108,
+            "shadow": 326,
+            "triangles": 1017739
+          },
+          "memoryMiB": 928,
+          "turns": {
+            "camera": [
+              1029,
+              1574,
+              1026,
+              380,
+              428
+            ],
+            "bundlePixels": {
+              "peak": 0,
+              "over3": 0,
+              "mean": 0,
+              "stablePeak": 0,
+              "frames": 5
+            }
+          }
+        },
+        {
+          "site": "islands",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 240,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 57.15,
+          "completedFps": 56.99,
+          "drainMs": 11.5,
+          "frameMs": {
+            "p50": 16.7,
+            "p95": 18.7,
+            "max": 57
+          },
+          "cpuMs": {
+            "p50": 3.1,
+            "p95": 3.9,
+            "max": 13.3
+          },
+          "gpuMs": {
+            "p50": 9.945,
+            "p95": 12.328,
+            "max": 12.852
+          },
+          "gpuSamples": 40,
+          "gpuCompactMs": {
+            "p50": 0.076,
+            "p95": 0.08,
+            "max": 2.249
+          },
+          "gpuDrawMs": {
+            "p50": 4.299,
+            "p95": 5.272,
+            "max": 6.772
+          },
+          "directDrawCalls": {
+            "p50": 105,
+            "p95": 109,
+            "max": 109
+          },
+          "directTriangles": {
+            "p50": 1975239,
+            "p95": 2069322,
+            "max": 2081965
+          },
+          "lastIndirect": {
+            "batches": 8,
+            "draws": 14,
+            "testedInstances": 9914,
+            "camera": 3661,
+            "shadow": 964,
+            "triangles": 570494
+          },
+          "memoryMiB": 1013,
+          "turns": {
+            "camera": [
+              3391,
+              3591,
+              1099,
+              323,
+              506
+            ],
+            "bundlePixels": {
+              "peak": 0,
+              "over3": 0,
+              "mean": 0,
+              "stablePeak": 0,
+              "frames": 5
+            }
+          }
+        },
+        {
+          "site": "metro",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 240,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 43.38,
+          "completedFps": 43.18,
+          "drainMs": 24.4,
+          "frameMs": {
+            "p50": 16.7,
+            "p95": 44.7,
+            "max": 87.2
+          },
+          "cpuMs": {
+            "p50": 2.6,
+            "p95": 3.2,
+            "max": 4.1
+          },
+          "gpuMs": {
+            "p50": 13.201,
+            "p95": 28.447,
+            "max": 29.382
+          },
+          "gpuSamples": 40,
+          "gpuCompactMs": {
+            "p50": 0.043,
+            "p95": 0.071,
+            "max": 0.077
+          },
+          "gpuDrawMs": {
+            "p50": 5.571,
+            "p95": 12.777,
+            "max": 21.068
+          },
+          "directDrawCalls": {
+            "p50": 91,
+            "p95": 92,
+            "max": 92
+          },
+          "directTriangles": {
+            "p50": 2577410,
+            "p95": 2644866,
+            "max": 2684481
+          },
+          "lastIndirect": {
+            "batches": 4,
+            "draws": 6,
+            "testedInstances": 26907,
+            "camera": 6809,
+            "shadow": 1080,
+            "triangles": 111496
+          },
+          "memoryMiB": 719,
+          "turns": {
+            "camera": [
+              6341,
+              10549,
+              6618,
+              1314,
+              1503
+            ],
+            "bundlePixels": {
+              "peak": 0,
+              "over3": 0,
+              "mean": 0,
+              "stablePeak": 0,
+              "frames": 0
+            }
+          }
+        }
+      ]
+    },
+    "unpaced": {
+      "browser": "156.0.8078.4",
+      "unpaced": true,
+      "runs": [
+        {
+          "site": "hangar",
+          "frame": "whoop3",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 300,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 56.66,
+          "completedFps": 56.57,
+          "drainMs": 8.3,
+          "frameMs": {
+            "p50": 20.2,
+            "p95": 37.3,
+            "max": 90.4
+          },
+          "cpuMs": {
+            "p50": 2.4,
+            "p95": 3.2,
+            "max": 4
+          },
+          "gpuMs": {
+            "p50": 4.314,
+            "p95": 6.915,
+            "max": 12.776
+          },
+          "gpuSamples": 50,
+          "gpuCompactMs": {
+            "p50": null,
+            "p95": null,
+            "max": null
+          },
+          "gpuDrawMs": {
+            "p50": 4.314,
+            "p95": 6.915,
+            "max": 12.776
+          },
+          "directDrawCalls": {
+            "p50": 78,
+            "p95": 83,
+            "max": 83
+          },
+          "directTriangles": {
+            "p50": 810678,
+            "p95": 891104,
+            "max": 891104
+          },
+          "lastIndirect": {
+            "batches": 0,
+            "draws": 0,
+            "testedInstances": 0,
+            "camera": 0,
+            "shadow": 0,
+            "triangles": 0
+          },
+          "memoryMiB": 473,
+          "turns": {
+            "camera": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "bundlePixels": {
+              "peak": 0,
+              "over3": 0,
+              "mean": 0,
+              "stablePeak": 0,
+              "frames": 0
+            }
+          }
+        },
+        {
+          "site": "field",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 300,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 48.6,
+          "completedFps": 48.43,
+          "drainMs": 21.7,
+          "frameMs": {
+            "p50": 20.8,
+            "p95": 37.7,
+            "max": 525.1
+          },
+          "cpuMs": {
+            "p50": 3.1,
+            "p95": 4.6,
+            "max": 10.5
+          },
+          "gpuMs": {
+            "p50": 11.46,
+            "p95": 18.182,
+            "max": 24.547
+          },
+          "gpuSamples": 50,
+          "gpuCompactMs": {
+            "p50": 0.087,
+            "p95": 0.097,
+            "max": 2.234
+          },
+          "gpuDrawMs": {
+            "p50": 4.731,
+            "p95": 7.128,
+            "max": 11.788
+          },
+          "directDrawCalls": {
+            "p50": 101,
+            "p95": 109,
+            "max": 109
+          },
+          "directTriangles": {
+            "p50": 1923229,
+            "p95": 1979908,
+            "max": 2004548
+          },
+          "lastIndirect": {
+            "batches": 9,
+            "draws": 16,
+            "testedInstances": 30453,
+            "camera": 5946,
+            "shadow": 2117,
+            "triangles": 400126
+          },
+          "memoryMiB": 973,
+          "turns": {
+            "camera": [
+              5781,
+              7937,
+              6371,
+              1230,
+              1703
+            ],
+            "bundlePixels": {
+              "peak": 23,
+              "over3": 3.616898148148148e-07,
+              "mean": 6.872106481481481e-06,
+              "stablePeak": 0,
+              "frames": 5
+            }
+          }
+        },
+        {
+          "site": "sierra",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 300,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 57.09,
+          "completedFps": 57.03,
+          "drainMs": 6,
+          "frameMs": {
+            "p50": 20.8,
+            "p95": 23.4,
+            "max": 57
+          },
+          "cpuMs": {
+            "p50": 3,
+            "p95": 4.3,
+            "max": 5.7
+          },
+          "gpuMs": {
+            "p50": 10.068,
+            "p95": 15.02,
+            "max": 36.461
+          },
+          "gpuSamples": 50,
+          "gpuCompactMs": {
+            "p50": 0.087,
+            "p95": 0.092,
+            "max": 0.093
+          },
+          "gpuDrawMs": {
+            "p50": 4.971,
+            "p95": 7.61,
+            "max": 20.279
+          },
+          "directDrawCalls": {
+            "p50": 100,
+            "p95": 107,
+            "max": 108
+          },
+          "directTriangles": {
+            "p50": 2094717,
+            "p95": 2171559,
+            "max": 2189720
+          },
+          "lastIndirect": {
+            "batches": 9,
+            "draws": 16,
+            "testedInstances": 63368,
+            "camera": 18752,
+            "shadow": 2653,
+            "triangles": 557306
+          },
+          "memoryMiB": 994,
+          "turns": {
+            "camera": [
+              18085,
+              11640,
+              23308,
+              1415,
+              0
+            ],
+            "bundlePixels": {
+              "peak": 0,
+              "over3": 0,
+              "mean": 0,
+              "stablePeak": 0,
+              "frames": 5
+            }
+          }
+        },
+        {
+          "site": "docks",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 300,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 60.86,
+          "completedFps": 60.86,
+          "drainMs": 0.4,
+          "frameMs": {
+            "p50": 20.7,
+            "p95": 22.4,
+            "max": 73.7
+          },
+          "cpuMs": {
+            "p50": 2.7,
+            "p95": 3.6,
+            "max": 4.5
+          },
+          "gpuMs": {
+            "p50": 9.306,
+            "p95": 12.644,
+            "max": 20.528
+          },
+          "gpuSamples": 50,
+          "gpuCompactMs": {
+            "p50": 0.015,
+            "p95": 0.016,
+            "max": 0.017
+          },
+          "gpuDrawMs": {
+            "p50": 4.328,
+            "p95": 4.987,
+            "max": 8.339
+          },
+          "directDrawCalls": {
+            "p50": 88,
+            "p95": 90,
+            "max": 91
+          },
+          "directTriangles": {
+            "p50": 1611333,
+            "p95": 1672043,
+            "max": 1694074
+          },
+          "lastIndirect": {
+            "batches": 1,
+            "draws": 2,
+            "testedInstances": 22772,
+            "camera": 4837,
+            "shadow": 11170,
+            "triangles": 192084
+          },
+          "memoryMiB": 830,
+          "turns": {
+            "camera": [
+              7370,
+              12974,
+              4188,
+              223,
+              191
+            ],
+            "bundlePixels": {
+              "peak": 0,
+              "over3": 0,
+              "mean": 0,
+              "stablePeak": 0,
+              "frames": 0
+            }
+          }
+        },
+        {
+          "site": "garage",
+          "frame": "whoop3",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 300,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 68.09,
+          "completedFps": 68.02,
+          "drainMs": 4.5,
+          "frameMs": {
+            "p50": 19.4,
+            "p95": 20.9,
+            "max": 72
+          },
+          "cpuMs": {
+            "p50": 1.8,
+            "p95": 2.6,
+            "max": 5.7
+          },
+          "gpuMs": {
+            "p50": 4.055,
+            "p95": 4.899,
+            "max": 11.796
+          },
+          "gpuSamples": 50,
+          "gpuCompactMs": {
+            "p50": null,
+            "p95": null,
+            "max": null
+          },
+          "gpuDrawMs": {
+            "p50": 4.055,
+            "p95": 4.899,
+            "max": 11.796
+          },
+          "directDrawCalls": {
+            "p50": 53,
+            "p95": 55,
+            "max": 56
+          },
+          "directTriangles": {
+            "p50": 881340,
+            "p95": 955336,
+            "max": 965134
+          },
+          "lastIndirect": {
+            "batches": 0,
+            "draws": 0,
+            "testedInstances": 0,
+            "camera": 0,
+            "shadow": 0,
+            "triangles": 0
+          },
+          "memoryMiB": 204,
+          "turns": {
+            "camera": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "bundlePixels": {
+              "peak": 0,
+              "over3": 0,
+              "mean": 0,
+              "stablePeak": 0,
+              "frames": 0
+            }
+          }
+        },
+        {
+          "site": "canyon",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 300,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 67.01,
+          "completedFps": 66.76,
+          "drainMs": 16.5,
+          "frameMs": {
+            "p50": 20.1,
+            "p95": 22,
+            "max": 55.2
+          },
+          "cpuMs": {
+            "p50": 2.7,
+            "p95": 3.8,
+            "max": 4.4
+          },
+          "gpuMs": {
+            "p50": 8.961,
+            "p95": 11.159,
+            "max": 16.898
+          },
+          "gpuSamples": 50,
+          "gpuCompactMs": {
+            "p50": 0.11,
+            "p95": 0.112,
+            "max": 2.329
+          },
+          "gpuDrawMs": {
+            "p50": 4.32,
+            "p95": 5.219,
+            "max": 7.474
+          },
+          "directDrawCalls": {
+            "p50": 88,
+            "p95": 89,
+            "max": 89
+          },
+          "directTriangles": {
+            "p50": 1732434,
+            "p95": 1856607,
+            "max": 1886334
+          },
+          "lastIndirect": {
+            "batches": 12,
+            "draws": 20,
+            "testedInstances": 14859,
+            "camera": 1131,
+            "shadow": 345,
+            "triangles": 1071411
+          },
+          "memoryMiB": 928,
+          "turns": {
+            "camera": [
+              1063,
+              1571,
+              992,
+              366,
+              439
+            ],
+            "bundlePixels": {
+              "peak": 1,
+              "over3": 0,
+              "mean": 2.4112654320987655e-07,
+              "stablePeak": 0,
+              "frames": 5
+            }
+          }
+        },
+        {
+          "site": "islands",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 300,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 49.96,
+          "completedFps": 49.93,
+          "drainMs": 4.1,
+          "frameMs": {
+            "p50": 22.5,
+            "p95": 28.1,
+            "max": 58.9
+          },
+          "cpuMs": {
+            "p50": 4.2,
+            "p95": 4.9,
+            "max": 9.7
+          },
+          "gpuMs": {
+            "p50": 12.259,
+            "p95": 13.218,
+            "max": 24.156
+          },
+          "gpuSamples": 50,
+          "gpuCompactMs": {
+            "p50": 0.077,
+            "p95": 0.082,
+            "max": 2.223
+          },
+          "gpuDrawMs": {
+            "p50": 5.206,
+            "p95": 7.27,
+            "max": 12.643
+          },
+          "directDrawCalls": {
+            "p50": 105,
+            "p95": 109,
+            "max": 110
+          },
+          "directTriangles": {
+            "p50": 1986217,
+            "p95": 2062721,
+            "max": 2081965
+          },
+          "lastIndirect": {
+            "batches": 8,
+            "draws": 14,
+            "testedInstances": 9914,
+            "camera": 3943,
+            "shadow": 968,
+            "triangles": 603741
+          },
+          "memoryMiB": 1013,
+          "turns": {
+            "camera": [
+              3570,
+              3571,
+              1056,
+              326,
+              516
+            ],
+            "bundlePixels": {
+              "peak": 9,
+              "over3": 3.616898148148148e-07,
+              "mean": 2.290702160493827e-06,
+              "stablePeak": 0,
+              "frames": 5
+            }
+          }
+        },
+        {
+          "site": "metro",
+          "frame": "spark5",
+          "width": 1920,
+          "height": 1080,
+          "quality": "high",
+          "cycles": 300,
+          "sampleEvery": 6,
+          "pipeline": {
+            "backend": "webgpu",
+            "reversedDepth": true,
+            "samples": 4,
+            "postProcessing": true,
+            "hud": true,
+            "shadowSize": 2048,
+            "pixelRatio": 1
+          },
+          "adapter": {
+            "vendor": "nvidia",
+            "architecture": "lovelace",
+            "description": "",
+            "isFallbackAdapter": false
+          },
+          "fps": 55.37,
+          "completedFps": 55.37,
+          "drainMs": 0.5,
+          "frameMs": {
+            "p50": 20.7,
+            "p95": 36.9,
+            "max": 57.5
+          },
+          "cpuMs": {
+            "p50": 2.7,
+            "p95": 3.7,
+            "max": 5
+          },
+          "gpuMs": {
+            "p50": 11.679,
+            "p95": 17.204,
+            "max": 41.418
+          },
+          "gpuSamples": 50,
+          "gpuCompactMs": {
+            "p50": 0.042,
+            "p95": 0.046,
+            "max": 0.052
+          },
+          "gpuDrawMs": {
+            "p50": 4.493,
+            "p95": 6.767,
+            "max": 17.628
+          },
+          "directDrawCalls": {
+            "p50": 91,
+            "p95": 92,
+            "max": 93
+          },
+          "directTriangles": {
+            "p50": 2590910,
+            "p95": 2684043,
+            "max": 2705738
+          },
+          "lastIndirect": {
+            "batches": 4,
+            "draws": 6,
+            "testedInstances": 26907,
+            "camera": 7107,
+            "shadow": 1028,
+            "triangles": 115120
+          },
+          "memoryMiB": 719,
+          "turns": {
+            "camera": [
+              6698,
+              10654,
+              6298,
+              1298,
+              1569
+            ],
+            "bundlePixels": {
+              "peak": 0,
+              "over3": 0,
+              "mean": 0,
+              "stablePeak": 0,
+              "frames": 0
+            }
+          }
+        }
+      ]
+    }
+  }
+]

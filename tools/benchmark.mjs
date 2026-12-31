@@ -7,6 +7,9 @@ const width = Number(process.env.WIDTH || 1920),
   height = Number(process.env.HEIGHT || 1080)
 const cycles = Number(process.env.FRAMES || 300)
 const sampleEvery = Number(process.env.SAMPLE_EVERY ?? 6)
+const bundlePairs = Number(process.env.BUNDLE_PAIRS ?? 0)
+if (!Number.isSafeInteger(bundlePairs) || bundlePairs < 0 || bundlePairs % 2 !== 0)
+  throw Error('BUNDLE_PAIRS needs a non-negative even count')
 const sites = process.argv.slice(2)
 if (
   ![width, height, cycles].every((n) => Number.isSafeInteger(n) && n > 0) ||
@@ -29,7 +32,16 @@ try {
     await page.goto(url)
     const result = await page.evaluate(
       async (options) => (await import('./tools/benchmark-client.mjs')).benchmark(options),
-      { siteId, cycles, width, height, sampleEvery, trace: !!process.env.TRACE, verify: process.env.VERIFY === '1' },
+      {
+        siteId,
+        cycles,
+        width,
+        height,
+        sampleEvery,
+        bundlePairs,
+        trace: !!process.env.TRACE,
+        verify: process.env.VERIFY === '1',
+      },
     )
     if (errors.length) throw Error(errors.join('\n'))
     console.log(JSON.stringify({ ...result, raw: undefined }))

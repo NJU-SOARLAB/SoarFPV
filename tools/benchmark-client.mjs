@@ -21,7 +21,16 @@ const quantile = (a, p) =>
     : null
 const summary = (a) => ({ p50: quantile(a, 0.5), p95: quantile(a, 0.95), max: quantile(a, 1) })
 const raf = () => new Promise(requestAnimationFrame)
-export async function benchmark({ siteId, cycles, width, height, trace = false, sampleEvery = 6, verify = false }) {
+export async function benchmark({
+  siteId,
+  cycles,
+  width,
+  height,
+  trace = false,
+  sampleEvery = 6,
+  verify = false,
+  bundlePairs = 0,
+}) {
   const place = placeById(siteId)
   const frame = frameById(place.indoor ? 'whoop3' : 'spark5')
   Object.assign(prefs, {
@@ -180,6 +189,12 @@ export async function benchmark({ siteId, cycles, width, height, trace = false, 
   }
   if (verify) result.turns = await checkTurns(game)
   if (trace) Object.assign(result, { raw: { gpu, gpuDraw, compact, cpu, intervals, calls, triangles } })
+  if (bundlePairs) {
+    const { compareRockBundles } = await import('./bundle-check.mjs')
+    const { raw, ...report } = await compareRockBundles(game, bundlePairs, summary)
+    result.bundles = report
+    if (trace) result.raw.bundles = raw
+  }
   game.dispose()
   return result
 }
