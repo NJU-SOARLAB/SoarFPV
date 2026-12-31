@@ -1,9 +1,10 @@
+import { BridgeStays } from './stays'
 import { Vector3 } from 'three'
 import { neutral } from '../sim/aero'
 import type { ArenaFactory, Vec } from '../sim/arena'
 import { Flight, surfaceHeight, type Airspace } from '../sim/flight'
 import { frameById, supported, type Frame } from '../sim/fleet'
-import { course, touchesGate, type Gate } from './course'
+import { course, launchLead, touchesGate, type Gate } from './course'
 import { Grid, objects, type Prop } from './objects'
 import { placeById, terrain, type Locale } from './terrain'
 import { DEG } from '../sim/math'
@@ -13,6 +14,7 @@ export class Site implements Airspace {
   readonly gates: Gate[]
   readonly props: Prop[]
   readonly grid: Grid
+  readonly stays: BridgeStays
   readonly indoor: boolean
   readonly elevation: number
   readonly water: number | undefined
@@ -28,8 +30,9 @@ export class Site implements Airspace {
     this.elevation = place.elevation
     this.water = place.water
     this.height = terrain(place)
+    this.stays = new BridgeStays(place)
     this.gates = course(place, frame, this.height)
-    const { props, solids } = objects(place, this.height, this.gates)
+    const { props, solids } = objects(place, this.height, this.gates, frame)
     this.props = props
     this.grid = new Grid(solids, this.indoor ? 4 : 24)
   }
@@ -46,14 +49,14 @@ export class Site implements Airspace {
   collision(a: Vector3, b: Vector3, r: number) {
     if (Math.abs(b.x) + r > this.place.half || Math.abs(b.z) + r > this.place.depth || b.y + r > this.place.ceiling)
       return this.indoor ? '触碰墙面或天花板' : '飞出空域'
-    if (this.grid.test(a, b, r)) return '碰撞障碍物'
+    if (this.grid.test(a, b, r) || this.stays.touches(a, b, r)) return '碰撞障碍物'
     if (this.activeCourse) for (const g of this.gates) if (touchesGate(g, a, b, r)) return '碰到赛门'
     return null
   }
   obstructed(from: Vec, to: Vec) {
     const a = new Vector3(...from),
       b = new Vector3(...to)
-    if (this.grid.test(a, b, 0)) return true
+    if (this.grid.test(a, b, 0) || this.stays.touches(a, b, 0)) return true
     const n = Math.min(1800, Math.ceil(b.distanceTo(a) / 1.8))
     const p = new Vector3()
     for (let i = 1; i < n; i++) {
@@ -72,7 +75,7 @@ export class Site implements Airspace {
   race(slot = 0, next = 0) {
     const gate = this.gates[next % this.gates.length]
     const f = this.frame
-    const distance = this.indoor ? 5.3 : f.kind === 'wing' ? f.cruise * 1.57 : gate.radius * 2.12
+    const distance = launchLead(this.place, f, gate)
     const offset = (slot ? ((slot + 1) >> 1) * (slot % 2 ? 1 : -1) : 0) * gate.radius * 0.17
     const dir = gate.axis
     const point = gate.center.clone().addScaledVector(dir, -distance)

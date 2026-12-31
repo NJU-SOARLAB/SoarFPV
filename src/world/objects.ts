@@ -1,7 +1,9 @@
+import { bridgeZ } from './stays'
+import type { Frame } from '../sim/fleet'
 import type { Vector3 } from 'three'
 import { random } from '../sim/math'
 import { relief, type Locale } from './terrain'
-import { nearLine, type Gate } from './course'
+import { launchLead, nearLine, type Gate } from './course'
 
 export type ObjectKind =
   | 'crate'
@@ -56,7 +58,7 @@ export type Prop = {
 }
 export type Solid = { x: number; y: number; z: number; w: number; h: number; d: number }
 
-export function objects(place: Locale, height: (x: number, z: number) => number, gates: Gate[]) {
+export function objects(place: Locale, height: (x: number, z: number) => number, gates: Gate[], frame: Frame) {
   const props: Prop[] = []
   const solids: Solid[] = []
   const rng = random(812391 + place.id.length)
@@ -72,10 +74,17 @@ export function objects(place: Locale, height: (x: number, z: number) => number,
   ) => {
     if (avoid) {
       const margin = Math.hypot(w, d) * 0.5 + 1
-      if (nearLine(x, z, gates, margin)) return
+      // The fixed-wing course is elevated. Keep low buildings and equipment
+      // below its lower envelope, including clearance for the wings.
+      const top =
+        frame.kind === 'wing'
+          ? base + h + Math.max(1, frame.span * 0.55) + (kind === 'turbine' ? w / 2 : 0)
+          : Infinity
+      if (nearLine(x, z, gates, margin, top)) return
       // A restart is tangent to the gate, even on the inside of sharp turns.
       for (const g of gates) {
-        const lead = place.indoor ? 5.3 : g.radius * 2.12
+        if (top < g.center.y - g.radius) continue
+        const lead = launchLead(place, frame, g)
         if (
           (x - g.center.x + g.axis.x * lead) ** 2 + (z - g.center.z + g.axis.z * lead) ** 2 <
           (margin + 0.85 * g.radius) ** 2
@@ -217,8 +226,9 @@ export function objects(place: Locale, height: (x: number, z: number) => number,
     for (const z of [-170, 100]) add('ship', -113, z, 32, 17, 170, -4, true)
     for (let i = 0; i < 22; i++) add('pipe', 163 + i * 5, -180, 3, 39 + rng() * 22, 3, 0, true)
   }
-  if (place.id === 'islands' || place.id === 'docks') {
-    const z = place.id === 'islands' ? -338 : 458
+  const bridge = bridgeZ(place)
+  if (bridge !== undefined) {
+    const z = bridge
     for (let i = -8; i <= 8; i++) {
       add('pier', i * 56, z, 7, 39, 16, -9)
       add('bridge', i * 56, z, 56, 3, 15, 30)

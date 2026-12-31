@@ -76,6 +76,11 @@ export function course(place: Locale, frame: Frame, height: (x: number, z: numbe
     ]
     points = points.map(([x, y, z]) => [x * factor, y, z * factor])
     radius = frame.engine === 'jet' ? 36 : frame.engine === 'edf' ? 29 : 20
+    if (frame.engine === 'jet') {
+      // Even the bottom of a 72 m hoop clears the roofs on final.
+      points[0][1] = 49
+      points[points.length - 1][1] = 48
+    }
     if (place.id === 'islands') {
       // Cross the cable towers above the 89 m lamps and the gate radius.
       points[2][1] = 134
@@ -179,10 +184,15 @@ export function touchesGate(g: Gate, a: Vector3, b: Vector3, hull: number) {
   return radial * radial + along * along < tube * tube
 }
 
-export function nearLine(x: number, z: number, gates: Gate[], extra: number) {
+export function launchLead(place: Locale, frame: Frame, gate: Gate) {
+  return place.indoor ? 5.3 : frame.kind === 'wing' ? frame.cruise * 1.57 : gate.radius * 2.12
+}
+
+export function nearLine(x: number, z: number, gates: Gate[], extra: number, top: number) {
   for (let i = 0; i < gates.length; i++) {
     const a = gates[i],
       b = gates[(i + 1) % gates.length]
+    if (top < Math.min(a.center.y - a.radius, b.center.y - b.radius)) continue
     const dx = b.center.x - a.center.x,
       dz = b.center.z - a.center.z
     const u = x - a.center.x,

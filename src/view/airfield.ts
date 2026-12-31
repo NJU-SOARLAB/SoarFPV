@@ -1,3 +1,4 @@
+import { stayRadius } from '../world/stays'
 import * as T from 'three'
 import { streets } from './streets'
 import { random } from '../sim/math'
@@ -296,18 +297,7 @@ export function airfield(s: Scenery) {
       }
     } else streets(s)
   }
-  if (p.id === 'islands' || p.id === 'docks') {
-    const z = p.id === 'islands' ? -338 : 458
-    for (const sign of [-1, 1]) {
-      for (const k of [-1, 1]) {
-        for (let i = 1; i <= 8; i++) {
-          const x = 168 * sign
-          beam('#d6cbb2', [x, 89 - i * 0.65, z + k * 8], [x + sign * i * 18.5, 33, z + k * 8], 0.32, 'lit', true)
-          beam('#c8c5b4', [x, 89 - i * 0.65, z + k * 8], [x - sign * i * 18.5, 33, z + k * 8], 0.32, 'lit', true)
-        }
-      }
-    }
-  }
+  for (const wire of s.site.stays.wires) beam(wire.colour, wire.start, wire.end, 2 * stayRadius, 'lit', true)
   // Asphalt layers, piano keys, alternating edge lights and threshold numbers.
   panel(s, 'asphalt_02', '#999899', 17.5, 310, 0, 0.006, 0, -Math.PI / 2, 0, 9)
   for (const side of [-1, 1])

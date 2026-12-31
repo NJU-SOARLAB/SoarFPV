@@ -17,6 +17,7 @@ for (const place of places) {
     for (const f of fleet) {
       if (!supported(f, place.indoor)) continue
       const site = new Site(place, f)
+      if (f.kind === 'wing') assert.equal(site.props.filter((p) => p.kind === 'hangar').length, 6, f.id)
       const flights = [site.cold(), site.airborne()]
       for (let slot = 0; slot < 8; slot++) flights.push(site.battle(slot))
       for (const [i, s] of flights.entries()) {
@@ -45,7 +46,8 @@ for (const place of places) {
         const error = site.collision(g.center, g.center, 0.25)
         if (error) problems.push(f.id + ' gate ' + i + ' ' + error)
         const next = site.gates[(i + 1) % site.gates.length].center
-        if (site.grid.test(g.center, next, r)) problems.push(f.id + ' blocked line ' + i)
+        if (site.grid.test(g.center, next, r) || site.stays.touches(g.center, next, r))
+          problems.push(f.id + ' blocked line ' + i)
         for (let j = 1; j < 100; j++) {
           const point = a.lerpVectors(g.center, next, j / 100)
           if (point.y - surfaceHeight(site, point.x, point.z) < Math.max(r, 0.58)) {
@@ -76,4 +78,24 @@ test('swept collision prevents tunnelling through a thin post', () => {
   const g = new Grid([{ x: 0, y: 1, z: 0, w: 1, h: 2, d: 0.08 }], 4)
   assert.equal(g.test(new Vector3(0, 1, -2), new Vector3(0, 1, 2), 0.1), true)
   assert.equal(g.test(new Vector3(0.8, 1, -2), new Vector3(0.8, 1, 2), 0.1), false)
+})
+
+test('bridge stays block swept flight and shots only on the actual wire', () => {
+  const site = new Site(
+    places.find((p) => p.id === 'islands')!,
+    fleet[0],
+  )
+  assert.equal(site.stays.wires.length, 64)
+  const a = new Vector3(94, 58.4, -310)
+  const b = new Vector3(94, 58.4, -360)
+  assert.equal(site.collision(a, b, 0.13), '碰撞障碍物')
+  assert.ok(site.obstructed(a.toArray(), b.toArray()))
+  assert.ok(site.stays.touches(b, a, 0))
+  const p = new Vector3(94, 58.4, -330.25)
+  assert.ok(site.stays.touches(p, p, 0.1))
+  assert.ok(!site.stays.touches(p, p, 0))
+  assert.ok(!site.stays.touches(new Vector3(20, 33, -334), new Vector3(168, 83.8, -334), 1))
+  assert.ok(site.stays.touches(new Vector3(12.6, 30.46, -330), new Vector3(25, 34.72, -330), 0))
+  assert.ok(!site.stays.touches(new Vector3(12.6, 30.46, -330), new Vector3(19, 32.66, -330), 0))
+  assert.ok(!site.obstructed([94, 64, -310], [94, 64, -360]))
 })
