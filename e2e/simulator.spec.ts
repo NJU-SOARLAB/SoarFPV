@@ -113,7 +113,11 @@ test('cold-start, throttle interlock, flight cameras, live language, reset and e
   await page.keyboard.up('w')
   await page.keyboard.press('b')
   await expect(page.locator('#startup')).toContainText(/throttle/i)
-  await page.keyboard.press('0', { delay: 210 })
+  // A complete tap within one task deliberately leaves no animation
+  // frame between keydown and keyup.
+  await page.evaluate(() => {
+    for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'Digit0' }))
+  })
   await expect(page.locator('button[data-do=arm]')).toBeVisible()
   await page.keyboard.press('e')
   await expect(page.locator('#startup')).toContainText(/armed/i)

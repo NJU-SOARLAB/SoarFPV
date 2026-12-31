@@ -200,6 +200,12 @@ export class Inputs {
       if ((ev.target as Element)?.matches?.('input,select,textarea,[contenteditable=true]')) return
       ev.preventDefault()
       this.keys.add(ev.code)
+      // A tap can start and finish between two RAF callbacks. Apply the
+      // discrete command now, including when arming before the next frame.
+      if (this.device === 'keyboard' && (ev.code === 'Digit0' || ev.code === 'Digit5')) {
+        this.hover = ev.code === 'Digit5'
+        this.stick.throttle = this.hover ? 0.5 : 0
+      }
       if (!ev.repeat && binding[ev.code]) {
         if (binding[ev.code] === 'fire') this.trigger()
         else this.onCommand(binding[ev.code])
