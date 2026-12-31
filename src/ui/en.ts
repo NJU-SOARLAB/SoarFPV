@@ -1,4 +1,5 @@
 export const english: Readonly<Record<string, string>> = {
+  "FPV 中的青色圆标指示实际运动方向，中心十字指向镜头。空速相对空气，GS 为水平地速。青色箭头随风向转动。电压与电流为模拟值。": "In FPV the cyan ring shows your direction of travel. The centre cross marks the camera axis. AS is airspeed, GS is horizontal ground speed, and the cyan arrow points downwind. Voltage and current are simulated.",
   "加载中": "Loading",
   "等待其他飞手加载场景": "Waiting for all pilots to load the scene",
   "关闭": "Close",

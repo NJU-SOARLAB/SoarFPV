@@ -1,3 +1,5 @@
+import {ladder,projectTrack} from './navigation'
+import {climbText,packReading} from '../sim/telemetry'
 import {tr} from '../ui/i18n'
 import { Vector3, type PerspectiveCamera } from 'three'
 import { attitude } from '../sim/aero'
@@ -15,7 +17,9 @@ import { wingspeed } from '../sim/fleet'
 const lime='#dbff39',cyan='#70eaff',white='#f3fbff',danger='#ff6748'
 const mono='"IBM Plex Mono",monospace',sport='"Barlow Condensed",sans-serif'
 const card='rgba(8,16,20,.65)'
-const forward=new Vector3(), marker=new Vector3(),local=new Vector3()
+const rpmFormat=new Intl.NumberFormat('en-US',{maximumFractionDigits:0})
+const forward=new Vector3(), marker=new Vector3(),local=new Vector3(),trackPoint=new Vector3(),other=new Vector3()
+const bearings=['N','NE','E','SE','S','SW','W','NW']
 export type HudFrame={
   ship:Flight; camera:PerspectiveCamera; controls:Inputs; mission?:Mission; net?:ArenaClient
   fps:number; seconds:number; hit:number; damage:number;gateFx:number; aiming:boolean
@@ -61,12 +65,11 @@ export class Instruments {
     const g=this.g,cx=this.w*.5,base=this.small?44:27,step=this.small?2.05:3.22
     const size=this.small?36:51
     g.save();g.translate(cx,base)
-    const marks=['N','NE','E','SE','S','SW','W','NW']
     for(let d=Math.floor((heading-size)/5)*5;d<=heading+size;d+=5) {
       const x=(d-heading)*step,degrees=(d+720)%360
       if(Math.abs(x)<29)continue
       this.line(x,-3,x,d%15===0?6:1,white,1.2)
-      if(degrees%15===0)this.txt(degrees%45===0?marks[degrees/45]:String(degrees),x,16,11)
+      if(degrees%15===0)this.txt(degrees%45===0?bearings[degrees/45]:String(degrees),x,16,11)
     }
     this.rect(-25,-11,50,24,'#0e191bba',4)
     this.txt(String((Math.round(heading)+360)%360).padStart(3,'0')+'°',0,1,14,lime)
@@ -75,21 +78,39 @@ export class Instruments {
   }
   private horizon(roll:number,pitch:number,cam:PerspectiveCamera){
     const g=this.g
-    const y=this.h*.5+clamp(Math.tan(pitch)*.5/Math.tan(cam.fov*.5*DEG),-.41,.41)*this.h
     const span=Math.min(this.w*.133,182)
-    if(!Number.isFinite(y))return
-    g.save();g.translate(this.w*.5,this.h*.5);g.rotate(roll);g.translate(0,y-this.h*.5)
-    g.globalAlpha=.81
-    for(const sign of [-1,1]){
-      this.line(span*sign,0,span*.53*sign,0,white,1.35)
-      this.line(span*sign,0,span*sign,6,white)
-      if(!this.small)for(const offset of [-1,1]){
-        const dy=offset*(this.h*.5)*Math.tan(10*DEG)/Math.tan(cam.fov*.5*DEG)
-        this.line(span*sign*.76,dy,span*.5*sign,dy,'#ffffff89')
-        this.txt(offset===1?'−10':'10',span*.85*sign,dy,10,'#ffffffe8')
+    const {rotation,at}=ladder(roll,pitch,cam.fov,this.h)
+    g.save()
+    g.translate(this.w*.5,this.h*.5)
+    g.rotate(rotation)
+    g.globalAlpha=.87
+    const step=this.small?30:10
+    for(let angle=-80;angle<=80;angle+=10){
+      if(angle%step!==0)continue
+      const y=at(angle)
+      if(y===undefined||Math.abs(y)>this.h*.355)continue
+      for(const sign of [-1,1]){
+        if(angle===0){
+          this.line(span*sign,y,span*.51*sign,y,white,1.55)
+          this.line(span*sign,y,span*sign,y+6,white)
+        }else{
+          if(angle<0)g.setLineDash([6,4])
+          this.line(span*sign*.76,y,span*.49*sign,y,'#ffffffab',1.23)
+          if(angle<0)g.setLineDash([])
+          this.line(span*sign*.49,y,span*sign*.49,y+Math.sign(angle)*3,'#ffffffbd',1.23)
+          if(!this.small)this.txt(String(angle).replace('-','−'),span*.86*sign,y,11,'#fffffff1')
+        }
       }
     }
     g.restore()
+  }
+  private flightPath(s:HudFrame){
+    if(!projectTrack(s.ship.vel,s.camera,trackPoint))return
+    const x=(1+trackPoint.x)*this.w/2,y=(1-trackPoint.y)*this.h/2
+    const r=this.small?5:8
+    this.circle(x,y,r,cyan,1.8)
+    this.line(x,y-r,x,y-1.86*r,cyan,1.8)
+    for(const sign of [-1,1])this.line(x+sign*r,y,x+sign*2.4*r,y,cyan,1.8)
   }
   private tape(value:number,unit:string,caption:string,side:-1|1) {
     const g=this.g
@@ -134,8 +155,10 @@ export class Instruments {
       if(highlight){
         this.line(-5,-px-23,0,-px-16,colour,2.6);this.line(5,-px-23,0,-px-16,colour,2.6)
         const width=label.length*7.3+22
-        this.rect(-width*.5,-px-46,width,20,'#081216ad',4)
-        this.txt(label,0,-px-36,12,colour)
+        // Keep the range readout clear of the reticle on final approach.
+        const offset=Math.abs(x)<width*.58&&Math.abs(y-px-36)<30?-y-45:-px-36
+        this.rect(-width*.5,offset-10,width,20,'#081216ce',4)
+        this.txt(label,0,offset,12,colour)
       }else{
         this.circle(0,0,px,colour,1.4)
         this.txt(label,0,-px-12,11,colour)
@@ -214,24 +237,53 @@ export class Instruments {
       if(fpv&&!s.aiming) {
         const angles=attitude(cam.quaternion)
         this.horizon(angles.roll,angles.pitch,cam)
+        this.flightPath(s)
       }
       this.tape(d.bodyAir.length()*3.6,'km/h',tr('空速'),-1)
       this.tape(Math.max(0,a.agl),'m',tr('离地'),1)
       if(!small||s.controls.device!=='touch'){
         const left=small?14:34,base=h-(small?19:33)
         const pct=Math.round(s.controls.stick.throttle*100)
+        if(!small){
+          g.save();g.shadowColor='transparent'
+          this.rect(left-13,base-74,244,82,'#0813198c',7)
+          this.rect(w-left-231,base-74,244,82,'#0813198c',7)
+          g.restore()
+          this.txt('GS '+(Math.hypot(a.vel.x,a.vel.z)*3.6).toFixed(0)+' km/h',left,base-57,13,white,'left')
+          const wind=Math.hypot(a.wind.x,a.wind.z)
+          if(wind>.1){
+            const angle=Math.atan2(a.wind.x,-a.wind.z)-attitudeNow.heading
+            g.save();g.translate(left+128,base-57);g.rotate(angle)
+            this.line(0,-6,0,6,cyan,1.6);this.line(-3,-2,0,-6,cyan);this.line(3,-2,0,-6,cyan)
+            g.restore()
+            this.txt(wind.toFixed(1)+' m/s',left+142,base-57,13,cyan,'left')
+          }else this.txt(d.load.toFixed(1)+' G',left+121,base-57,13,white,'left')
+        }
         this.txt(a.f.kind==='heli'?'COL':'THR',left,base-(small?26:32),12,white,'left')
         this.txt(pct+'%',left+37,base-(small?26:32),small?17:22,lime,'left',sport,700)
-        for(let i=0;i<20;i++)this.rect(left+5*i,base-12,3.6,10,i<pct/5?lime:'#ffffff55',.4)
+        g.save();g.shadowColor='transparent'
+        for(let i=0;i<20;i++){
+          g.fillStyle=i<pct/5?lime:'#ffffff55'
+          g.fillRect(left+5*i,base-12,3.6,10)
+        }
+        g.restore()
         if(!small){
-          this.txt(Math.round(d.rotor*a.f.maxRPM).toLocaleString('en-US')+' rpm',left+121,base-31,14,white,'left')
-          this.txt(a.f.kind==='wing'?'AoA '+(d.alpha/DEG).toFixed(1)+'°':d.load.toFixed(1)+' G',left+121,base-6,13,white,'left')
+          this.txt(rpmFormat.format(d.rotor*a.f.maxRPM)+' rpm',left+121,base-31,14,white,'left')
+          this.txt(a.f.kind==='wing'?'AoA '+(d.alpha/DEG).toFixed(1)+'°':a.f.kind==='heli'?'COL '+Math.round(d.collective*100)+'%':Math.round(d.power)+' W',left+121,base-6,13,white,'left')
           this.sticks(s)
         }
         const right=w-left
         this.txt((a.f.cells?'BAT ':'FUEL ')+Math.round(d.energy*100)+'%',right,base-32,small?13:15,d.energy>.2?lime:danger,'right')
-        this.txt((a.vel.y>0?'+':'')+a.vel.y.toFixed(1)+' m/s',right,base-6,small?12:14,white,'right')
+        this.txt(climbText(a.vel.y),right,base-6,small?12:14,white,'right')
         if(!small){
+          const pack=packReading(a.f,d.energy,d.power,a.phase!=='off')
+          if(pack){
+            this.txt(pack.voltage.toFixed(1)+' V',right,base-57,14,white,'right')
+            this.txt(pack.current.toFixed(1)+' A',right-117,base-57,14,white,'right')
+          }else{
+            this.txt((d.power/1000).toFixed(1)+' kW',right,base-57,14,white,'right')
+            this.txt('N1 '+Math.round(d.rotor*100)+'%',right-117,base-57,14,white,'right')
+          }
           this.txt(fmtTime(s.seconds),right-117,base-32,15,white,'right')
           this.txt('HOME '+Math.round(Math.hypot(p.x,p.z-(this.site.indoor?this.site.place.depth-5:a.f.kind==='wing'?127:32)))+' m',right-117,base-6,13,white,'right')
         }
@@ -247,7 +299,7 @@ export class Instruments {
     }
     for(const player of net?.state?.players??[]){
       if(player.id===net!.id||player.respawn>0)continue
-      const location=new Vector3(...player.pose.p)
+      const location=other.fromArray(player.pose.p)
       this.tag(cam,location,player.alias+'  '+Math.round(p.distanceTo(location))+' m',colours[player.slot],a.f.span,false)
     }
     if(s.aiming||fpv&&prefs.hud){

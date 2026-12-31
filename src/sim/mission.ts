@@ -24,7 +24,10 @@ export function saved<T>(key:string,fallback:T):T {
 export function save(key:string,value:unknown){
   try{localStorage.setItem('soar.fpv.'+key,JSON.stringify(value));return true}catch{return false}
 }
-export const fmtTime=(v:number)=>Math.floor(v/60).toString().padStart(2,'0')+':'+(v%60).toFixed(2).padStart(5,'0')
+export function fmtTime(v:number){
+  const ticks=Math.max(0,Math.round(v*100))
+  return String(Math.floor(ticks/6000)).padStart(2,'0')+':'+(ticks%6000/100).toFixed(2).padStart(5,'0')
+}
 export const scoreKey=(mode:Solo,loc:string,frame:string)=>['result',mode,loc,frame].join('.')
 type Task={label:string;goal:Vector3;radius:number;hold:number;land?:boolean}
 type Target={p:Vector3;r:number;done:boolean}
