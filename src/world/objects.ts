@@ -372,6 +372,29 @@ export function objects(place: Locale, height: (x: number, z: number) => number,
       }
       add(stone ? 'boulder' : desert ? 'cactus' : 'tree', x, z, w, size, d, h - depth, true)
     }
+    // The valley floor carries contiguous stands of tall conifers. A
+    // staggered, jittered grid keeps the trunks separated within each grove.
+    if (place.id === 'sierra') {
+      for (let i = -75; i <= 75; i++)
+        for (let j = -185; j <= 185; j++) {
+          const x = (i + 0.61 * rng() + 0.46 * (j & 1)) * 9.7,
+            z = (j + 0.67 * rng()) * 10.5
+          if (Math.abs(x) < 37 && Math.abs(z) < 227) continue
+          const h = height(x, z)
+          if (
+            h > 338 ||
+            Math.abs(height(x + 4, z) - height(x - 4, z)) > 4.4 ||
+            Math.abs(height(x, z + 4) - height(x, z - 4)) > 4.1
+          )
+            continue
+          const grove = relief(x / 241 + 28.69, z / 175 - 56.8, 3)
+          const edge = Math.max(0, (Math.abs(z) - 1340) / 660, (Math.abs(x) - 488) / 260)
+          if (grove < 0.198 + 0.37 * rng() || rng() < 0.11 + edge * edge) continue
+          const size = 11.8 + grove * 13.12 + rng() * 10
+          const w = size * (0.427 + 0.139 * rng())
+          add('tree', x, z, w, size, w, h - 1.58, true)
+        }
+    }
   }
   return { props, solids }
 }

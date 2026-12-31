@@ -530,12 +530,16 @@ export class Instruments {
       )
     }
     if (s.gateFx > 0) {
+      // The range and flight path marker live above the reticle. Confirm
+      // passes below it, leaving the next gate readable during rapid turns.
+      const confirmY = h * (small ? 0.655 : 0.674)
       g.globalAlpha = clamp(s.gateFx * 2.5)
+      this.rect(w * 0.5 - 49, confirmY - 15, 98, 30, '#081319b8', 6)
       this.txt(
         '✓  ' + (s.mission?.mode === 'target' ? tr('命中') : tr('通过')),
         w * 0.5,
-        h * 0.34,
-        21,
+        confirmY,
+        small ? 14 : 17,
         lime,
         'center',
         'system-ui',

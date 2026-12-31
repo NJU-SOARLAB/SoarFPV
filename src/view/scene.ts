@@ -1,3 +1,4 @@
+import { SunGrid, outdoorShadow } from './sun'
 import * as T from 'three/webgpu'
 import { FlightRenderer, requestGpu } from './gpu'
 import { Site } from '../world/site'
@@ -18,6 +19,7 @@ export class Stage extends T.Scene {
   readonly decor: Scenery
   readonly sky?: ReturnType<typeof skyDome>
   readonly water?: ReturnType<typeof sea>
+  private sunGrid: SunGrid
   private sun = new T.DirectionalLight()
   private readonly origin = new T.Vector3()
   private readonly frustum = new T.Frustum()
@@ -55,6 +57,8 @@ export class Stage extends T.Scene {
     shadow.camera.layers.enable(1)
     shadow.camera.updateProjectionMatrix()
     shadow.mapSize.setScalar(quality === 'high' ? 2048 : 1024)
+    this.sunGrid = new SunGrid(this.direction, 2 * r, shadow.mapSize.x)
+    if (!p.indoor) shadow.filterNode = outdoorShadow
     shadow.normalBias = p.indoor ? 0.019 : 0.032
     shadow.bias = -0.00013
     this.add(this.sun, this.sun.target)
@@ -118,8 +122,8 @@ export class Stage extends T.Scene {
     this.terrain?.focus(p, this.frustum)
     this.sky?.position.copy(p)
     if (this.water) this.water.clock.value += dt
-    this.sun.target.position.copy(p)
-    this.sun.position.copy(p).add(this.direction)
+    const center = this.sunGrid.center(p, this.sun.target.position)
+    this.sun.position.copy(center).add(this.direction)
     if (this.sun.castShadow) {
       this.sun.updateMatrixWorld()
       this.sun.target.updateMatrixWorld()

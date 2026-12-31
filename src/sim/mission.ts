@@ -38,7 +38,16 @@ export function fmtTime(v: number) {
   return String(Math.floor(ticks / 6000)).padStart(2, '0') + ':' + ((ticks % 6000) / 100).toFixed(2).padStart(5, '0')
 }
 export const scoreKey = (mode: Solo, loc: string, frame: string) => {
-  const revision = ['field', 'garage', 'hangar'].includes(loc) || mode === 'school' ? 'result' : 'result.course2'
+  // Don't race an old ghost at a different first gate height.
+  const newFinal = frame === 'turbine' && ['field', 'islands', 'docks', 'metro'].includes(loc)
+  const revision =
+    mode === 'school'
+      ? 'result'
+      : newFinal
+        ? 'result.course3'
+        : ['field', 'garage', 'hangar'].includes(loc)
+          ? 'result'
+          : 'result.course2'
   return [revision, mode, loc, frame].join('.')
 }
 type Task = { label: string; goal: Vector3; radius: number; hold: number; land?: boolean }

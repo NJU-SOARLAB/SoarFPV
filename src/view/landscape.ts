@@ -371,9 +371,9 @@ function surface(
         let textured=mix(paint*.52,texel,.14+.86*clear);
         let nearGrain=dot(fine,vec3f(.26,.61,.13));
         let detailFactor=clamp(.6+1.89*nearGrain,.55,1.47);
-        let farMix=smoothstep(19.,178.,dist);
+        let orthoWeight=${snow ? '.19+.29*smoothstep(120.,450.,dist)+.40*smoothstep(450.,1100.,dist)' : '.37+.58*smoothstep(19.,178.,dist)'};
         let apron=smoothstep(16.,72.,max(abs(c.x),abs(c.z)-160.));
-        paint=mix(paint,textured,(.37+.58*farMix)*(1.-smoothstep(.31,.73,slope)*.96)*apron);
+        paint=mix(paint,textured,orthoWeight*(1.-smoothstep(.31,.73,slope)*.96)*apron);
         paint*=mix(detailFactor,1.,smoothstep(13.,92.,dist));
       `
           : ''

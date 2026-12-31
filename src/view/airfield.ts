@@ -313,11 +313,26 @@ export function airfield(s: Scenery) {
     for (let i = -5; i <= 5; i++) if (i) stripe(s, white, i * 1.29, side * 145, 0.79, 9)
     sign(s, side > 0 ? '36' : '18', 0, 0.023, side * 132, 5.7, 5.86, side > 0 ? 0 : Math.PI, '', white, true)
     for (const x of [-5, 5]) stripe(s, white, x, side * 104, 1.38, 9)
-    for (let i = 0; i < 14; i++) stripe(s, yellow, -12.3, side * 8 * i, 5.5, 0.085)
-    for (const z of [-98, -44, 54, 95])
+    // Apron lead-ins, marked safety lanes and maintenance bays. The walk
+    // line and tie-down marks end at the concrete edge on both sides.
+    for (let i = 0; i < 3; i++) {
+      const bay = -70 + i * 35
+      stripe(s, yellow, side * 16.9, bay, 15.6, 0.102)
+      stripe(s, yellow, side * 21.6, bay, 0.1, 4.9)
+      for (const sign of [-1, 1]) {
+        stripe(s, white, side * 19.35, bay + sign * 9.03, 10.3, 0.1)
+        stripe(s, white, side * 14.21, bay + sign * 8.1, 0.1, 1.91)
+        for (let j = 0; j < 7; j++)
+          stripe(s, '#dbac4a', side * (15.78 + j * 1.25), bay + sign * 9.82, 0.098, 1.53, sign * 0.59)
+      }
+    }
+    for (const x of [9.87, 10.22]) stripe(s, yellow, x * side, -34, 0.098, 142)
+    for (let j = 0; j < 35; j++) stripe(s, white, 13.41 * side, -103 + j * 4, 0.11, 2.5)
+    for (let i = 0; i < 5; i++) stripe(s, white, side * 19.65, 12.6 + i * 5.61, 11.68, 0.103)
+    for (const [i, z] of [-98, -44, 54, 95].entries())
       sign(
         s,
-        'A' + ((Math.abs(z) % 4) + 1),
+        (side < 0 ? 'A' : 'B') + (i + 1),
         side * 11,
         0.52,
         z,
