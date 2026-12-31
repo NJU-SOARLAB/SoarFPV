@@ -18,9 +18,10 @@
     "e2e": "playwright test",
     "bench": "node tools/benchmark.mjs",
     "audio-check": "node tools/audio-check.mjs",
+    "bake-light": "tsx tools/horizon.ts",
     "rock-lods": "node tools/rock-lods.mjs",
-    "format": "prettier --write src server tests e2e \"tools/*.mjs\" \"*.ts\" \"*.mjs\"",
-    "format:check": "prettier --check src server tests e2e \"tools/*.mjs\" \"*.ts\" \"*.mjs\""
+    "format": "prettier --write src server tests e2e \"tools/*.{mjs,ts}\" \"*.ts\" \"*.mjs\"",
+    "format:check": "prettier --check src server tests e2e \"tools/*.{mjs,ts}\" \"*.ts\" \"*.mjs\""
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "6.0.2",

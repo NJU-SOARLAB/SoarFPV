@@ -8,7 +8,7 @@ import { requestGpu } from '../src/view/gpu.ts'
 import { Inputs } from '../src/sim/input.ts'
 import { frameById } from '../src/sim/fleet.ts'
 import { Site } from '../src/world/site.ts'
-import { loadDEM } from '../src/world/load.ts'
+import { loadTerrain } from '../src/world/load.ts'
 import { placeById } from '../src/world/terrain.ts'
 import { prefs } from '../src/ui/common.ts'
 
@@ -46,7 +46,7 @@ export async function benchmark({
   })
   const controls = new Inputs()
   const device = await requestGpu()
-  await loadDEM(place)
+  await loadTerrain(place)
   const game = new Game(device, new Site(place, frame), controls, 'free')
   await game.launch()
   cancelAnimationFrame(game.frameHandle)

@@ -71,7 +71,7 @@ try {
           const { Inputs } = await import('./src/sim/input.ts')
           const { frameById } = await import('./src/sim/fleet.ts')
           const { Site } = await import('./src/world/site.ts')
-          const { loadDEM } = await import('./src/world/load.ts')
+          const { loadTerrain } = await import('./src/world/load.ts')
           const { placeById } = await import('./src/world/terrain.ts')
           const { prefs } = await import('./src/ui/common.ts')
           const { pilot, position } = await import('./tools/sorties.mjs')
@@ -94,7 +94,7 @@ try {
             volume: 70,
           })
           const device = await requestGpu()
-          await loadDEM(place)
+          await loadTerrain(place)
           const site = new Site(place, frame),
             controls = new Inputs()
           controls.device = 'keyboard'

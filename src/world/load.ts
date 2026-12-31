@@ -1,25 +1,42 @@
 import { AssetError } from '../ui/errors'
-import { hasDEM, registerDEM, type Locale } from './terrain'
+import { hasGround, hasDEM, horizonSize, registerDEM, type Locale } from './terrain'
 
-export async function loadDEM(place: Locale) {
-  if (!place.dem || hasDEM(place.id)) return
+const sunlight = new Map<string, Uint8Array>()
+export function horizon(place: Locale) {
+  const bytes = sunlight.get(place.id)
+  if (!bytes) throw new Error('Terrain lighting is not loaded')
+  return bytes
+}
+
+// The collision grid and its independent daylight texture can download in
+// parallel with the flight code. Only completed, validated assets are kept.
+export async function loadTerrain(place: Locale) {
+  if (!hasGround(place)) return
+  const tasks: Promise<void>[] = []
+  if (place.dem && !hasDEM(place.id))
+    tasks.push(download('dem', place.id).then((data) => registerDEM(place.id, data)))
+  if (!sunlight.has(place.id))
+    tasks.push(
+      download('light', place.id).then((data) => {
+        if (data.length !== horizonSize * horizonSize) throw new Error('Invalid terrain lighting')
+        sunlight.set(place.id, data)
+      }),
+    )
   try {
-    await download(place)
+    await Promise.all(tasks)
   } catch (cause) {
     throw new AssetError(cause)
   }
 }
-async function download(place: Locale) {
-  const response = await fetch('./dem/' + place.id + '.gz')
+async function download(folder: string, id: string) {
+  const response = await fetch('./' + folder + '/' + id + '.gz')
   if (!response.ok || !response.body) throw new Error('地形下载失败，请重试')
   // Some static servers assign Content-Encoding to .gz. The browser already
   // decoded those responses. Inspect the gzip header, not the URL.
   const bytes = new Uint8Array(await response.arrayBuffer())
-  const data =
-    bytes[0] === 31 && bytes[1] === 139
-      ? new Uint8Array(
-          await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
-        )
-      : bytes
-  registerDEM(place.id, data)
+  return bytes[0] === 31 && bytes[1] === 139
+    ? new Uint8Array(
+        await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
+      )
+    : bytes
 }

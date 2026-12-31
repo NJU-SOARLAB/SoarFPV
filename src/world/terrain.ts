@@ -136,6 +136,9 @@ export const places: Locale[] = [
   },
 ]
 export const placeById = (id: string) => places.find((p) => p.id === id)
+export const horizonSize = 1024
+export const hasGround = (place: Pick<Locale, 'indoor' | 'id'>) =>
+  !place.indoor && place.id !== 'docks' && place.id !== 'metro'
 export const hasDEM = (id: string) => heights.has(id)
 type HeightMap = (x: number, z: number) => number
 const heights = new Map<string, HeightMap>()

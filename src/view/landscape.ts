@@ -1,6 +1,7 @@
 import { AssetError } from '../ui/errors'
 import { reflectedStructures } from './water-light'
-import { groundCover, mountainLight } from './ground-light'
+import { groundCover } from './ground-light'
+import { horizon } from '../world/load'
 import { TilePool, quadtree } from './terrain-grid'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import * as T from 'three/webgpu'
@@ -23,22 +24,20 @@ import {
 } from 'three/tsl'
 import type { Site } from '../world/site'
 import { random } from '../sim/math'
-import type { Locale } from '../world/terrain'
+import { horizonSize, type Locale } from '../world/terrain'
 
 export type Quality = 'low' | 'medium' | 'high'
 export class Resources {
   private files = new Map<string, T.Texture>()
   private loading: Promise<void>[] = []
   private terrainShade?: Uint8Array
-  private shadeSize = 0
-  bakeSun(site: Site, n: number) {
-    this.terrainShade = mountainLight(site, n)
-    this.shadeSize = n
-    return this.keep('terrain-horizon', maskTexture(this.terrainShade, n))
+  terrainLight(site: Site) {
+    this.terrainShade = horizon(site.place)
+    return this.keep('terrain-horizon', maskTexture(this.terrainShade, horizonSize))
   }
   sunlight(x: number, z: number) {
     if (!this.terrainShade) return 1
-    const n = this.shadeSize
+    const n = horizonSize
     const i = Math.max(0, Math.min(n - 1, Math.floor((0.5 + x / 5120) * n)))
     const j = Math.max(0, Math.min(n - 1, Math.floor((0.5 + z / 5120) * n)))
     return this.terrainShade[j * n + i] / 255
@@ -272,8 +271,8 @@ export function sea(site: Site, assets: Resources) {
   return mesh
 }
 
-function maskTexture(bytes: Uint8Array, n: number) {
-  const tex = new T.DataTexture(bytes, n, n, T.RedFormat)
+function maskTexture(bytes: Uint8Array, n: number, format: T.PixelFormat = T.RedFormat) {
+  const tex = new T.DataTexture(bytes, n, n, format)
   tex.generateMipmaps = true
   tex.minFilter = T.LinearMipMapLinearFilter
   tex.magFilter = T.LinearFilter
@@ -296,13 +295,7 @@ const detailNormal = wgslFn<T.Node[]>(`
   }
 `)
 
-function surface(
-  p: Locale,
-  assets: Resources,
-  coverMap: T.Texture,
-  lightMap: T.Texture | undefined,
-  quality: Quality,
-) {
+function surface(p: Locale, assets: Resources, coverMap: T.Texture, lightMap: T.Texture, quality: Quality) {
   const mat = new T.MeshLambertNodeMaterial()
   const desert = p.id === 'canyon',
     island = p.id === 'islands',
@@ -329,7 +322,7 @@ function surface(
   const orthoUV = vec2(c.x.div(5120).add(0.5), c.z.div(-5120).add(0.5)).clamp(0.0001, 0.9999)
   const land = wgslFn<T.Node[]>(`
     fn terrainCover(c: vec3f, n:vec3f, cam:vec3f, tint:vec3f, fine:vec3f, wide:vec3f, cover:vec3f,
-      east:vec3f, top:vec3f, north:vec3f, macroRock:vec3f, mosaic:vec3f)->vec3f{
+      east:vec3f, top:vec3f, north:vec3f, macroRock:vec3f, cracks:vec3f, mosaic:vec3f)->vec3f{
       var axis=pow(abs(normalize(n)),vec3f(5.));
       axis/=max(.0001,axis.x+axis.y+axis.z);
       let slope=1.-normalize(n).y;
@@ -341,16 +334,28 @@ function surface(
       let grain=dot(macroRock,vec3f(.29,.57,.14));
       rock*=.67+1.3*grain;
       ${
+        p.dem
+          ? `
+        let fracture = smoothstep(.068,.193,cracks.x*.69+cracks.y*.31);
+
+        let crag=clamp(.35+fracture*.68+cracks.x*.96,.34,1.58);
+        rock*=crag;
+      `
+          : ''
+      }
+      ${
         desert
-          ? `let bed=c.y+2.3*sin(c.x*.044+c.z*.019)+grain*1.2;
-        let layers=.94+.105*sin(bed*.41+sin(bed*.09))+.051*sin(2.1*bed+.13*c.z)+.038*sin(.96*bed);
-        rock=mix(rock,cover,.19)*vec3f(1.04,.635,.46)*layers*(.72+.46*grain);
-        rock*=vec3f(1.,.86+.084*variation,.84+.081*variation);
-        low=mix(low,cover*vec3f(1.12,.87,.68),.55);
-        let wash=smoothstep(.19,.64,variation*.19+grain);
-        let sediment=vec3f(1.,.69,.49)*(.54+.56*grain);
-        low*=mix(vec3f(1.04,.99,.91),sediment,wash*.77);
-        rock*=.72+smoothstep(.13,.46,grain)*.53;`
+          ? `let iron=smoothstep(.079,.192,cracks.y);
+        let bed=c.y*.83+2.3*sin(c.x*.018+c.z*.023)+grain*1.6+cracks.y*4.5;
+        let seam = sin(bed*.59+1.17*sin(bed*.13));
+        let beds = .82+.19*smoothstep(-.83,.97,seam)+.055*sin(1.63*bed)+.051*sin(bed*.17);
+        let patina=mix(vec3f(.56,.35,.27),vec3f(1.07,.705,.568),iron);
+        rock*=patina*beds*(.99+.18*variation);
+        let track=1.-smoothstep(20.,55.,max(abs(c.x),abs(c.z)-160.));
+        let grains=clamp(.73+1.83*cracks.z,.69,1.34);
+        low=mix(low*grains,cover*vec3f(1.22,.97,.84),.43*track);
+        let gravel = smoothstep(.04,.31,slope+variation*.03);
+        low*=mix(vec3f(1.),vec3f(1.15,.88,.69)*(.65+.36*crag),gravel);`
           : snow
             ? `let snowline=smoothstep(380.,680.,c.y+38.*variation);
         low=mix(low,cover*.9,snowline);
@@ -368,12 +373,22 @@ function surface(
         let clear=smoothstep(.011,.125,shade);
         let ortho=pow(max(mix(vec3f(shade),mosaic,.25+.81*clear),vec3f(.004)),vec3f(.86));
         let texel=ortho*(.75+1.42*dot(paint,vec3f(.27,.55,.18)));
-        let textured=mix(paint*.52,texel,.14+.86*clear);
+
         let nearGrain=dot(fine,vec3f(.26,.61,.13));
         let detailFactor=clamp(.6+1.89*nearGrain,.55,1.47);
         let orthoWeight=${snow ? '.19+.29*smoothstep(120.,450.,dist)+.40*smoothstep(450.,1100.,dist)' : '.37+.58*smoothstep(19.,178.,dist)'};
         let apron=smoothstep(16.,72.,max(abs(c.x),abs(c.z)-160.));
-        paint=mix(paint,textured,orthoWeight*(1.-smoothstep(.31,.73,slope)*.96)*apron);
+        ${
+          desert
+            ? `
+          let wash = smoothstep(.042,.22,slope+variation*.035);
+          let deposits = .71 + 2.04*cracks.z;
+          let fill=texel*mix(vec3f(.99,.82,.72),vec3f(1.03,.70,.54),wash)*clamp(deposits,.62,1.36);
+          paint=mix(paint,fill,orthoWeight*(1.-smoothstep(.20,.66,slope))*(.82-.18*wash)*apron);
+          `
+            : `let textured=mix(paint*.52,texel,.14+.86*clear);
+        paint=mix(paint,textured,orthoWeight*(1.-smoothstep(.31,.73,slope)*.96)*apron);`
+        }
         paint*=mix(detailFactor,1.,smoothstep(13.,92.,dist));
       `
           : ''
@@ -406,7 +421,9 @@ function surface(
       return paint;
     }
   `)
-  const distortion = texture(other, macro.mul(0.69)).rg.sub(0.38).mul(8.7)
+  const detail = p.dem ? assets.texture('rock_face_03') : undefined
+  const breakup = texture(desert && detail ? detail : other, macro.mul(desert ? 1.11 : 0.69)).rg
+  const distortion = breakup.sub(0.38).mul(desert ? 4.6 : 8.7)
   const off = c.add(vec3(distortion.x, distortion.y.mul(0.57), distortion.y))
   if (quality !== 'low') {
     const surface = assets.texture(soil + '-normal'),
@@ -423,8 +440,29 @@ function surface(
     mat.normalNode = cameraViewMatrix.transformDirection(worldNormal)
   }
   const maskUV = c.xz.div(5120).add(0.5)
-  const ambient = texture(coverMap, maskUV).r
-  const lit = lightMap ? ambient.mul(texture(lightMap, maskUV).r) : ambient
+  const cover = texture(coverMap, maskUV)
+  const light = texture(lightMap, maskUV).r
+  // Fade distant shadows in as the camera's live PCF frustum fades out.
+  // Under an occluding ridge there is little direct sun to block.
+  const distance = cameraPosition.sub(c).length()
+  const far =
+    quality === 'low' ? float(1) : quality === 'high' ? smoothstep(52, 93, distance) : smoothstep(35, 66, distance)
+  const relief = p.dem
+    ? mix(light, float(1), smoothstep(0.46, 0.95, normalWorldGeometry.y.oneMinus()).mul(0.56))
+    : light
+  const lit = cover.r.mul(relief).mul(mix(1, cover.g, far.mul(smoothstep(0.35, 0.94, light))))
+  // The orthophoto carries little sidewall information. Two oblique,
+  // independently scaled projections break up repeated cliff patterns.
+  const joints = detail
+    ? vec3(
+        texture(detail, vec2(off.z.mul(0.8).add(off.x.mul(0.63)), off.y.mul(1.37).sub(c.z.mul(0.15))).div(73)).g,
+        texture(
+          detail,
+          vec2(c.z.mul(-0.48).add(c.x.mul(0.92)), c.y.mul(0.6).add(c.x.mul(0.053)).add(c.z.mul(0.106))).div(96),
+        ).g,
+        breakup.y,
+      )
+    : vec3(0)
   const diffuse = land(
     c,
     normalWorldGeometry,
@@ -437,6 +475,7 @@ function surface(
     texture(cliff, off.xz.div(24)).rgb,
     texture(cliff, off.xy.div(29)).rgb,
     texture(cliff, vec2(c.x.add(c.z.mul(0.76)), c.y.mul(1.38).add(c.z.mul(0.28))).div(124)).rgb,
+    joints,
     texture(ortho, orthoUV).rgb,
   ) as T.Node<'vec3'>
   mat.colorNode = diffuse.mul(lit)
@@ -455,12 +494,8 @@ export class Terrain extends T.Group {
     super()
     const detail = quality === 'high' ? 40 : quality === 'medium' ? 24 : 14
     const n = quality === 'high' ? 2048 : 1024
-    const canopy = assets.keep('ground-occlusion', maskTexture(groundCover(site, n), n))
-    const sunlight = site.place.dem
-      ? assets.bakeSun(site, 768)
-      : quality === 'high'
-        ? assets.bakeSun(site, 512)
-        : undefined
+    const canopy = assets.keep('ground-occlusion', maskTexture(groundCover(site, n), n, T.RGFormat))
+    const sunlight = assets.terrainLight(site)
     const material = () => surface(site.place, assets, canopy, sunlight, quality)
     // At the 160→320 m boundary, match the high-detail vertex spacing
     // exactly. Distant ridgelines remain legible in the pilot's long lens.

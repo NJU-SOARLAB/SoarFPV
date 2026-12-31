@@ -9,7 +9,7 @@ import { airfield } from './airfield'
 import { disposeTree, environment } from './studio'
 import { opticalPass } from './optics'
 import { CourseArches } from './gates'
-import type { Locale } from '../world/terrain'
+import { hasGround, type Locale } from '../world/terrain'
 import type { Vec } from '../sim/arena'
 
 export class Stage extends T.Scene {
@@ -77,7 +77,7 @@ export class Stage extends T.Scene {
     } else {
       this.sky = skyDome(p, this.assets)
       this.add(this.sky)
-      if (!['docks', 'metro'].includes(p.id)) {
+      if (hasGround(p)) {
         this.terrain = new Terrain(site, quality, this.assets)
         this.add(this.terrain)
         if (quality !== 'low' && p.id !== 'canyon') this.add(grass(site, quality))

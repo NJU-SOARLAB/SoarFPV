@@ -39,12 +39,12 @@ try {
       async (only) => {
         const { preview } = await import('./src/view/scene.ts')
         const { places } = await import('./src/world/terrain.ts')
-        const { loadDEM } = await import('./src/world/load.ts')
+        const { loadTerrain } = await import('./src/world/load.ts')
         const { Site } = await import('./src/world/site.ts')
         const { fleet } = await import('./src/sim/fleet.ts')
         for (const place of places) {
           if (only.length && !only.includes(place.id)) continue
-          await loadDEM(place)
+          await loadTerrain(place)
           const site = new Site(place, place.indoor ? fleet[1] : fleet[0])
           const src = await preview(document.createElement('canvas'), site)
           await window.storePreview(place.id, src)

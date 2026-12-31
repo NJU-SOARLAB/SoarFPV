@@ -25,6 +25,12 @@ Credit for the RGB orthophotography goes to **USDA Farm Production and Conservat
 
 地形与影像采用相同的投影、旋转和局部原点。跑道做过整平，建筑、植被、场景高度着色和赛线属于游戏创作。各地图的名称、飞行区域和天气都为模拟设置，不能作为真实航行资料。The runway has been graded. Scenery, races, vegetation and material blends are fictional. These maps are unsuitable for navigation.
 
+### 山体光照 · Terrain lighting
+
+地形、日照方向或高程数据有变化时运行 `npm run bake-light`。四张地图的[光照图](../public/light)都随游戏分发，生成器从碰撞地形按 2.5 米间距取样，在九个略有差异的角度上计算投影，以 2 × 2 像素为一组取均值，保存为 1024² 灰度数据。赤岩峡谷和霜落山谷使用两组斜向石纹，填补正射航拍中看不到的岩壁细节。
+
+The [offline generator](../tools/horizon.ts) follows the simulation's height surface. Down-sun sweeps estimate directional visibility and local curvature modulates diffuse light. The browser fetches the appropriate gzip file alongside the elevation data. [Contact and distant shadows](../src/view/ground-light.ts) are rebuilt for the actual trees, boulders and cacti in each flight because the course clearances depend on the aircraft. The slope projection is approximate. Close to the camera the active shadow map takes over.
+
 ## Meshy
 
 We used the [Meshy v2 API](https://docs.meshy.ai/en/api/v2) offline with original text prompts and no uploaded reference material. The [published API terms on ownership](https://help.meshy.ai/en/articles/16102098-can-i-use-meshy-assets-commercially) identify the API user as the owner of the generated results. They are distributed here as part of SoarFPV. Source settings were `meshy-7.5`, `meshy-7` textures, 4K PBR, triangular remesh, a 70,000 face target and GLB export. Evaluation used 20 results. No paid API operations run on checkout, build, test or gameplay.

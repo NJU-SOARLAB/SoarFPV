@@ -11,7 +11,7 @@ import { ControlsPanel } from './ui/controls'
 import { hangar, header, home, manual, maps, online, settings, waiting, type Page } from './ui/lobby'
 import type { Game, Menu } from './view/game'
 import type { Studio } from './view/studio'
-import { loadDEM } from './world/load'
+import { loadTerrain } from './world/load'
 import { placeById, places, type Locale } from './world/terrain'
 import { Site } from './world/site'
 
@@ -361,7 +361,7 @@ async function start(action: 'go' | 'create' | 'join') {
       mode = room.mode
     }
     progress(loc.dem ? tr('读取地形高程') : tr('准备飞行场地'))
-    const [{ Game }] = await Promise.all([import('./view/game'), loadDEM(loc)])
+    const [{ Game }] = await Promise.all([import('./view/game'), loadTerrain(loc)])
     if (id !== epoch) return
     const site = new Site(loc, frame)
     site.windSpeed = multi ? 0 : prefs.wind
