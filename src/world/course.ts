@@ -1,3 +1,4 @@
+import {freestyleLine} from './lines'
 import { Vector3 } from 'three'
 import type { CourseGate, Vec } from '../sim/arena'
 import type { Frame } from '../sim/fleet'
@@ -27,15 +28,25 @@ export function course(place:Locale,frame:Frame,height:(x:number,z:number)=>numb
     points=[[0,38,-80],[0,62,-275],[84,83,-420],[265,94,-454],[402,100,-318],[454,72,-112],[390,67,107],[295,78,286],[139,67,370],[22,55,258],[0,43,95]]
     points=points.map(([x,y,z])=>[x*factor,y,z*factor])
     radius=frame.engine==='jet'?36:frame.engine==='edf'?29:20
+    if(place.id==='islands'){
+      // Cross the cable towers above the 89 m lamps and the gate radius.
+      points[2][1]=134;points[3][1]=142;points[4][1]=137
+    }
+    if(place.id==='docks'){
+      points[1][1]=105
+      points[2][1]=113
+      points[8][1]=122
+    }
     if(place.id==='sierra'||place.id==='canyon'){
       points=[[0,55,-100],[0,81,-290],[30,108,-531],[121,118,-710],[250,108,-646],[260,90,-443],[182,112,-241],[197,93,-43],[223,91,193],[158,109,391],[43,102,394],[0,74,218],[0,61,88]]
       if(place.id==='sierra')points=points.map(([x,y,z])=>[-.62*x,y,z])
+      else points[4]=[184,108,-628]
     }
   }else{
     const long=frame.id==='atlas7'
     const f=long?2.1:frame.id==='whoop3'?.58:1
     points=[[0,4,-10],[0,5,-57],[15,8,-91],[53,9,-101],[79,7,-71],[77,4,-24],[51,6,7],[76,11,44],[72,9,87],[33,7,104],[-8,8,91],[-27,10,67],[-17,5,41],[0,4,22]]
-    points=points.map(([x,y,z])=>[x*f,y*Math.sqrt(f),z*f])
+    points=freestyleLine(place.id,long,frame.id==='whoop3')??points.map(([x,y,z])=>[x*f,y*Math.sqrt(f),z*f])
     radius=long?5.6:frame.id==='whoop3'?2.25:3.5
   }
   const pts=points.map(([x,agl,z])=>new Vector3(x,agl+Math.max(height(x,z),place.water??-Infinity),z))

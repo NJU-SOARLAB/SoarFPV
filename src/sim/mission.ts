@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three'
-import { type Flight } from './flight'
+import { surfaceHeight,type Flight } from './flight'
 import { attitude } from './aero'
 import { type Gate, passage } from '../world/course'
 import type { Site } from '../world/site'
@@ -28,7 +28,10 @@ export function fmtTime(v:number){
   const ticks=Math.max(0,Math.round(v*100))
   return String(Math.floor(ticks/6000)).padStart(2,'0')+':'+(ticks%6000/100).toFixed(2).padStart(5,'0')
 }
-export const scoreKey=(mode:Solo,loc:string,frame:string)=>['result',mode,loc,frame].join('.')
+export const scoreKey=(mode:Solo,loc:string,frame:string)=>{
+  const revision=['field','garage','hangar'].includes(loc)||mode==='school'?'result':'result.course2'
+  return [revision,mode,loc,frame].join('.')
+}
 type Task={label:string;goal:Vector3;radius:number;hold:number;land?:boolean}
 type Target={p:Vector3;r:number;done:boolean}
 
@@ -44,7 +47,7 @@ export function lesson(site:Site):Task[] {
     const tasks:Task[]=[
       {label:'加油门滑跑，拉杆爬升至蓝色航点',goal:new Vector3(0,h*.45,-65),radius:h*.45,hold:0},
       {label:'保持爬升，沿跑道方向飞出',goal:new Vector3(0,h,-distance),radius:h*.77,hold:0},
-      {label:'完成转弯，进入返航边',goal:new Vector3(distance*.64,h,0),radius:h,hold:0},
+      {label:'完成转弯，进入返航边',goal:new Vector3(site.place.id==='metro'?Math.round(distance*.64/58-.5)*58+29:distance*.64,h,0),radius:h,hold:0},
       {label:'飞抵进近航点，减小油门',goal:new Vector3(0,h*.57,distance),radius:h*.62,hold:0},
       {label:'对正跑道，拉平轻放，在跑道内刹停',goal:new Vector3(0,0,62),radius:10,hold:1,land:true},
     ]
@@ -65,7 +68,7 @@ function targets(site:Site):Target[] {
   const gs=site.gates
   return gs.slice(0,10).map((g,i)=>{
     const p=g.center.clone()
-    p.y=site.indoor?Math.min(2.9,p.y):wing?p.y:5+(i%3)*2+Math.max(0,site.height(p.x,p.z))
+    p.y=site.indoor?Math.min(2.9,p.y):wing?p.y:clamp(p.y,surfaceHeight(site,p.x,p.z)+4,surfaceHeight(site,p.x,p.z)+42)
     if(i===0)p.y=site.indoor?2.1:wing?42:6
     return {p,r:site.indoor?.61:wing?6.8:1.35,done:false}
   })
@@ -98,7 +101,7 @@ export class Mission {
     const length=gates.reduce((sum,g,i)=>sum+g.center.distanceTo(gates[(i+1)%gates.length].center),0)
     this.par=mode==='school'?(site.frame.kind==='wing'?142:70):
       mode==='target'?(site.indoor?78:142):
-      length/(site.frame.kind==='wing'?site.frame.cruise*.78:site.indoor?4.4:site.frame.kind==='heli'?11:12.5)
+      length/(site.frame.kind==='wing'?site.frame.cruise*.78:site.indoor?4.4:site.frame.kind==='heli'?11:site.frame.id==='whoop3'?7:site.frame.id==='atlas7'?17:12.5)
     this.limit=this.par*2.4
     site.activeCourse=mode==='trial'
   }

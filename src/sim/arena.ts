@@ -3,7 +3,7 @@
  * All functions are synchronous. Implemented by the flight simulation. */
 export type Vec = [number, number, number]
 export type Quat = [number, number, number, number]
-export type Sticks = { throttle: number; yaw: number; pitch: number; roll: number; assist: boolean; flaps?: boolean; brake?: boolean }
+export type Sticks = { throttle: number; yaw: number; pitch: number; roll: number; assist: boolean; flaps?: boolean; brake?: boolean; gearUp?: boolean }
 export type Pose = {
   p: Vec
   q: Quat
@@ -16,6 +16,7 @@ export type Pose = {
   motors?: number[]
   surfaces?: Vec
   flap?: number
+  gear?: number
   collective?: number
   load?: number
   power?: number

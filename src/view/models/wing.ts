@@ -3,6 +3,7 @@ import type { Wing } from '../../sim/fleet'
 import {bodyWrap,wings} from './livery'
 import { cable,skin,part,batch, ball, box, cylinder, foilUV, foil, group, hull, paint, ring, rod, rotor, type Palette, type Spin, type WingPlan } from './parts'
 
+export type Wheel={moving:T.Group;tyre:T.Group;stowed:T.Quaternion;radius:number;speed:number}
 export type Surface={pivot:T.Group;control:'x'|'y'|'z'|'flap';sign:number}
 // Each trailing panel rotates about the actual swept and dihedral hinge
 // axis. The fixed section terminates at the hinge so there is no duplicate
@@ -32,7 +33,7 @@ function panel(parent:T.Group,p:WingPlan,s:number,height:number,from:number,to:n
   part(pivot,skinGeo,mat)
   return pivot
 }
-export function airplane(f:Wing,main:T.Group,m:Palette,spins:Spin[],surfaces:Surface[]){
+export function airplane(f:Wing,main:T.Group,m:Palette,spins:Spin[],surfaces:Surface[],wheels:Wheel[]){
   const body=group(main)
   const accent=m.accent.color.getStyle()
   const skinPaint=bodyWrap(f,accent),wingPaint=wings(f,accent)
@@ -200,19 +201,38 @@ export function airplane(f:Wing,main:T.Group,m:Palette,spins:Spin[],surfaces:Sur
   }
   function gear(x:number,z:number,rad:number){
     const h=rad-f.clearance
-    rod(body,m.steel,[x*.21,-.038*l,z*.59],[x,h,z],.006*l)
-    rod(body,m.dark,[x*.28,-.032*l,z*.64+.034*l],[x,h+.019*l,z+.003*l],.003*l)
-    ring(body,m.rubber,x,h,z,rad*.76,rad*.24,'x')
-    cylinder(body,m.steel,x,h,z,rad*.58,rad*.47,'x')
-    cylinder(body,m.dark,x,h,z,rad*.19,rad*.55,'x')
+    const pivot=new T.Vector3(x*.21,-.038*l,z*.59)
+    const mount=group(main)
+    mount.position.copy(pivot)
+    const moving=group(mount)
+    const offset=group(moving,-pivot.x,-pivot.y,-pivot.z)
+    const tyre=group(offset,x,h,z)
+    const strut=group(offset)
+    const stowed=new T.Quaternion().setFromUnitVectors(
+      new T.Vector3(x,h,z).sub(pivot).normalize(),
+      new T.Vector3(-Math.sign(x)*.16,-.016,x===0?-1:1).normalize()
+    )
+    wheels.push({moving,tyre,stowed,radius:rad,speed:0})
+    rod(strut,m.steel,[x*.21,-.038*l,z*.59],[x,h,z],.006*l)
+    rod(strut,m.dark,[x*.28,-.032*l,z*.64+.034*l],[x,h+.019*l,z+.003*l],.003*l)
+    if(!prop){
+      rod(strut,m.white,[x*.21,-.038*l,z*.59],[x*.76,-.029*l+h*.54,z*.81],.0089*l)
+      const side=x<0?-1:1
+      box(strut,m.accent,x*.68+side*.009*l,h*.68,z*.88,.006*l,.059*l,.033*l,.002*l).rotation.z=-side*.37
+      cable(strut,m.dark,.0013*l,[x*.26,-.041*l,z*.61],[x*.75,h*.72,z*.84],[x+side*rad*.3,h,z])
+    }
+    ring(tyre,m.rubber,0,0,0,rad*.76,rad*.24,'x')
+    cylinder(tyre,m.steel,0,0,0,rad*.58,rad*.47,'x')
+    cylinder(tyre,m.dark,0,0,0,rad*.19,rad*.55,'x')
     for(const dir of [-1,1]){
-      const dx=x+dir*rad*.242
-      ring(body,m.dark,dx,h,z,rad*.421,rad*.033,'x')
+      const dx=dir*rad*.242
+      ring(tyre,m.dark,dx,0,0,rad*.421,rad*.033,'x')
       for(let j=0;j<6;j++){
         const a=j*Math.PI/3
-        cylinder(body,m.steel,dx+dir*rad*.014,h+Math.sin(a)*rad*.335,z+Math.cos(a)*rad*.335,rad*.049,rad*.055,'x',rad*.049,6)
+        cylinder(tyre,m.steel,dx+dir*rad*.014,Math.sin(a)*rad*.335,Math.cos(a)*rad*.335,rad*.049,rad*.055,'x',rad*.049,6)
       }
     }
+    batch(tyre);batch(strut)
     if(sport)ball(body,m.white,x,h+.012*l,z,rad*.4,rad*.89,rad*1.67)
   }
   if(!sport)gear(0,-l*.283,l*.029)

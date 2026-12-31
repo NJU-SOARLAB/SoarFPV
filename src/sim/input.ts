@@ -1,12 +1,12 @@
 import { clamp, track } from './math'
 import { save, saved } from './mission'
 import type { Controls, Phase } from './flight'
-import type { Frame } from './fleet'
+import {retractable,type Frame } from './fleet'
 import { cold, neutral } from './aero'
 
 export const axes = ['throttle','yaw','pitch','roll'] as const
 export type Axis=typeof axes[number]
-export const commands = ['arm','view','assist','reset','pause','fire','brake','flaps'] as const
+export const commands = ['arm','view','assist','reset','pause','fire','brake','flaps','gear'] as const
 export type Action=typeof commands[number] | 'power'|'help'|'hud'|'start'|'fullscreen'|'mute'
 export type Channel={axis:number; reverse:boolean; low:number; center:number; high:number}
 export type Mapping = {
@@ -16,16 +16,16 @@ export type Mapping = {
   spring:boolean
 }
 export const binding:Record<string,Action>={
-  KeyB:'power',KeyE:'arm',KeyM:'assist',KeyF:'flaps',KeyC:'view',KeyP:'pause',Escape:'pause',KeyR:'reset',KeyH:'help',
+  KeyB:'power',KeyE:'arm',KeyM:'assist',KeyF:'flaps',KeyL:'gear',KeyC:'view',KeyP:'pause',Escape:'pause',KeyR:'reset',KeyH:'help',
   KeyU:'hud',KeyV:'mute',Enter:'start',KeyX:'fullscreen',Space:'fire',KeyG:'brake',
 }
 const reserved=[...Object.keys(binding),'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','Digit0','Digit5','ShiftLeft']
 export const axisLabel={throttle:'油门 / 总距',yaw:'偏航',pitch:'俯仰',roll:'横滚'}
-export const buttonLabel={arm:'解锁',view:'切换视角',assist:'自稳 / 手动',reset:'复位',pause:'暂停',fire:'发射',brake:'刹车',flaps:'襟翼'}
+export const buttonLabel={arm:'解锁',view:'切换视角',assist:'自稳 / 手动',reset:'复位',pause:'暂停',fire:'发射',brake:'刹车',flaps:'襟翼',gear:'起落架'}
 export function defaultMap():Mapping{
   const channel=(axis:number,reverse=false)=>({axis,reverse,low:-1,center:0,high:1})
   return {dead:.06,expo:.24,spring:true,channels:{throttle:channel(1,true),yaw:channel(0),pitch:channel(3),roll:channel(2)},
-    buttons:{arm:0,view:1,assist:2,reset:3,pause:9,fire:7,brake:6,flaps:4}}
+    buttons:{arm:0,view:1,assist:2,reset:3,pause:9,fire:7,brake:6,flaps:4,gear:5}}
 }
 export function pads():Gamepad[] {
   try{return [...(navigator.getGamepads?.()??[])].filter((g):g is Gamepad=>!!g&&g.connected&&g.axes.length>=4)}
@@ -34,7 +34,11 @@ export function pads():Gamepad[] {
 export const deviceKey=(gp:Gamepad)=>gp.id+'|'+gp.axes.length+'|'+gp.buttons.length
 export function loadProfile(gp:Gamepad):Mapping {
   const m=saved<Mapping>('pad.'+deviceKey(gp),defaultMap())
-  try{if(validate(m,gp.axes.length)==='')return m}catch{/* Incomplete saved profile. */}
+  try{
+    // Existing pilot mappings predate retracts. Don't steal an assigned button.
+    if(m.buttons.gear===undefined)m.buttons.gear=Object.values(m.buttons).includes(5)?-1:5
+    if(validate(m,gp.axes.length)==='')return m
+  }catch{/* Incomplete saved profile. */}
   return defaultMap()
 }
 export function storeProfile(gp:Gamepad,m:Mapping) {
@@ -138,7 +142,7 @@ export class Inputs {
   reset(frame:Frame,air:boolean,assist:boolean){
     this.clear()
     this.hover=air
-    Object.assign(this.stick,air?neutral(frame):cold(),{assist,flaps:false,brake:false})
+    Object.assign(this.stick,air?neutral(frame):cold(),{assist,flaps:false,brake:false,gearUp:air&&retractable(frame)})
     Object.assign(this.touch,this.stick)
   }
   poll(){

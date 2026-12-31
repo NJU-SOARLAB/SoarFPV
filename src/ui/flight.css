@@ -82,3 +82,18 @@
  .flight-info b{max-width:54px}
  #stats{top:130px}
 }
+
+#mechanics{right:clamp(14px,2.1vw,40px);bottom:max(114px,calc(env(safe-area-inset-bottom) + 104px));gap:6px}
+#mechanics button{font:600 12px var(--mono);color:#fff;min-height:32px;background:#09191dc9;border:1px solid #ffffff44;border-radius:6px;padding:5px 10px;display:flex;align-items:center;gap:7px}
+#mechanics button[data-motion=true]{color:#ffca6e}
+#mechanics button[aria-pressed=true]{color:var(--acid)}
+#mechanics kbd{background:#ffffff18;color:inherit;font-size:10px}
+#mechanics:has(+ #virtual:not([hidden])){right:12px;bottom:calc(clamp(96px,min(18vw,29dvh),176px) + env(safe-area-inset-bottom) + 27px)}
+@media(max-height:480px),(max-width:770px){
+  #mechanics{right:9px;bottom:73px}
+  #mechanics button{min-height:29px;font-size:11px;padding-inline:7px}
+  #mechanics kbd{display:none}
+}
+@media(max-height:480px){
+  #mechanics:has(+ #virtual:not([hidden])){top:46px;bottom:auto;gap:3px}
+}

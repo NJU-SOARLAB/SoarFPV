@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { clamp, DEG, track, wrap } from '../sim/math'
 import { attitude } from '../sim/aero'
-import type { Flight } from '../sim/flight'
+import {surfaceHeight,type Flight } from '../sim/flight'
 import type { Site } from '../world/site'
 import type { CameraMode, Prefs } from '../ui/common'
 
@@ -65,7 +65,7 @@ export class Observer extends T.PerspectiveCamera {
       const el=.236-this.elevation+this.freeY
       this.offset.set(-Math.sin(headingView)*Math.cos(el),Math.sin(el),Math.cos(headingView)*Math.cos(el))
       this.position.copy(pos).addScaledVector(this.offset,dist)
-      this.position.y=Math.max(this.position.y,this.site.height(this.position.x,this.position.z)+.11)
+      this.position.y=Math.max(this.position.y,surfaceHeight(this.site,this.position.x,this.position.z)+.11)
       // Pull the camera forward when a post or wall is between it and the craft.
       for(let i=0;i<9&&this.site.collision(pos,this.position,.035);i++)this.position.lerp(pos,.22)
       this.goal.copy(pos).addScaledVector(this.upAxis,dist*.104)

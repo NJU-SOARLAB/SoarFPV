@@ -22,7 +22,7 @@ export function doppler(radialSpeed:number){
 }
 export type SonicState={
   phase:Phase;rotor:number;motors?:number[];airspeed:number;load:number;distance:number;outside:boolean;stall:boolean
-  radialSpeed?:number;groundSpeed?:number;touchdown?:number;onGround?:boolean;collective?:number;flap?:number
+  radialSpeed?:number;groundSpeed?:number;touchdown?:number;onGround?:boolean;collective?:number;flap?:number;gear?:number
 }
 
 // Audio-rate oscillators run independently of display refresh. Frame updates
@@ -39,6 +39,7 @@ export class EngineSound {
   private lastVolume=-1
   private grounded=true
   private flap=0
+  private gear?:number
   private readonly dirtyAir:OscillatorNode
   private readonly washDepth:GainNode
   private master:GainNode
@@ -202,6 +203,13 @@ export class EngineSound {
       if(f.kind==='wing'&&(s.groundSpeed??0)>5)this.chirp(510,1480,.084,.17*impulse)
     }
     this.grounded=!!s.onGround
+    if(s.gear!==undefined){
+      const wasMoving=this.gear!==undefined&&this.gear>0&&this.gear<1
+      const moving=s.gear>0&&s.gear<1
+      if(!wasMoving&&moving)this.chirp(178,590,.82,.035,.03,'triangle')
+      if(wasMoving&&!moving){this.burst(583,.17,.34);this.chirp(210,112,.096,.13)}
+      this.gear=s.gear
+    }
     if(f.kind==='wing'&&s.flap!==undefined){
       if(this.flap<.05&&s.flap>=.05)this.chirp(350,530,.39,.041,.008,'triangle')
       if(this.flap>.95&&s.flap<=.95)this.chirp(510,353,.39,.039,.008,'triangle')

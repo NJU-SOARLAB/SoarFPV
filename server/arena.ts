@@ -59,9 +59,9 @@ function parse(packet: unknown): ClientPacket | string {
   const size = Object.keys(packet).length
   if ((type === 'start' || type === 'reset' || type==='ready') && size === 1) return { type }
   if (type === 'input' && size === 3 && object(sticks)) {
-    const { throttle, yaw, pitch, roll, assist, flaps, brake } = sticks
-    if(Object.keys(sticks).length!==5+Number(flaps!==undefined)+Number(brake!==undefined))return invalid
-    if(flaps!==undefined&&typeof flaps!=='boolean'||brake!==undefined&&typeof brake!=='boolean')return invalid
+    const { throttle, yaw, pitch, roll, assist, flaps, brake,gearUp } = sticks
+    if(Object.keys(sticks).length!==5+Number(flaps!==undefined)+Number(brake!==undefined)+Number(gearUp!==undefined))return invalid
+    if(flaps!==undefined&&typeof flaps!=='boolean'||brake!==undefined&&typeof brake!=='boolean'||gearUp!==undefined&&typeof gearUp!=='boolean')return invalid
     if (
       axis(throttle, 0) &&
       axis(yaw) &&
@@ -70,7 +70,7 @@ function parse(packet: unknown): ClientPacket | string {
       typeof assist === 'boolean' &&
       typeof fire === 'boolean'
     ) {
-      return { type, sticks: { throttle, yaw, pitch, roll, assist,flaps,brake }, fire }
+      return { type, sticks: { throttle, yaw, pitch, roll, assist,flaps,brake,gearUp }, fire }
     }
     return invalid
   }

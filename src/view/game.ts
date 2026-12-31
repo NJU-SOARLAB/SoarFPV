@@ -3,7 +3,8 @@ import * as T from 'three/webgpu'
 import { FlightRenderer } from './gpu'
 import type { ArenaClient,ArenaEvent } from '../net/client'
 import { Inputs, type Action } from '../sim/input'
-import { STEP, type Flight } from '../sim/flight'
+import { STEP,surfaceHeight,type Flight } from '../sim/flight'
+import {retractable} from '../sim/fleet'
 import { neutral } from '../sim/aero'
 import { Mission, type Solo } from '../sim/mission'
 import { FrameQueue } from './frame-queue'
@@ -227,6 +228,13 @@ export class Game {
       }
       case 'fullscreen':void fullscreen();break
       case 'assist':s.assist=prefs.assist=!prefs.assist;notify(s.assist?tr('自稳辅助'):tr('手动操纵'),1.3);break
+      case 'gear':
+        if(retractable(a.f)){
+          if(a.dyn.onGround||!a.flown){notify(tr('地面锁定，起飞后才能收轮'),1.7);break}
+          s.gearUp=!s.gearUp
+          notify(s.gearUp?tr('正在收起起落架'):tr('正在放下起落架'),1.5)
+        }
+        break
       case 'flaps':if(a.f.kind==='wing'){s.flaps=!s.flaps;notify(s.flaps?tr('襟翼放下'):tr('襟翼收回'),1.3)}break
       case 'mute':prefs.muted=!prefs.muted;notify(prefs.muted?tr('已静音'):tr('已开启声音'),1.2);break
       case 'hud':prefs.hud=!prefs.hud;break
@@ -274,6 +282,7 @@ export class Game {
         if(pose.motors)for(let i=0;i<4;i++)a.dyn.motors[i]=pose.motors[i]
         if(pose.surfaces)a.dyn.surfaces.fromArray(pose.surfaces)
         a.dyn.flap=pose.flap??0
+        a.dyn.gear=pose.gear??1
         a.dyn.collective=pose.collective??0
         a.dyn.separation=pose.separation??0
         a.dyn.load=pose.load??1
@@ -282,7 +291,7 @@ export class Game {
         a.dyn.omega.fromArray(pose.w)
         a.dyn.bodyAir.copy(a.vel).applyQuaternion(this.aircraft.quaternion.copy(a.q).invert())
         a.dyn.alpha=a.dyn.bodyAir.lengthSq()<.01?0:Math.atan2(-a.dyn.bodyAir.y,-a.dyn.bodyAir.z)
-        a.agl=a.pos.y-this.site.height(a.pos.x,a.pos.z)-a.f.clearance
+        a.agl=a.pos.y-surfaceHeight(this.site,a.pos.x,a.pos.z)-a.clearance
         a.dyn.onGround=a.agl<.015
         a.time=room.elapsed
         continue
@@ -295,7 +304,7 @@ export class Game {
       const model=this.remote.get(player.id)!
       model.position.fromArray(pose.p);model.quaternion.fromArray(pose.q)
       model.visible=!player.respawn
-      model.move(dt,pose.rpm,pose.surfaces?this.sightline.fromArray(pose.surfaces):undefined,pose.motors,pose.flap)
+      model.move(dt,pose.rpm,pose.surfaces?this.sightline.fromArray(pose.surfaces):undefined,pose.motors,pose.flap,pose.gear)
     }
     for(const [id,other] of this.remote)if(!room.players.some(p=>p.id===id)){
       this.scene.remove(other);disposeTree(other);this.remote.delete(id)
@@ -345,14 +354,14 @@ export class Game {
     this.aircraft.position.copy(a.pos)
     this.aircraft.quaternion.copy(a.q)
     this.aircraft.visible=(prefs.camera!=='fpv'||a.f.kind!=='quad')&&!this.net?.me?.respawn
-    this.aircraft.move(dt,a.dyn.rotor,a.dyn.surfaces,a.f.kind==='quad'?a.dyn.motors:undefined,a.dyn.flap)
+    this.aircraft.move(dt,a.dyn.rotor,a.dyn.surfaces,a.f.kind==='quad'?a.dyn.motors:undefined,a.dyn.flap,a.dyn.gear,a.dyn.onGround?a.vel.length():0)
     this.scene.update(this.camera,dt,mission?.index??this.net?.me?.next??0)
     if(this.audio){
       const phase=this.net?.state?.phase
       this.audio.volume(prefs.muted||this.menuOpen||phase==='lobby'||phase==='result'?0:prefs.volume/100)
       this.audio.update({rotor:a.dyn.rotor,motors:a.dyn.motors,phase:a.phase,airspeed:a.dyn.bodyAir.length(),
         radialSpeed:prefs.camera==='pilot'?a.vel.dot(this.sightline.subVectors(a.pos,this.camera.position).normalize()):0,
-        onGround:a.dyn.onGround,groundSpeed:a.dyn.onGround?a.vel.length():0,touchdown:a.touchdown,flap:a.dyn.flap,collective:a.dyn.collective,
+        onGround:a.dyn.onGround,groundSpeed:a.dyn.onGround?a.vel.length():0,touchdown:a.touchdown,gear:a.dyn.gear,flap:a.dyn.flap,collective:a.dyn.collective,
         load:a.dyn.load,distance:a.pos.distanceTo(this.camera.position),outside:prefs.camera!=='fpv',stall:stall(a)})
     }
   }

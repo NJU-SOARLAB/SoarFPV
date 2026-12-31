@@ -29,6 +29,10 @@ For the wing section, (q=ρ(V_y²+V_z²)/2). Lift and drag use (qSC_L) and (qSC_
 
 固定翼区分螺旋桨、涵道和小型涡喷的响应与前进速度修正。自稳模式使用配平估计、坡度保持和协调转弯辅助。手动模式保留失速后舵效下降和气动阻尼。副翼、升降舵、方向舵和襟翼都有响应时间。起飞滑跑时有前轮转向、滚动阻力和刹车。机库的失速值是海平面洁净构型估算。瞬时失速指示结合分离程度和空速。
 
+涵道和涡喷机可以按 L 收放起落架。地面锁定，空中起飞默认收起。舵机行程可逆，分别约 1.42 秒和 2.10 秒。放轮增加阻力。进近时请看起落架状态，未完全锁定就接地会判定失败。含水域的高度表以水面和地表的较高者为准。接地使用地表法向相对速度，陡坡会触发地形碰撞。
+
+On the EDF and turbine the L key commands the landing gear. A weight-on-wheels interlock, reversible travel, extension-dependent clearance, drag, touchdown checks and two position-dependent sounds share one actuator state. Air starts have the gear stowed. In multiplayer the server owns travel and contact. There is no structural or hydraulic failure model.
+
 ## 直升机 · Helicopters
 
 The two F3C-style machines use a head-speed governor with collective-dependent droop. Cyclic commands tilt the rotor thrust vector with first-order lag. The tail balances reaction torque and commands yaw. The model includes translational lift, ground effect and reduced lift in slow descending flight. Manual collective can command negative thrust. Endurance is integrated from approximate power in watts and energy in Wh, including an equivalent energy budget for the turbine.
@@ -38,6 +42,10 @@ The two F3C-style machines use a head-speed governor with collective-dependent d
 ## 飞行画面与声音 · View and sound
 
 The FPV camera uses the aircraft attitude and a configurable mount tilt. The chase camera filters yaw, pitch and bank separately and shortens its boom near obstructions. The ground pilot tracks by apparent size. The OSD draws airspeed, altitude above the surface, attitude, heading, RPM, load or AoA, vertical speed, course direction and energy from the current simulation.
+
+青色圆标指向飞机的地面参考速度方向。水平地速 GS 与空速 AS 在有风时可以不同。俯仰梯按镜头视场投影，倒飞和大仰角时仍沿真实地平线方向。电池开路电压由剩余能量的经验曲线估计，再按等效串联电阻和当前功率解出负载电压。该表为游戏内估算，不适用于真实电池。
+
+The cyan flight path marker projects the ground-relative velocity as a direction through the FPV camera. Below 0.6 m/s or out of frame the symbol disappears. Battery readings solve P = I (Vₒ꜀ − IR) with an illustrative open-circuit voltage curve and a pack-size resistance estimate. They do not feed back into the energy integrator. See [telemetry](../src/sim/telemetry.ts) and [instrument tests](../tests/telemetry.test.ts).
 
 [Web Audio](../src/view/sound.ts) follows actual simulated motor states. A blade passage tone is RPM × blade count ÷ 60. Separate voices add shaft orders, turbulence, wind and collective-dependent blade slap. The ground listener applies a bounded radial Doppler shift. Stereo shot direction comes from the listener transform. Startup, gear contact, flap movement, gate passage, hits and warnings have independent envelopes. Run `npm run audio-check` against the dev server to render and check nine short signal sweeps in an OfflineAudioContext.
 

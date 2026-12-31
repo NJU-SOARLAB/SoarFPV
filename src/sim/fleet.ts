@@ -335,6 +335,9 @@ export const fleet: Frame[] = [
   },
 ]
 export const types = { quad: '多旋翼', wing: '固定翼', heli: '直升机' }
+export function retractable(f:Frame){
+  return f.kind==='wing'&&f.engine!=='prop'
+}
 export const frameById = (id: string) => fleet.find((f) => f.id === id)
 export const wingspeed = (f: Wing) =>
   Math.sqrt((2 * f.mass * 9.81) / (1.225 * f.area * (f.cl0 + (f.slope * f.stall * Math.PI) / 180)))

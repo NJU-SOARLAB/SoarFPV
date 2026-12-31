@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three'
 import { clamp, DEG, mix, smooth, track } from './math'
-import { motorArms, wingspeed, type Frame, type Heli, type Quad, type Wing } from './fleet'
+import { retractable,motorArms, wingspeed, type Frame, type Heli, type Quad, type Wing } from './fleet'
 import type { Sticks } from './arena'
 
 export const G = 9.80665
@@ -48,6 +48,7 @@ export class Dynamics {
   beta = 0
   separation = 0
   flap = 0
+  gear = 1
   pitch = 0
   roll = 0
   vertical = 0
@@ -194,7 +195,7 @@ export class Dynamics {
     this.separation = separation
     const qs = 0.5 * this.rho * (v.y * v.y + v.z * v.z) * f.area
     const lift = qs * cl,
-      drag = qs * cd
+      drag = qs * (cd + (retractable(f)?.017*this.gear:0))
     const a = this.alpha
     // Lift is perpendicular to the *air-relative* velocity, even at high AoA.
     this.force.set(

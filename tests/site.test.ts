@@ -6,6 +6,8 @@ import { fleet, supported } from '../src/sim/fleet'
 import { places } from '../src/world/terrain'
 import { passage, touchesGate } from '../src/world/course'
 import { Site,makeArena } from '../src/world/site'
+import { lesson,Mission } from '../src/sim/mission'
+import { surfaceHeight } from '../src/sim/flight'
 import { neutral } from '../src/sim/aero'
 import { Grid } from '../src/world/objects'
 loadDEM('public')
@@ -22,6 +24,13 @@ for(const place of places){
         const obstacle=site.collision(s.pos,s.pos,.13)
         if(obstacle||s.fault)problems.push([f.id,'start '+i,obstacle||s.fault].join(' '))
       }
+      const r=f.kind==='quad'?f.span*.68:f.span*.42
+      for(const [i,t] of lesson(site).entries())if(site.grid.test(t.goal,t.goal,r))problems.push(f.id+' lesson '+i)
+      const challenge=new Mission(site,'target',site.airborne())
+      assert.equal(challenge.targets.length,10)
+      for(const [i,t] of challenge.targets.entries()){
+        if(site.grid.test(t.p,t.p,.1)||t.p.y<=surfaceHeight(site,t.p.x,t.p.z))problems.push(f.id+' target '+i)
+      }
       site.activeCourse=true
       for(const [i,g] of site.gates.entries()){
         const a=g.center.clone().addScaledVector(g.axis,-1)
@@ -33,10 +42,19 @@ for(const place of places){
         assert.ok(touchesGate(g,a,b,.1))
         const error=site.collision(g.center,g.center,.25)
         if(error)problems.push(f.id+' gate '+i+' '+error)
+        const next=site.gates[(i+1)%site.gates.length].center
+        if(site.grid.test(g.center,next,r))problems.push(f.id+' blocked line '+i)
+        for(let j=1;j<100;j++){
+          const point=a.lerpVectors(g.center,next,j/100)
+          if(point.y-surfaceHeight(site,point.x,point.z)<Math.max(r,.58)){
+            problems.push(f.id+' terrain '+i);break
+          }
+        }
         for(let slot=0;slot<8;slot++){
           const s=site.race(slot,i)
-          for(let j=0;j<24;j++)s.step(neutral(f))
-          if(s.fault)problems.push([f.id,'gate spawn',i,slot,s.fault].join(' '))
+          const sticks=neutral(f)
+          for(let j=0;j<(f.kind==='wing'?175:75);j++)s.step(sticks)
+          if(s.fault||s.dyn.onGround)problems.push([f.id,'gate spawn',i,slot,s.fault||'unexpected touchdown'].join(' '))
         }
       }
     }

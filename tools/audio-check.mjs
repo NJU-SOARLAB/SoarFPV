@@ -45,7 +45,7 @@ try{
           const rpm=t<.9?0:f.kind==='heli'?Math.min(1,t-.9):t<1.9?(t-.9)*.16:.16+.71*up
           const motion=[rpm,rpm*.94,rpm*1.02,rpm*.978]
           sound.update({...input,phase,rotor:rpm,motors:motion,airspeed:up*26,load:1+up,collective:up,
-              onGround:t<2.5,groundSpeed:up*20,radialSpeed:t>4.75?14:0})
+              gear:f.engine==="jet"||f.engine==="edf"?Math.max(0,Math.min(1,1-(t-2.6)/1.6)):1,flap:t<2.9?0:.7,onGround:t<2.5,groundSpeed:up*20,radialSpeed:t>4.75?14:0})
           if(i===98)sound.volume(0)
           return ctx.resume()
         }))

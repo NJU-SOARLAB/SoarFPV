@@ -60,6 +60,7 @@ All eight cards use in-engine renders. Both indoor sites accept three- and five-
 | A, D / ←, → | Yaw left or right / roll left or right |
 | ↑, ↓ / left Shift | Pitch forward or pull up / temporary full rates |
 | M / F / hold G | Assist or manual / flaps / wheel brakes |
+| L | Retract or extend landing gear on the EDF and turbine |
 | C / drag | FPV, chase or ground observer / orbit in chase |
 | Space / R | Fire / reset |
 | P or Esc / H | Menu / pilot guide |

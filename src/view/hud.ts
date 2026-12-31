@@ -314,10 +314,11 @@ export class Instruments {
       }
       this.circle(cx,cy,.9,lime,2)
     }
-    if(stall(a)||d.energy<.12){
+    const warnGear=d.gear<1&&a.agl<5&&!d.onGround&&a.vel.y<-.44
+    if(stall(a)||d.energy<.12||warnGear){
       const y=h*.275
       this.rect(w/2-77,y-17,154,34,'#9c2712d9')
-      this.txt(stall(a)?tr('失速警告 · 压低机头'):a.f.cells?tr('低电量'):tr('燃油不足'),w/2,y,14,white,'center','system-ui',700)
+      this.txt(stall(a)?tr('失速警告 · 压低机头'):warnGear?tr('起落架未锁定'):a.f.cells?tr('低电量'):tr('燃油不足'),w/2,y,14,white,'center','system-ui',700)
     }
     if(s.gateFx>0){g.globalAlpha=clamp(s.gateFx*2.5);this.txt('✓  '+(s.mission?.mode==='target'?tr('命中'):tr('通过')),w*.5,h*.34,21,lime,'center','system-ui',700);g.globalAlpha=1}
     if(prefs.fps&&s.fps>0)this.txt(s.fps.toFixed(0)+' FPS',w-17,small?121:64,12,lime,'right')

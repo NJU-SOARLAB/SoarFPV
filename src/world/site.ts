@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import { neutral } from '../sim/aero'
 import type { ArenaFactory, Vec } from '../sim/arena'
-import { Flight, type Airspace } from '../sim/flight'
+import { Flight,surfaceHeight, type Airspace } from '../sim/flight'
 import { frameById, supported, type Frame } from '../sim/fleet'
 import { course, touchesGate, type Gate } from './course'
 import { Grid, objects, type Prop } from './objects'
@@ -67,7 +67,7 @@ export class Site implements Airspace {
     const point=gate.center.clone().addScaledVector(dir,-distance)
     point.x-=dir.z*offset
     point.z+=dir.x*offset
-    const h=Math.max(point.y,this.height(point.x,point.z)+gate.radius)
+    const h=Math.max(point.y,surfaceHeight(this,point.x,point.z)+gate.radius)
     return new Flight(f,this).place(point.x,point.z,Math.atan2(dir.x,-dir.z)).launch(h,f.kind==='wing'?f.cruise:this.indoor?1.8:4)
   }
   battle(slot:number) {

@@ -1,6 +1,6 @@
 import { Euler, Quaternion, Vector3 } from 'three'
 import { attitude, Dynamics, G, SEA_LEVEL } from './aero'
-import type { Frame } from './fleet'
+import {retractable, type Frame } from './fleet'
 import type { Pose, Ship, Sticks } from './arena'
 import { clamp, DEG, mix, track } from './math'
 
@@ -13,6 +13,9 @@ export interface Airspace {
   water?: number
   elevation: number
   indoor: boolean
+}
+export function surfaceHeight(world:Airspace,x:number,z:number){
+  return Math.max(world.height(x,z),world.water??-Infinity)
 }
 export type Controls = Sticks
 export const level = (yaw = 0, pitch = 0, bank = 0) =>
@@ -40,6 +43,10 @@ export class Flight implements Ship {
   throttle = 0
   flown = false
   private automatic = false
+  private gearTarget=1
+  get clearance(){
+    return this.f.clearance*(.48+.52*this.dyn.gear)
+  }
 
   constructor(
     readonly f: Frame,
@@ -50,7 +57,7 @@ export class Flight implements Ship {
   }
 
   place(x: number, z: number, heading: number) {
-    this.spawnElevation = this.world.height(x, z)
+    this.spawnElevation = surfaceHeight(this.world,x,z)
     this.pos.set(x, this.spawnElevation + this.f.clearance, z)
     this.old.copy(this.pos)
     this.q.copy(level(heading))
@@ -64,7 +71,8 @@ export class Flight implements Ship {
     d.onGround = false
     this.flown = true
     this.pos.y = height
-    this.agl = height - this.world.height(this.pos.x, this.pos.z) - f.clearance
+    this.gearTarget=d.gear=retractable(f)?0:1
+    this.agl = height - surfaceHeight(this.world,this.pos.x,this.pos.z) - this.clearance
     this.vel.set(0, 0, -speed).applyQuaternion(this.q)
     const density = Math.exp(-Math.max(0, this.world.elevation + height) / 9000)
     if (f.kind === 'quad') {
@@ -91,6 +99,7 @@ export class Flight implements Ship {
       energy: this.dyn.energy,
       motors: this.f.kind==='quad'?[...this.dyn.motors]:undefined,
       surfaces: this.f.kind!=='quad'?this.dyn.surfaces.toArray():undefined,
+      gear: retractable(this.f)?this.dyn.gear:undefined,
       flap: this.f.kind==='wing'?this.dyn.flap:undefined,
       separation: this.f.kind==='wing'?this.dyn.separation:undefined,
       collective: this.f.kind==='heli'?this.dyn.collective:undefined,
@@ -198,10 +207,19 @@ export class Flight implements Ship {
       f = this.f,
       wing = f.kind === 'wing'
     const a = attitude(this.q)
-    if (this.world.water !== undefined && this.pos.y <= this.world.water + f.clearance) return this.crash('触水')
+    const {x,z}=this.pos
+    if (this.world.water !== undefined && this.world.height(x,z)<=this.world.water) return this.crash('触水')
+    // A fast, shallow pass into a rising cliff has a high surface-normal
+    // approach speed even if the vertical-speed indicator is near zero.
+    const spacing=Math.max(.24,f.span*.38)
+    const dx=(this.world.height(x+spacing,z)-this.world.height(x-spacing,z))/(2*spacing)
+    const dz=(this.world.height(x,z+spacing)-this.world.height(x,z-spacing))/(2*spacing)
+    const slopeSq=dx*dx+dz*dz
+    if(slopeSq>(wing?.24:.64))return this.crash('地形过陡')
     if (!d.onGround) {
-      this.touchdown = -this.vel.y
-      if (-this.vel.y > (wing ? 3.3 : f.kind === 'heli' ? 2.7 : 4.2)) return this.crash('着陆下沉过快')
+      if(d.gear<1)return this.crash('起落架未锁定')
+      this.touchdown = (dx*this.vel.x+dz*this.vel.z-this.vel.y)/Math.sqrt(1+slopeSq)
+      if (this.touchdown > (wing ? 3.3 : f.kind === 'heli' ? 2.7 : 4.2)) return this.crash('着陆下沉过快')
       if (Math.abs(a.roll) > (wing ? 14 : 32) * DEG || a.pitch < -(wing ? 11 : 32) * DEG || a.pitch > 33 * DEG)
         return this.crash('接地姿态过大')
       if (!wing && Math.hypot(this.vel.x, this.vel.z) > 7.2) return this.crash('接地速度过高')
@@ -241,6 +259,13 @@ export class Flight implements Ship {
     const d = this.dyn,
       f = this.f,
       world = this.world
+    if(retractable(f)){
+      // Weight-on-wheels inhibits retraction. Reversing a command in
+      // transit changes direction without resetting the servo position.
+      if(s.gearUp!==undefined)this.gearTarget=s.gearUp&&!d.onGround?0:1
+      const rate=dt/(f.id==='turbine'?2.1:1.42)
+      d.gear+=clamp(this.gearTarget-d.gear,-rate,rate)
+    }
     if (d.onGround && this.phase !== 'live' && this.vel.lengthSq() < 0.0001) {
       if (this.phase !== 'start') {
         d.rotor = track(d.rotor, 0, dt, f.spool)
@@ -253,7 +278,7 @@ export class Flight implements Ship {
     d.pitch = a.pitch
     d.roll = a.roll
     d.vertical = this.vel.y
-    d.clearance = this.agl + f.clearance
+    d.clearance = this.agl + this.clearance
     d.rho = SEA_LEVEL * Math.exp(-Math.max(0, world.elevation + this.pos.y) / 9000)
     world.windAt(this.pos, this.time, this.wind)
     d.bodyAir.copy(this.vel).sub(this.wind).applyQuaternion(this.inv.copy(this.q).invert())
@@ -272,7 +297,7 @@ export class Flight implements Ship {
       this.pos.copy(this.old)
       return this.crash(hit)
     }
-    this.agl = this.pos.y - world.height(this.pos.x, this.pos.z) - f.clearance
+    this.agl = this.pos.y - surfaceHeight(world,this.pos.x,this.pos.z) - this.clearance
     if (this.agl <= 0) this.gear(s, dt)
     else {
       d.onGround = false

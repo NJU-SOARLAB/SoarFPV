@@ -5,7 +5,7 @@ import type { Flight } from '../sim/flight'
 import { type Mission, fmtTime } from '../sim/mission'
 import type { ArenaClient } from '../net/client'
 import { clamp } from '../sim/math'
-import { wingspeed } from '../sim/fleet'
+import { retractable,wingspeed } from '../sim/fleet'
 import { colours } from '../ui/lobby'
 
 export function flightShell(){
@@ -20,6 +20,7 @@ export function flightShell(){
     <div id="flight-note" class="in-game"></div>
     <div id="signal" class="in-game"></div>
     <div id="stats" class="in-game"></div>
+    <div id="mechanics" class="in-game" hidden></div>
     <div id="virtual" hidden>
      <div data-stick="left" class="stick" aria-label="${tr('油门和偏航')}"><i></i></div>
      <div data-stick="right" class="stick" aria-label="${tr('俯仰和横滚')}"><i></i></div>
@@ -70,8 +71,13 @@ export function progress(a:Flight,controls:Inputs){
 }
 export function instrumentText(a:Flight,control:Inputs,mission?:Mission,net?:ArenaClient) {
   const state=net?.state,me=net?.me
-  put('.flight-info',`<span>${a.f.name}</span><b>${prefs.assist?tr('自稳'):a.f.kind==='quad'?'ACRO':tr('手动')}${control.stick.flaps?tr(' · 襟翼'):''}${control.stick.brake?tr(' · 刹车'):''}</b>`)
+  put('.flight-info',`<span>${a.f.name}</span><b>${prefs.assist?tr('自稳'):a.f.kind==='quad'?'ACRO':tr('手动')}${control.stick.brake?tr(' · 刹车'):''}</b>`)
   put('#cam',prefs.camera==='fpv'?'FPV':tr(views[prefs.camera]))
+  const gear=a.dyn.gear
+  const status=gear===1?tr('已放下'):gear===0?tr('已收起'):Math.round(gear*100)+'%'
+  put('#mechanics',a.f.kind!=='wing'?'':`
+    <button data-do="flaps" aria-pressed="${!!control.stick.flaps}">${tr('襟翼')} <kbd>F</kbd></button>
+    ${retractable(a.f)?`<button data-do="gear" data-motion="${gear>0&&gear<1}">${tr('起落架')} · ${status} <kbd>L</kbd></button>`:''}`)
   put('#startup',state?'':progress(a,control))
   put('#signal',state?.phase==='countdown'?Math.ceil(state.remaining)+`<small>${tr('准备起飞')}</small>`:me&&me.respawn>0?Math.ceil(me.respawn)+`<small>${tr('即将重生')}</small>`:'')
   if(state&&me){

@@ -83,8 +83,8 @@ export class ArenaClient {
     if (now - this.sent < 16 && this.firing === fire) return
     this.sent = now
     this.firing = fire
-    const { throttle, yaw, pitch, roll, assist,flaps,brake } = sticks
-    this.send({ type: 'input', sticks: { throttle, yaw, pitch, roll, assist,flaps,brake }, fire })
+    const { throttle, yaw, pitch, roll, assist,flaps,brake,gearUp } = sticks
+    this.send({ type: 'input', sticks: { throttle, yaw, pitch, roll, assist,flaps,brake,gearUp }, fire })
   }
 
   /** Call every render frame. Never smooth across a spawn, a finish or a new round. */
