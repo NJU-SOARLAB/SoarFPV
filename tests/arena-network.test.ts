@@ -1,3 +1,4 @@
+import {makeArena} from '../src/world/site'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
@@ -41,9 +42,9 @@ function fakeArena(): Arena {
   }
 }
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext,real=false) {
   const server = createServer()
-  const stop = attachArena(server, (map, airframe) =>
+  const stop = attachArena(server, real?makeArena:(map, airframe) =>
     map === options.map && airframe === options.airframe ? fakeArena() : undefined,
   )
   server.listen(0, '127.0.0.1')
@@ -361,3 +362,36 @@ test(
     await assert.rejects(client().join(room.code, '迟到'), /不存在/)
   },
 )
+
+test('eight pilots race the real EDF model with independent gear state and host transfer', {timeout:20000}, async t=>{
+  const {socket}=await fixture(t,true)
+  const enter=()=>new ArenaClient(()=>socket() as unknown as globalThis.WebSocket,true)
+  const pilots=Array.from({length:8},enter)
+  const [host,...others]=pilots
+  const room=await host.create({mode:'race',airframe:'vector',map:'field',alias:'Pilot 1'})
+  await Promise.all(others.map((pilot,i)=>pilot.join(room.code,'Pilot '+(i+2))))
+  const lobby=await until(host,state=>state.players.length===8)
+  assert.equal(new Set(lobby.players.map(x=>x.slot)).size,8)
+  assert.ok(lobby.players.every(p=>p.ready===false))
+  await assert.rejects(enter().join(room.code,'Overflow'),/房间已满/)
+  for(const pilot of pilots)pilot.ready()
+  await until(host,s=>s.players.every(p=>p.ready))
+  host.start()
+  await Promise.all(pilots.map(pilot=>until(pilot,s=>s.phase==='play')))
+  const extend=new Set(pilots.slice(0,4).map(p=>p.id))
+  for(const pilot of pilots)pilot.input({...neutral,throttle:.63,gearUp:!extend.has(pilot.id)})
+  const states=await Promise.all(pilots.map(pilot=>until(pilot,s=>s.elapsed>1.94)))
+  for(const state of states){
+    for(const p of state.players){
+      assert.equal(p.pose.gear,extend.has(p.id)?1:0)
+      assert.ok(!p.respawn&&!p.pose.crashed)
+      assert.equal(p.next,1)
+      assert.ok(p.pose.v.every(v=>Number.isFinite(v)))
+    }
+  }
+  host.leave()
+  const migrated=await until(others[0],s=>s.players.length===7)
+  assert.ok(others.some(p=>p.id===migrated.host))
+  assert.equal(migrated.phase,'play')
+  for(const pilot of others)pilot.leave()
+})
