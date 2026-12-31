@@ -28,9 +28,34 @@ UNPACED=1 FRAMES=300 VERIFY=1 TRACE=1 OUTPUT=unpaced.json npm run bench -- $SITE
 
 The definitions follow the browser's [animation timing](https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame) and [queue completion](https://developer.mozilla.org/en-US/docs/Web/API/GPUQueue/onSubmittedWorkDone) APIs. An animation callback is not proof of a presented frame. At 10,000 frames/s the entire frame budget would be 0.1 ms. The measured renderer is well above this budget.
 
-## Baseline · 1080p Ultra
+## 逐图复测 · Interleaved 1080p Ultra results
 
-本轮用 [`a13186c`](https://github.com/NJU-SOARLAB/SoarFPV/commit/a13186ce2d18f55a33322ec7cc0d234559ab9dc3) 在八张地图飞行。默认调度的完成帧率为 **50.06–58.35 FPS**，关闭浏览器限帧后为 **25.14–53.02 FPS**。保留慢帧、尾部等待和两组测试中帧率较低的结果。10,000 FPS 只有 0.1 ms 的整帧预算，本次未达到。
+[版本 `3a0f9fe`](https://github.com/NJU-SOARLAB/SoarFPV/commit/3a0f9fe5e2ea7c344af4bb2edf472af25ffaa956) 使用相同的地图、机型与相机轨迹，各跑两次。每次从新的 Chromium 进程开始，先预热 60 帧，再测 240 帧。第一张图先用默认调度再关闭限帧，第二张图反过来，以此交替。八张图默认调度为 **49.77–58.99 FPS**，解除浏览器限帧后为 **51.89–61.42 FPS**。以下 P95 为帧间隔，单位是毫秒。所有数据保留慢帧。10,000 FPS 要求整帧在 0.1 ms 内完成，本次未达到。
+
+The [interleaved harness](../tools/paired-benchmark.mjs) launches a fresh Chromium process for each case. It alternates the order at each site so the second mode does not always run later. The [16 measurements in run order](benchmark-paired.json) used a shared NVIDIA RTX5880-Ada-24Q virtual GPU, driver 570.172.18 and Chromium 156.0.8078.4. Every case checked hardware WebGPU, 1920 × 1080 at DPR 1, 4× MSAA, 2048² sun shadows, reversed depth, post-processing and HUD. Results include a GPU queue drain. P95 columns are milliseconds.
+
+```sh
+VERIFY=1 TRACE=1 FRAMES=240 OUTPUT=paired.json node tools/paired-benchmark.mjs
+```
+
+| Map | FPS | P95 | Unpaced FPS | Unpaced P95 |
+| --- | ---: | ---: | ---: | ---: |
+| 零号机库 · hangar | 55.91 | 25.9 | 58.78 | 24.5 |
+| 地下三层 · garage | 57.42 | 16.9 | 61.42 | 34.0 |
+| 云溪航校 · field | 52.69 | 32.6 | 51.89 | 38.6 |
+| 霜落山谷 · sierra | 49.77 | 36.5 | 52.99 | 38.3 |
+| 赤岩峡谷 · canyon | 57.70 | 17.0 | 56.58 | 23.1 |
+| 离岛风场 · islands | 57.78 | 17.7 | 55.39 | 23.4 |
+| 临港日落 · docks | 58.99 | 17.0 | 56.84 | 38.5 |
+| 星港夜航 · metro | 54.06 | 32.2 | 54.77 | 37.9 |
+
+Linux `cpuPsiAvg10` records system CPU pressure over the preceding 10 seconds at the start and end of each case. These samples ranged from 0.00% to 0.77%. Host contention and presentation scheduling remain uncontrolled. The two modes share the same scene quality. A repeat is useful for a particular device.
+
+After timing, the harness checked indirect buffer contents at five additional poses per site and mode. On the four rocky sites it compared frames rendered from the same buffers with and without the cache. Across 40 comparisons, at most 3 RGBA channels per 1920 × 1080 frame differed by more than three levels. The largest individual channel difference was 22, with a maximum mean absolute error of 0.00000651 on a 0–255 scale.
+
+## Consecutive runs · 早先的顺序测量
+
+此前用 [`a13186c`](https://github.com/NJU-SOARLAB/SoarFPV/commit/a13186ce2d18f55a33322ec7cc0d234559ab9dc3) 在八张地图飞行。默认调度的完成帧率为 **50.06–58.35 FPS**，关闭浏览器限帧后为 **25.14–53.02 FPS**。保留慢帧、尾部等待和两组测试中帧率较低的结果。10,000 FPS 只有 0.1 ms 的整帧预算，本次未达到。
 
 两轮按顺序进行，未隔离共享主机上的其他作业。Linux CPU 压力指标 `some avg60` 在默认调度测试结束时为 5.34%，关闭限帧测试结束时为 24.55%。这些值是两个结束时刻的系统读数。两轮差值含负载变化，不能归因于限帧开关。
 
@@ -75,6 +100,6 @@ BUNDLE_PAIRS=120 FRAMES=60 SAMPLE_EVERY=0 VERIFY=1 TRACE=1 OUTPUT=pairs.json npm
 
 ## Earlier measurements · 过往测量
 
-[Earlier runs](benchmark-history.json) retain two intermediate builds on this machine. Revision `028e3ef` ran during heavy concurrent CPU work and recorded 36.52–55.39 FPS under default pacing. Revision `6717c1f` recorded 39.44–57.10 FPS and introduced the denser valley, revised sunlight and bounded shot batches. The current sample also includes the finer outer terrain grid and controller changes. Workload and content differ, so these runs cannot isolate the speedup from any single change. The [original baseline](https://github.com/NJU-SOARLAB/SoarFPV/blob/32e8a73/docs/performance.md) predates the new art and lighting.
+[Earlier runs](benchmark-history.json) retain two intermediate builds on this machine. Revision `028e3ef` ran during heavy concurrent CPU work and recorded 36.52–55.39 FPS under default pacing. Revision `6717c1f` recorded 39.44–57.10 FPS and introduced the denser valley, revised sunlight and bounded shot batches. Revision `a13186c` also includes the finer outer terrain grid and controller changes. Workload and content differ, so these runs cannot isolate the speedup from any single change. The [original baseline](https://github.com/NJU-SOARLAB/SoarFPV/blob/32e8a73/docs/performance.md) predates the new art and lighting.
 
 各轮测试的地图细节与共享主机负载有差异。不能把两次测量的差值归功于某一个优化，也不能把单个 GPU 阶段的耗时换算成玩家看到的帧率。录像按固定步长采样，播放速率与这里的实测结果彼此独立。
