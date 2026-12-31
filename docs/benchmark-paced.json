@@ -1,0 +1,367 @@
+{
+  "browser": "156.0.8078.4",
+  "unpaced": false,
+  "runs": [
+    {
+      "site": "hangar",
+      "frame": "whoop3",
+      "width": 1920,
+      "height": 1080,
+      "quality": "high",
+      "cycles": 240,
+      "sampleEvery": 6,
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "description": "",
+        "isFallbackAdapter": false
+      },
+      "fps": 59.26,
+      "completedFps": 59.11,
+      "drainMs": 10.5,
+      "frameMs": {
+        "p50": 16.7,
+        "p95": 16.9,
+        "max": 33.5
+      },
+      "cpuMs": {
+        "p50": 2.5,
+        "p95": 3.2,
+        "max": 4.8
+      },
+      "gpuMs": {
+        "p50": 4.213,
+        "p95": 7.34,
+        "max": 15.769
+      },
+      "gpuSamples": 40,
+      "drawCalls": {
+        "p50": 76,
+        "p95": 78,
+        "max": 78
+      },
+      "triangles": {
+        "p50": 783502,
+        "p95": 817847,
+        "max": 822795
+      },
+      "memoryMiB": 458
+    },
+    {
+      "site": "field",
+      "frame": "spark5",
+      "width": 1920,
+      "height": 1080,
+      "quality": "high",
+      "cycles": 240,
+      "sampleEvery": 6,
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "description": "",
+        "isFallbackAdapter": false
+      },
+      "fps": 59.75,
+      "completedFps": 59.73,
+      "drainMs": 1.2,
+      "frameMs": {
+        "p50": 16.7,
+        "p95": 16.9,
+        "max": 35.5
+      },
+      "cpuMs": {
+        "p50": 3.5,
+        "p95": 4.5,
+        "max": 8.8
+      },
+      "gpuMs": {
+        "p50": 3.647,
+        "p95": 4.756,
+        "max": 4.835
+      },
+      "gpuSamples": 40,
+      "drawCalls": {
+        "p50": 181,
+        "p95": 188,
+        "max": 189
+      },
+      "triangles": {
+        "p50": 2257334,
+        "p95": 2307472,
+        "max": 2329810
+      },
+      "memoryMiB": 776
+    },
+    {
+      "site": "sierra",
+      "frame": "spark5",
+      "width": 1920,
+      "height": 1080,
+      "quality": "high",
+      "cycles": 240,
+      "sampleEvery": 6,
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "description": "",
+        "isFallbackAdapter": false
+      },
+      "fps": 59.02,
+      "completedFps": 58.91,
+      "drainMs": 7.1,
+      "frameMs": {
+        "p50": 16.7,
+        "p95": 16.9,
+        "max": 62.6
+      },
+      "cpuMs": {
+        "p50": 3.6,
+        "p95": 4.6,
+        "max": 5.5
+      },
+      "gpuMs": {
+        "p50": 3.829,
+        "p95": 5.483,
+        "max": 6.756
+      },
+      "gpuSamples": 40,
+      "drawCalls": {
+        "p50": 175,
+        "p95": 180,
+        "max": 182
+      },
+      "triangles": {
+        "p50": 2217470,
+        "p95": 2274248,
+        "max": 2327616
+      },
+      "memoryMiB": 865
+    },
+    {
+      "site": "docks",
+      "frame": "spark5",
+      "width": 1920,
+      "height": 1080,
+      "quality": "high",
+      "cycles": 240,
+      "sampleEvery": 6,
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "description": "",
+        "isFallbackAdapter": false
+      },
+      "fps": 58.78,
+      "completedFps": 58.77,
+      "drainMs": 0.4,
+      "frameMs": {
+        "p50": 16.7,
+        "p95": 16.9,
+        "max": 74.8
+      },
+      "cpuMs": {
+        "p50": 2.5,
+        "p95": 3.2,
+        "max": 4.1
+      },
+      "gpuMs": {
+        "p50": 4.214,
+        "p95": 4.664,
+        "max": 5.049
+      },
+      "gpuSamples": 40,
+      "drawCalls": {
+        "p50": 77,
+        "p95": 77,
+        "max": 77
+      },
+      "triangles": {
+        "p50": 1431101,
+        "p95": 1463296,
+        "max": 1482479
+      },
+      "memoryMiB": 698
+    },
+    {
+      "site": "garage",
+      "frame": "whoop3",
+      "width": 1920,
+      "height": 1080,
+      "quality": "high",
+      "cycles": 240,
+      "sampleEvery": 6,
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "description": "",
+        "isFallbackAdapter": false
+      },
+      "fps": 59.51,
+      "completedFps": 59.5,
+      "drainMs": 0.4,
+      "frameMs": {
+        "p50": 16.7,
+        "p95": 16.9,
+        "max": 33.4
+      },
+      "cpuMs": {
+        "p50": 2.2,
+        "p95": 2.8,
+        "max": 3.3
+      },
+      "gpuMs": {
+        "p50": 4.335,
+        "p95": 5.259,
+        "max": 33.039
+      },
+      "gpuSamples": 40,
+      "drawCalls": {
+        "p50": 53,
+        "p95": 54,
+        "max": 54
+      },
+      "triangles": {
+        "p50": 853452,
+        "p95": 940830,
+        "max": 956828
+      },
+      "memoryMiB": 203
+    },
+    {
+      "site": "canyon",
+      "frame": "spark5",
+      "width": 1920,
+      "height": 1080,
+      "quality": "high",
+      "cycles": 240,
+      "sampleEvery": 6,
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "description": "",
+        "isFallbackAdapter": false
+      },
+      "fps": 58.14,
+      "completedFps": 57.91,
+      "drainMs": 16.2,
+      "frameMs": {
+        "p50": 16.7,
+        "p95": 17.4,
+        "max": 62.5
+      },
+      "cpuMs": {
+        "p50": 3.2,
+        "p95": 4.1,
+        "max": 6.4
+      },
+      "gpuMs": {
+        "p50": 4.318,
+        "p95": 7.084,
+        "max": 8.355
+      },
+      "gpuSamples": 40,
+      "drawCalls": {
+        "p50": 137,
+        "p95": 141,
+        "max": 141
+      },
+      "triangles": {
+        "p50": 2151000,
+        "p95": 2239550,
+        "max": 2275439
+      },
+      "memoryMiB": 717
+    },
+    {
+      "site": "islands",
+      "frame": "spark5",
+      "width": 1920,
+      "height": 1080,
+      "quality": "high",
+      "cycles": 240,
+      "sampleEvery": 6,
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "description": "",
+        "isFallbackAdapter": false
+      },
+      "fps": 54.34,
+      "completedFps": 54.2,
+      "drainMs": 11.9,
+      "frameMs": {
+        "p50": 16.7,
+        "p95": 32.7,
+        "max": 86.7
+      },
+      "cpuMs": {
+        "p50": 3.8,
+        "p95": 4.6,
+        "max": 7.3
+      },
+      "gpuMs": {
+        "p50": 4.299,
+        "p95": 5.596,
+        "max": 6.949
+      },
+      "gpuSamples": 40,
+      "drawCalls": {
+        "p50": 169,
+        "p95": 172,
+        "max": 174
+      },
+      "triangles": {
+        "p50": 1801737,
+        "p95": 1878659,
+        "max": 1906778
+      },
+      "memoryMiB": 803
+    },
+    {
+      "site": "metro",
+      "frame": "spark5",
+      "width": 1920,
+      "height": 1080,
+      "quality": "high",
+      "cycles": 240,
+      "sampleEvery": 6,
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "description": "",
+        "isFallbackAdapter": false
+      },
+      "fps": 57.15,
+      "completedFps": 57.09,
+      "drainMs": 4.4,
+      "frameMs": {
+        "p50": 16.7,
+        "p95": 19.6,
+        "max": 34.1
+      },
+      "cpuMs": {
+        "p50": 2.5,
+        "p95": 3.1,
+        "max": 3.7
+      },
+      "gpuMs": {
+        "p50": 4.109,
+        "p95": 6.558,
+        "max": 7.893
+      },
+      "gpuSamples": 40,
+      "drawCalls": {
+        "p50": 74,
+        "p95": 74,
+        "max": 75
+      },
+      "triangles": {
+        "p50": 1535300,
+        "p95": 1572318,
+        "max": 1587889
+      },
+      "memoryMiB": 555
+    }
+  ],
+  "revision": "a31f4f8"
+}

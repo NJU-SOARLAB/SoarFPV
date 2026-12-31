@@ -4,7 +4,7 @@
 
 Each pair uses the same camera, studio lights, floor, colour management and render settings. The longest horizontal edge sets scale. Both quads have bare shafts for inspection. These are Cycles renders of the source assets. In flight the game draws packed GLB files in real time.
 
-| Meshy · mesh-7.5 | Blender · workshop.py |
+| Meshy · meshy-7.5 | Blender · workshop.py |
 | --- | --- |
 | ![Generated quad](images/meshy-quad.webp) | ![VOLT 5](images/blender-quad.webp) |
 | ![Generated quad from above](images/meshy-top.webp) | ![VOLT 5 from above](images/blender-top.webp) |

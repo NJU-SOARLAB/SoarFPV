@@ -1,0 +1,131 @@
+# 素材与来源 · Asset provenance
+
+游戏构建不需要下载第三方素材。渲染时所有纹理、模型、字体、地形和天空都由本站提供。游戏不会连接 Meshy、外部图床、遥测或广告服务器。以下脚本只用于美术资产的离线重建。
+
+The client loads all runtime assets from its own origin. Normal builds do not need Blender, a Python environment, an API key or any asset service. The optional tools below are for rebuilding art.
+
+## 自制素材 · Original work
+
+The project is distributed under [GPL-3.0-only](../LICENSE) with the third-party and public-domain materials described below. [NOTICE.txt](../public/NOTICE.txt) retains the software and font notices. The cover is an original generated illustration. [Its prompt](cover.md) and the twenty [model prompts](meshy-prompts.json) are included for transparency. The hangar and site cards are real renderer output.
+
+- [Blender workshop](../tools/workshop.py) builds MICA 3, VOLT 5, ATLAS 7 and the yellow S 25 E forklift in millimetres. [Structures](../tools/structures.py) builds the airport hangar and pallet racks. Exported GLBs use metres, right-handed axes and +Y up.
+- [Moving models](../src/view/models) provide the propellers, rotors, control surfaces, fixed wings and helicopters. [Gates](../src/view/gates.ts), the [built environment](../src/view/airfield.ts), [city facades](../src/view/facades.ts) and [water](../src/view/landscape.ts) use original geometry, materials and shaders.
+- [EngineSound](../src/view/sound.ts) builds the live audio graph from oscillators, filtered noise, stereo panning and short reflections. It uses no songs or sampled engines.
+
+## 地形 · Terrain
+
+Credit for the elevations goes to the **U.S. Geological Survey, 3D Elevation Program**. The [public 3DEP products](https://www.usgs.gov/3d-elevation-program/about-3dep-products-services) are available from [The National Map](https://apps.nationalmap.gov/downloader/). [dem.py](../tools/dem.py) lists the three source TIFFs and reads the 1 m bare-earth grids. Each playfield spans a 5.12 km square with a 2.5 m base grid and a 1.024 km square 1 m central inset. Heights use row-wise deltas quantized to 5 cm.
+
+Credit for the RGB orthophotography goes to **USDA Farm Production and Conservation Business Center, Geospatial Enterprise Operations, National Agriculture Imagery Program**. [NAIP imagery](https://registry.opendata.aws/naip/) is distributed as public-domain data with attribution. [aerial.py](../tools/aerial.py) lists the eight 60 cm tiles from July 2024 and retrieves them from the [Planetary Computer catalog](https://planetarycomputer.microsoft.com/dataset/naip). RGB mosaics are 4096 × 4096 pixels at 1.25 m per pixel.
+
+| Site | Elevation project | UTM origin, metres | Rotation |
+| --- | --- | --- | --- |
+| Sierra Highline | CA Yosemite NP 2019 D19 | EPSG 26911, 266800 E, 4178250 N | π/2 radians |
+| Red Mesa | UT West East B22 | EPSG 26912, 595650 E, 4256400 N | 0.416 radians |
+
+地形与影像采用相同的投影、旋转和局部原点。跑道做过整平，建筑、植被、场景高度着色和赛线属于游戏创作。各地图的名称、飞行区域和天气都为模拟设置，不能作为真实航行资料。The runway has been graded. Scenery, races, vegetation and material blends are fictional. These maps are unsuitable for navigation.
+
+## Meshy
+
+We used the [Meshy v2 API](https://docs.meshy.ai/en/api/v2) offline with original text prompts and no uploaded reference material. The [published API terms on ownership](https://help.meshy.ai/en/articles/16102098-can-i-use-meshy-assets-commercially) identify the API user as the owner of the generated results. They are distributed here as part of SoarFPV. Source settings were `meshy-7.5`, `meshy-7` textures, 4K PBR, triangular remesh, a 70,000 face target and GLB export. Evaluation used 20 results. No paid API operations run on checkout, build, test or gameplay.
+
+- Runtime filenames under [public/models](../public/models) are `forklift.glb` and the `mesh-` prefixed assets. These include airport vehicles, control tower, tug, mobile cabinet, radar antenna, road cars, cargo ship, cranes, villa, lighthouse and sandstone. The scenes normalize their bounds and reuse instances.
+- The quad, trainer, jet, helicopter and tree samples were evaluated without shipping their meshes. The [comparison](mesh-comparison.md) shows the generated quad and forklift next to the authored Blender versions. Generation is stochastic. The packed models and original prompts in this repository can be used without another paid generation.
+- gltfpack applies simplification with locked seams where supported, vertex quantization and embedded WebP texture limits from 1024 to 2048. No model requires a remote decoder.
+
+## Poly Haven
+
+These scans, material maps and skies are [CC0 assets from Poly Haven](https://polyhaven.com/license). Author names follow the source catalog. Modified versions may have simplified geometry, selected variants, new UVs, compressed textures or view-dependent impostors. The listed authors are credited for their source work and do not endorse the game.
+
+### Models
+
+| Runtime basename | Source | Artist credits |
+| --- | --- | --- |
+| `coastal.glb` | [island_tree_01](https://polyhaven.com/a/island_tree_01) | Rob Tuytel, Rico Cilliers |
+| `coastal2.glb` | [island_tree_02](https://polyhaven.com/a/island_tree_02) | Rob Tuytel, Rico Cilliers |
+| `cooler.glb` | [exterior_aircon_unit](https://polyhaven.com/a/exterior_aircon_unit) | Monsta3D |
+| `hydrant.glb` | [fire_hydrant](https://polyhaven.com/a/fire_hydrant) | Gonçalo Felício |
+| `pendant.glb` | [hanging_industrial_lamp](https://polyhaven.com/a/hanging_industrial_lamp) | Kuutti Siitonen |
+| `sconce.glb` | [industrial_caged_sconce](https://polyhaven.com/a/industrial_caged_sconce) | Ulan Cabanilla |
+| `cart.glb` | [industrial_storage_cart](https://polyhaven.com/a/industrial_storage_cart) | Jule Bielitz |
+| `factory-window.glb` | [modular_factory_facade](https://polyhaven.com/a/modular_factory_facade) | James Ray Cock |
+| `valve.glb` | [modular_industrial_pipes_01](https://polyhaven.com/a/modular_industrial_pipes_01) | Jorge Camacho |
+| `case.glb` | [wooden_crate_01](https://polyhaven.com/a/wooden_crate_01) | James Ray Cock |
+| `crate.glb` | [wooden_crate_02](https://polyhaven.com/a/wooden_crate_02) | James Ray Cock, Jurita Burger |
+| `tank.glb` | [industrial_pastic_container](https://polyhaven.com/a/industrial_pastic_container) | Galo Benivegna |
+| `barrier.glb` | [concrete_road_barrier_02](https://polyhaven.com/a/concrete_road_barrier_02) | Amal Kumar |
+| `lamp.glb` | [industrial_wall_lamp](https://polyhaven.com/a/industrial_wall_lamp) | Kuutti Siitonen |
+| `dolly.glb` | [hand_truck](https://polyhaven.com/a/hand_truck) | Mutanzom3D |
+| `barrel.glb` | [barrel_03](https://polyhaven.com/a/barrel_03) | Serhii Khromov |
+| `bush.glb` | [shrub_03](https://polyhaven.com/a/shrub_03) | Rico Cilliers |
+| `grass.glb` | [grass_medium_01](https://polyhaven.com/a/grass_medium_01) | Rob Tuytel, Rico Cilliers |
+| `slab.glb` | [rock_face_01](https://polyhaven.com/a/rock_face_01) | Dario Barresi |
+| `granite.glb` | [rock_face_02](https://polyhaven.com/a/rock_face_02) | Dario Barresi, Rico Cilliers |
+| `stone.glb` | [boulder_01](https://polyhaven.com/a/boulder_01) | Rico Cilliers |
+| `sandstone.glb` | [namaqualand_boulder_02](https://polyhaven.com/a/namaqualand_boulder_02) | Greg Zaal, Rico Cilliers |
+| `mesa.glb` | [namaqualand_cliff_01](https://polyhaven.com/a/namaqualand_cliff_01) | Jenelle van Heerden, Rico Cilliers |
+| `reef.glb` | [coastal_cliff_01](https://polyhaven.com/a/coastal_cliff_01) | Rob Tuytel, Rico Cilliers |
+| `log.glb` | [dead_tree_trunk](https://polyhaven.com/a/dead_tree_trunk) | Rob Tuytel |
+| `street.glb` | [street_lamp_01](https://polyhaven.com/a/street_lamp_01) | Josh Dean |
+| `fir.glb` | [fir_tree_01](https://polyhaven.com/a/fir_tree_01) | Rob Tuytel, Rico Cilliers |
+| `pine.glb` | [pine_tree_01](https://polyhaven.com/a/pine_tree_01) | Rob Tuytel, Rico Cilliers |
+| `sapling.glb` | [pine_sapling_small](https://polyhaven.com/a/pine_sapling_small) | Rob Tuytel, Rico Cilliers |
+
+### Terrain and architecture
+
+| Runtime basename | Source | Artist credits |
+| --- | --- | --- |
+| `aerial_grass_rock` | [aerial_grass_rock](https://polyhaven.com/a/aerial_grass_rock) | Rob Tuytel |
+| `aerial_rocks_02` | [aerial_rocks_02](https://polyhaven.com/a/aerial_rocks_02) | Rob Tuytel |
+| `rock_face` | [rock_face](https://polyhaven.com/a/rock_face) | Greg Zaal, Dario Barresi |
+| `grass_ground` | [grass_ground](https://polyhaven.com/a/grass_ground) | Charlotte Baglioni |
+| `red_sand` | [red_sand](https://polyhaven.com/a/red_sand) | Rohit Seervi |
+| `sandstone_cracks` | [sandstone_cracks](https://polyhaven.com/a/sandstone_cracks) | Rob Tuytel |
+| `snow_field_aerial` | [snow_field_aerial](https://polyhaven.com/a/snow_field_aerial) | Rob Tuytel |
+| `coast_sand_01` | [coast_sand_01](https://polyhaven.com/a/coast_sand_01) | Rob Tuytel |
+| `dirt_aerial_02` | [dirt_aerial_02](https://polyhaven.com/a/dirt_aerial_02) | Rob Tuytel |
+| `rock_face_03` | [rock_face_03](https://polyhaven.com/a/rock_face_03) | Dario Barresi, Rico Cilliers |
+| `hangar_concrete_floor` | [hangar_concrete_floor](https://polyhaven.com/a/hangar_concrete_floor) | Dimitrios Savva |
+| `concrete_wall_004` | [concrete_wall_004](https://polyhaven.com/a/concrete_wall_004) | Dario Barresi, Charlotte Baglioni |
+| `asphalt_02` | [asphalt_02](https://polyhaven.com/a/asphalt_02) | Rob Tuytel |
+| `corrugated_iron_02` | [corrugated_iron_02](https://polyhaven.com/a/corrugated_iron_02) | Jenelle van Heerden, Sergej Majboroda |
+| `metal_plate` | [metal_plate](https://polyhaven.com/a/metal_plate) | Rob Tuytel |
+
+### HDR sky panoramas
+
+| Runtime basename | Source | Artist credits |
+| --- | --- | --- |
+| `kloofendal_48d_partly_cloudy_puresky.hdr` | [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | Greg Zaal, Jarod Guest |
+| `qwantani_sunset_puresky.hdr` | [qwantani_sunset_puresky](https://polyhaven.com/a/qwantani_sunset_puresky) | Greg Zaal, Jarod Guest |
+| `qwantani_late_afternoon_puresky.hdr` | [qwantani_late_afternoon_puresky](https://polyhaven.com/a/qwantani_late_afternoon_puresky) | Greg Zaal, Jarod Guest |
+| `qwantani_moonrise_puresky.hdr` | [qwantani_moonrise_puresky](https://polyhaven.com/a/qwantani_moonrise_puresky) | Greg Zaal, Jarod Guest |
+
+### Rebuild optional assets
+
+Use Python 3.12 with requests, numpy, affine and rasterio for geodata. For Blender, use a Python version matching the installed bpy release. The tested tools were bpy 5.3.1 and gltfpack 1.3. Source scans can require several gigabytes of temporary space. [Poly Haven API](https://polyhaven.com/our-api) access is subject to its own usage terms. Skip the fetching tools when simply running SoarFPV.
+
+```sh
+python tools/dem.py --cache build/usgs
+python tools/aerial.py --cache build/naip
+python tools/materials.py
+python tools/scans.py --cache build/scans
+
+python tools/workshop.py build/art
+python tools/structures.py build/art
+for name in shed racking; do
+  gltfpack -i "build/art/$name.glb" -o "public/models/$name.glb" -km
+done
+
+python tools/forest.py build/scans/fir_tree_01/selected.gltf build/art/fir.png
+python tools/forest.py build/scans/pine_tree_01/selected.gltf build/art/pine.png
+for key in island_tree_01 island_tree_02; do
+  python tools/forest.py "build/scans/$key/$key.gltf" "build/art/$key.png" --broad
+done
+for key in fir pine island_tree_01 island_tree_02; do
+  ffmpeg -i "build/art/$key.png" -quality 89 -c:v libwebp "public/textures/$key.webp"
+done
+```
+
+See [the asset comparison](mesh-comparison.md) for quad and forklift packing. Texture sizes and author credits are recorded per original asset. Some original meshes have many variants. [scans.py](../tools/scans.py) records the exact node selections. Filenames `*-normal.jpg` and `*-rough.jpg` use OpenGL-convention tangent-space normals and linear roughness maps from the same material set.
+
+With the dev server running, `node tools/previews.mjs` captures both the aircraft and scene cards. Use `--fleet` or `--maps` to limit the work, and add site IDs after `--maps` to restrict it further. All previews require WebGPU.

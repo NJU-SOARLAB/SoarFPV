@@ -1,0 +1,119 @@
+# SoarFPV
+
+English · [简体中文](README.md)　|　[GPL-3.0-only](LICENSE)　|　[Flight model](docs/flight-model.md)　|　[Performance](docs/performance.md)　|　[Asset credits](docs/assets.md)
+
+![Concept illustration for SoarFPV](public/art/cover.webp)
+
+Fly a three-inch quad between warehouse racks, practice a landing circuit in a high-wing trainer, or start a race with friends. SoarFPV is an open browser simulator by SOAR Lab with nine aircraft, eight sites, four solo activities and two online game modes. The same installation serves the client and the multiplayer arena.
+
+## First flight
+
+Install Node.js 22.14 or newer. Node.js 24 is recommended. You need a **WebGPU** adapter, hardware acceleration, and a secure browser context such as HTTPS or localhost. The flight renderer uses native WebGPU exclusively. No account or asset-service credentials are required.
+
+```sh
+git clone https://github.com/NJU-SOARLAB/SoarFPV.git
+cd SoarFPV
+npm ci
+npm run dev
+```
+
+Open the [flight lobby](http://127.0.0.1:8787/soarfpv/). Choose **MICA 3**, **Hangar Zero** and the guided practice mode. At zero throttle press Enter. Wait for the armed indication, then hold W to climb. In assist mode releasing W eases into a hover. Tap ↑ to pitch forward. Press C to follow the aircraft from behind and P to pause.
+
+The interface follows the browser language by default. Chinese locales use Simplified Chinese and other locales use English. Select System, 简体中文 or English in the flight settings. The browser remembers the selection and you can change it without leaving a flight.
+
+## Aircraft
+
+| Airframe | Configuration | Practice |
+| --- | --- | --- |
+| MICA 3 | Guarded 3″ quad, 4S, 148 mm diagonal | Indoor hover and precision gates |
+| VOLT 5 | Freestyle 5″ X frame, 6S, 236 mm diagonal | Rolls, dives and racing |
+| ATLAS 7 | Stretched 7″, 6S, 148 Wh | Mountain cruising and energy management |
+| SCOUT 1200 | 1,200 mm high wing, 3S | Takeoff, coordinated turns and landing |
+| VECTOR 80 | 80 mm electric ducted fan, 6S | High-speed turns and stall recovery |
+| STRIX T85 | 85 N turbine, 1,650 mm span | ECU start, throttle lag and fast circuits |
+| PRISM F3A | 1,940 mm electric aerobatic plane, 10S | Axial rolls and inverted flight |
+| ZEN 550 | F3C helicopter, 550 mm blades, 6S | Hover, side slips and governed head speed |
+| ZEN 700 | F3C helicopter, 700 mm blades, 12S | Precision control and negative collective |
+
+The [six-degree-of-freedom model](docs/flight-model.md) integrates at 120 Hz. Main features include individual ESCs, rotor drag, differential thrust, control surface lag, wing polars with stall blending, governor response, ground contact, wind and air density. The original airframes have estimated coefficients and have not been validated against real telemetry. Do not use simulator data for real-world navigation, flight setup or safety decisions.
+
+## Sites
+
+| Hangar Zero | Neon Circuit |
+| --- | --- |
+| ![Warehouse](public/previews/hangar.webp) | ![Garage](public/previews/garage.webp) |
+| **Green Valley** | **Tidal Reach** |
+| ![Runway](public/previews/field.webp) | ![Turbines and bridge](public/previews/islands.webp) |
+| **Sierra Highline** | **Red Mesa** |
+| ![Granite valley](public/previews/sierra.webp) | ![Utah](public/previews/canyon.webp) |
+| **Port Meridian** | **Night Grid** |
+| ![Harbour](public/previews/docks.webp) | ![City at night](public/previews/metro.webp) |
+
+All eight cards use in-engine renders. Both indoor sites accept three- and five-inch quads. The Yosemite and Utah sites use USGS 3DEP heights and USDA NAIP imagery from 2024. Runways and obstacle layouts are fictional. See [sources and licences](docs/assets.md) and the [Meshy and Blender comparison](docs/mesh-comparison.md).
+
+## Pilot controls
+
+| Input | Action |
+| --- | --- |
+| Enter / B / E | Automatic start / power / arm or disarm |
+| W, S / 0, 5 | Increase or decrease throttle or collective / zero or centre |
+| A, D / ←, → | Yaw left or right / roll left or right |
+| ↑, ↓ / left Shift | Pitch forward or pull up / temporary full rates |
+| M / F / hold G | Assist or manual / flaps / wheel brakes |
+| C / drag | FPV, chase or ground observer / orbit in chase |
+| Space / R | Fire / reset |
+| P or Esc / H | Menu / pilot guide |
+| U / V / X | HUD / mute / fullscreen |
+
+Pair Bluetooth devices with the operating system or connect a USB controller. A radio must expose at least four game axes to the browser. Focus the page, press a controller button and open the calibration panel. The initial layout is Mode 2. Throttle and yaw are on the left, pitch and roll on the right. Touch screens have two virtual sticks.
+
+1. Select the controller, move one axis at a time and check the channel and polarity. Disable spring return for a non-centring throttle.
+2. Release self-centring sticks and lower a non-centring throttle. Capture centres, then trace each stick's full travel.
+3. Finish sampling. Check live endpoints, set deadband and expo, assign buttons and save the device profile.
+4. Hold the throttle low through arming and spool-up. Disconnecting a device pauses solo flight and neutralizes online inputs.
+
+## Activities
+
+- **Free flight** supports a cold start or an airborne start, wind, rates, camera angle and field of view.
+- **Training** uses different tasks for rotorcraft and fixed wings. Practice hovering, translation and landing, or fly a circuit back to the runway.
+- **Time trials** track directional gate crossings. Lime marks the current gate and cyan the next. Personal times, stars and best-run ghosts stay in local storage. **Target runs** require ten hits before timeout.
+- **Online** rooms host 2–8 pilots. Choose a site, airframe and ruleset, then share the six-character room code. The host can start when every player has loaded. Race for three laps or score ten aerial eliminations. The server owns flight integration, line of sight, hits, respawns and scoring. Opening the menu keeps the match running.
+
+## Production
+
+```sh
+npm run build
+npm start
+```
+
+The container runs as a non-root user. This example publishes the service only to the local host.
+
+```sh
+docker build -t soarfpv:local .
+docker run --rm --read-only --cap-drop ALL -p 127.0.0.1:8787:8787 soarfpv:local
+```
+
+The Node server defaults to `127.0.0.1:8787`. Set `HOST` and `PORT` to override it. For remote play, serve `/soarfpv/` over HTTPS and proxy same-origin WebSocket upgrades on `/soarfpv/ws`. Preserve the original Host, Origin and path, and set X-Forwarded-Proto to the outer protocol. The health endpoint is `/soarfpv/healthz`. A static file host alone cannot run matches. Rooms live in one server process and close on restart. Operators can add session checks at their reverse proxy. See [the protocol and proxy example](docs/multiplayer.md).
+
+## Verification
+
+```sh
+npm run typecheck
+npm test
+npx playwright install chromium
+npm run e2e
+```
+
+The browser suite builds and starts its own temporary production server. With a development server running separately, you can also check the sound graph, [measure frame times](docs/performance.md) or regenerate scene previews.
+
+```sh
+npm run audio-check
+npm run bench -- field hangar sierra docks
+node tools/previews.mjs --maps
+```
+
+Include the aircraft, site, input method and steps to reproduce in bug reports. Accompany changes to flight behaviour, courses or rendering with relevant tests. When contributing assets, update the credits and source tooling.
+
+## Licence
+
+[GNU General Public License version 3](LICENSE), GPL-3.0-only. Third-party code and fonts retain their [licence notices](public/NOTICE.txt). Public-domain data and CC0 scans are listed in [the asset manifest](docs/assets.md).
