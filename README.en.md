@@ -101,6 +101,8 @@ npm run build
 npm start
 ```
 
+For an offline copy, build in a Git checkout and run `python3 tools/portable.py` with Python 3.10+. Extract `build/SoarFPV-Offline.zip` and run `node play.mjs` from the extracted directory. The loopback launcher uses the bundled dependencies. Run `node restore-public.mjs` to copy the shipped art into `source/public` and recover the editable tree without overwriting existing files.
+
 The container runs as a non-root user. This example publishes the service only to the local host.
 
 ```sh

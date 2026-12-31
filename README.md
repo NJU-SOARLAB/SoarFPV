@@ -97,6 +97,8 @@ npm run build
 npm start
 ```
 
+在 Git 工作目录完成构建后，可用 Python 3.10+ 执行 `python3 tools/portable.py`，生成 `build/SoarFPV-Offline.zip`。完整解压后在包内执行 `node play.mjs`，即可用本机浏览器访问同一个地址，无需联网安装依赖。此入口仅监听回环地址。执行 `node restore-public.mjs` 可将素材复制回随包提供的 `source/public`，保留已有编辑。
+
 也可以直接用 Docker。该命令只对本机开放。
 
 ```sh

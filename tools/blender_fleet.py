@@ -9,6 +9,7 @@ separate collection. Reopen each project to check packed images and mesh counts.
 
 import sys
 from pathlib import Path
+
 import bpy
 from mathutils import Vector
 
@@ -31,7 +32,7 @@ def check(scene):
     return len(parts), sum(len(m.data.polygons) for m in parts), len(images)
 
 
-for source in files:
+def convert(source):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(source))
     bpy.context.view_layer.update()
@@ -103,3 +104,7 @@ for source in files:
     if check(bpy.context.scene) != result:
         raise ValueError("Round trip failed for " + source.name)
     print("Verified", dest.name, result, "bounds in metres", tuple(round(v, 4) for v in (hi - lo)), flush=True)
+
+
+for source in files:
+    convert(source)
