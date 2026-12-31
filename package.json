@@ -12,7 +12,7 @@
   "scripts": {
     "dev": "tsx server/index.ts --dev",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "tsx --test tests/*.test.ts tests/*.test.mjs",
     "build": "npm run typecheck && vite build && node tools/pack-client.mjs && esbuild server/index.ts --bundle --platform=node --target=node22 --format=esm --external:ws --external:vite --outfile=dist/server.mjs",
     "start": "node dist/server.mjs",
     "e2e": "playwright test",
