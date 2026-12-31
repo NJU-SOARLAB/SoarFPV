@@ -41,6 +41,8 @@ export class Stage extends T.Scene {
   readonly sky?:ReturnType<typeof skyDome>
   readonly water?:ReturnType<typeof sea>
   private sun=new T.DirectionalLight()
+  private readonly frustum=new T.Frustum()
+  private readonly projection=new T.Matrix4()
   private direction=new T.Vector3()
   private rings:ReturnType<typeof hoop>[]=[]
   constructor(readonly site:Site, readonly quality:Quality, showGates=false){
@@ -58,6 +60,7 @@ export class Stage extends T.Scene {
     const shadow=this.sun.shadow
     const r=p.indoor?25:quality==='high'?83:57
     Object.assign(shadow.camera,{near:.5,far:p.indoor?105:410,top:r,bottom:-r,left:-r,right:r})
+    shadow.camera.layers.enable(1)
     shadow.camera.updateProjectionMatrix()
     shadow.mapSize.setScalar(quality==='high'?2048:1024)
     shadow.normalBias=p.indoor?.019:.032
@@ -96,12 +99,19 @@ export class Stage extends T.Scene {
   }
   update(camera:T.PerspectiveCamera,dt:number,goal=0){
     const p=camera.position
-    this.terrain?.focus(p)
-    this.library.focus(p)
+    camera.updateMatrixWorld()
+    this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem,camera.reversedDepth)
+    this.terrain?.focus(p,this.frustum)
     this.sky?.position.copy(p)
     if(this.water)this.water.clock.value+=dt
     this.sun.target.position.copy(p)
     this.sun.position.copy(p).add(this.direction)
+    if(this.sun.castShadow){
+      this.sun.updateMatrixWorld()
+      this.sun.target.updateMatrixWorld()
+      this.sun.shadow.updateMatrices(this.sun)
+    }
+    this.library.focus(p,this.frustum,this.sun.castShadow?this.sun.shadow.getFrustum():undefined)
     this.decor.tick(dt)
     this.rings.forEach(({rim},i)=>rim.color.set(i===goal?highlight:i===(goal+1)%this.rings.length?next:distant))
   }

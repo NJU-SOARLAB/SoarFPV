@@ -6,9 +6,9 @@ import { random } from '../sim/math'
 import type { Quality } from './landscape'
 import { disposeTree } from './studio'
 
-type Placement={x:number;y:number;z:number;w:number;h:number;d:number;yaw:number;shade:number;distance:number}
-type Part={mesh:T.InstancedMesh; normalize:T.Matrix4}
-type Batch={spots:Placement[];parts:Part[];budget:number}
+type Placement={x:number;y:number;z:number;w:number;h:number;d:number;yaw:number;shade:number;distance:number;radius:number;range:number}
+type Part={mesh:T.InstancedMesh; shadow?:T.InstancedMesh; normalize:T.Matrix4}
+type Batch={spots:Placement[];parts:Part[];budget:number; nearby:Placement[]; visible:Placement[]; casting:Placement[]}
 const turn=Math.PI/2
 const byKind:Record<string,string>={
   tower:'mesh-tower',fire:'mesh-fire',van:'mesh-van',tug:'mesh-tug',utility:'mesh-utility',cabinet:'mesh-cabinet',
@@ -19,7 +19,59 @@ const byKind:Record<string,string>={
 export function useModel(kind:string){return kind in byKind||kind==='crate'||kind==='car'}
 const local=new T.Matrix4(),normal=new T.Matrix4(),quat=new T.Quaternion()
 const axis=new T.Vector3(0,1,0),v=new T.Vector3(),size=new T.Vector3()
-const shade=new T.Color()
+const shade=new T.Color(),bounds=new T.Sphere()
+
+function stream(src:T.Mesh,capacity:number,shadow=false){
+  const mesh=new T.InstancedMesh(src.geometry,src.material,capacity)
+  mesh.count=0
+  mesh.frustumCulled=false
+  mesh.castShadow=shadow
+  mesh.receiveShadow=!shadow
+  if(shadow)mesh.layers.set(1)
+  // Allocate before shader compilation, even for a species that is only
+  // encountered later in flight. Avoid pipeline changes when it first appears.
+  mesh.setColorAt(0,shade.setScalar(1))
+  return mesh
+}
+
+// Keep the camera and the sun's visibility lists independent. Objects outside
+// the FPV frustum can still cast shadows into the frame.
+function submit(batch:Batch,frustum:T.Frustum,shadow:boolean){
+  const prior=shadow?batch.casting:batch.visible
+  let i=0,dirty=false
+  for(const item of batch.nearby){
+    const {x,y,z,w,h,d,yaw,shade:sh,radius}=item
+    bounds.center.set(x,y+.5*h,z)
+    bounds.radius=radius
+    if(!frustum.intersectsSphere(bounds))continue
+    if(item!==prior[i]){
+      prior[i]=item
+      dirty=true
+      quat.setFromAxisAngle(axis,yaw)
+      v.set(x,y,z)
+      size.set(w,h,d)
+      shade.setScalar(sh)
+      for(const part of batch.parts){
+        const m=shadow?part.shadow!:part.mesh
+        m.setMatrixAt(i,local.compose(v,quat,size).multiply(part.normalize))
+        m.setColorAt(i,shade)
+      }
+    }
+    ++i
+  }
+  if(!dirty&&i===prior.length)return
+  prior.length=i
+  for(const part of batch.parts){
+    const m=shadow?part.shadow!:part.mesh
+    m.count=i
+    if(dirty){
+      m.instanceMatrix.addUpdateRange(0,i*16)
+      m.instanceMatrix.needsUpdate=true
+      m.instanceColor!.addUpdateRange(0,i*3)
+      m.instanceColor!.needsUpdate=true
+    }
+  }
+}
 
 // Models come in different units, origins and orientations. Compose their
 // original node transforms with the world-space obstruction, preserving the
@@ -38,8 +90,8 @@ export class Library extends T.Group {
   }
   private addModel(id:string,x:number,y:number,z:number,w:number,h:number,d:number,yaw=0,distance=230,variation=1,budget=256){
     let batch=this.batches.get(id)
-    if(!batch){batch={spots:[],parts:[],budget};this.batches.set(id,batch)}
-    batch.spots.push({x,y,z,w,h,d,yaw,shade:variation,distance})
+    if(!batch){batch={spots:[],parts:[],budget,nearby:[],visible:[],casting:[]};this.batches.set(id,batch)}
+    batch.spots.push({x,y,z,w,h,d,yaw,shade:variation,distance:distance*distance,radius:.501*Math.hypot(w,h,d),range:0})
   }
   private collect(o:Prop) {
     const {kind,x,z,w,h,d,seed:t}=o,y=o.y-o.h*.5
@@ -117,43 +169,57 @@ export class Library extends T.Group {
     normal.makeScale(1/extent.x,1/extent.y,1/extent.z).multiply(local.makeTranslation(-center.x,-box.min.y,-center.z))
     src.traverse(o=>{
       if(!(o instanceof T.Mesh))return
-      const mesh=new T.InstancedMesh(o.geometry,o.material,Math.min(b.budget,b.spots.length))
-      mesh.count=0;mesh.frustumCulled=false
-      mesh.castShadow=this.quality!=='low'&&id!=='grass'
-      mesh.receiveShadow=true
-      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      const capacity=Math.min(b.budget,b.spots.length)
+      const mesh=stream(o,capacity)
+      const shadow=this.quality!=='low'&&id!=='grass'?stream(o,capacity,true):undefined
+      if(shadow)this.add(shadow)
       if(o.material instanceof T.MeshStandardMaterial){
+        if(o.material.map&&!o.geometry.hasAttribute('uv')){
+          // The scan's lowest trunk segment ships without UVs. Project the
+          // bark over the cylinder in local object space.
+          const g=o.geometry,position=g.attributes.position
+          g.computeBoundingBox()
+          const bounds=g.boundingBox!,mid=bounds.getCenter(new T.Vector3())
+          const uv=new T.BufferAttribute(new Float32Array(position.count*2),2)
+          for(let k=0;k<position.count;k++){
+            uv.setXY(k,Math.atan2(position.getZ(k)-mid.z,position.getX(k)-mid.x)/(2*Math.PI)+.5,
+              (position.getY(k)-bounds.min.y)/Math.max(.001,bounds.max.y-bounds.min.y))
+          }
+          g.setAttribute('uv',uv)
+          for(const tex of [o.material.map,o.material.normalMap,o.material.roughnessMap,o.material.metalnessMap,o.material.aoMap]){
+            if(tex){tex.repeat.set(1,6);tex.offset.set(0,0)}
+          }
+        }
         o.material.envMapIntensity=.68
         if(o.material.map)o.material.map.anisotropy=4
         if(o.material.transparent){o.material.alphaTest=.29;o.material.transparent=false}
         o.material.side=T.DoubleSide
       }
-      b.parts.push({mesh,normalize:normal.clone().multiply(o.matrixWorld)})
+      b.parts.push({mesh,shadow,normalize:normal.clone().multiply(o.matrixWorld)})
       this.add(mesh)
     })
     this.last.setScalar(Infinity)
   }
-  focus(pos:T.Vector3){
-    if(this.last.distanceToSquared(pos)<5)return
-    this.last.copy(pos)
+  focus(pos:T.Vector3,view:T.Frustum,sun?:T.Frustum){
+    const moved=this.last.distanceToSquared(pos)>=5
+    if(moved)this.last.copy(pos)
     for(const b of this.batches.values()){
       if(!b.parts.length)continue
-      const dist=(o:Placement)=>(pos.x-o.x)**2+(pos.y-o.y-o.h*.5)**2+(pos.z-o.z)**2
-      const show=b.spots.filter(t=>dist(t)<t.distance*t.distance)
-      if(show.length>b.budget)show.sort((a,b)=>dist(a)-dist(b))
-      const n=Math.min(show.length,b.budget)
-      for(const part of b.parts) {
-        const m=part.mesh
-        m.count=n
-        for(let i=0;i<n;i++){
-          const {x,y,z,w,h,d,yaw,shade:sh}=show[i]
-          const transform=local.compose(v.set(x,y,z),quat.setFromAxisAngle(axis,yaw),size.set(w,h,d)).multiply(part.normalize)
-          m.setMatrixAt(i,transform)
-          m.setColorAt(i,shade.setScalar(sh))
+      if(moved){
+        const list=b.nearby
+        list.length=0
+        for(const spot of b.spots){
+          const dx=pos.x-spot.x,dy=pos.y-spot.y-spot.h*.5,dz=pos.z-spot.z
+          spot.range=dx*dx+dy*dy+dz*dz
+          if(spot.range<spot.distance)list.push(spot)
         }
-        m.instanceMatrix.needsUpdate=true
-        if(m.instanceColor)m.instanceColor.needsUpdate=true
+        if(list.length>b.budget){
+          list.sort((a,b)=>a.range-b.range)
+          list.length=b.budget
+        }
       }
+      submit(b,view,false)
+      if(sun&&b.parts[0].shadow)submit(b,sun,true)
     }
   }
   release(){this.expired=true}

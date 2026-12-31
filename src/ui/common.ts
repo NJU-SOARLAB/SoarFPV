@@ -23,8 +23,14 @@ const icons:Record<string,IconNode>={
   x:X,zap:Zap,scan:ScanLine,copy:Copy,external:SquareArrowOutUpRight,touch:Smartphone,wifi:Wifi,ok:CircleCheck,warn:TriangleAlert,
   mountain:Mountain,eye:Eye,activity:Activity,focus:Focus,heading:Compass,more:ChevronDown,route:Route
 }
+const iconCache=new Map<string,string>()
 export function icon(name:string,size=20){
-  return createElement(icons[name],{width:size,height:size,'stroke-width':1.85,'aria-hidden':'true'}).outerHTML
+  const key=name+size
+  const cached=iconCache.get(key)
+  if(cached)return cached
+  const html=createElement(icons[name],{width:size,height:size,'stroke-width':1.85,'aria-hidden':'true'}).outerHTML
+  iconCache.set(key,html)
+  return html
 }
 export function esc(s:string|number){
   return String(s).replace(/[<>&"']/g,v=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[v]!))

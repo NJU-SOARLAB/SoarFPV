@@ -1,6 +1,7 @@
+import {TilePool, quadtree} from './terrain-grid'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import * as T from 'three/webgpu'
-import {wgslFn,positionWorld,normalLocal,cameraPosition,color,texture,vec2,vec3,uniform,mix,smoothstep,atan,positionLocal} from 'three/tsl'
+import {wgslFn,positionWorld,normalWorldGeometry,cameraPosition,color,texture,vec2,vec3,uniform,mix,smoothstep,atan,positionLocal} from 'three/tsl'
 import type { Site } from '../world/site'
 import { random } from '../sim/math'
 import type { Locale } from '../world/terrain'
@@ -134,91 +135,34 @@ function surface(p:Locale,assets:Resources){
       return paint;
     }
   `)
-  mat.colorNode=land(c,normalLocal,cameraPosition,tint,texture(ground,c.xz.div(7)).rgb,
+  mat.colorNode=land(c,normalWorldGeometry,cameraPosition,tint,texture(ground,c.xz.div(7)).rgb,
     texture(ground,macro).rgb,texture(other,c.xz.div(39)).rgb,
     texture(cliff,c.zy.div(27)).rgb,texture(cliff,c.xz.div(34)).rgb,texture(cliff,c.xy.div(27)).rgb,
     texture(cliff,c.xz.div(151)).rgb,texture(ortho,orthoUV).rgb) as T.Node<'vec3'>
   return mat
 }
 
-// Split the heightfield around the moving camera. The tiny downturned skirt at a
-// tile edge fills the gap between different sample rates without visible cracks.
-function tile(site:Site,mat:T.Material,x:number,z:number,size:number,n:number) {
-  const step=size/n
-  const side=n+1
-  const positions:number[]=[],triangles:number[]=[]
-  for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
-    const px=x+i*step,pz=z+j*step
-    positions.push(px,site.height(px,pz),pz)
-    if(i<n&&j<n){
-      const k=j*side+i
-      triangles.push(k,k+side,k+1,k+1,k+side,k+side+1)
-    }
-  }
-  const edge:number[]=[]
-  for(let i=0;i<n;i++)edge.push(i)
-  for(let i=0;i<n;i++)edge.push(n+side*i)
-  for(let i=n;i>0;i--)edge.push(n*side+i)
-  for(let i=n;i>0;i--)edge.push(side*i)
-  const first=positions.length/3
-  for(let i=0;i<edge.length;i++){
-    const k=edge[i],u=first+i,v=first+(i+1)%edge.length,b=edge[(i+1)%edge.length]
-    positions.push(positions[k*3],positions[k*3+1]-2.7*step,positions[k*3+2])
-    triangles.push(k,b,u,u,b,v)
-  }
-  const geo=new T.BufferGeometry()
-  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
-  geo.setIndex(triangles)
-  geo.computeVertexNormals()
-  // Border normals are shared by neighbouring patches at the same world point.
-  const normals=geo.attributes.normal
-  for(let i=0;i<edge.length;i++){
-    const k=edge[i],x=positions[3*k],z=positions[3*k+2],d=Math.min(1.5,step)
-    const v=new T.Vector3(site.height(x-d,z)-site.height(x+d,z),2*d,site.height(x,z-d)-site.height(x,z+d)).normalize()
-    normals.setXYZ(k,v.x,v.y,v.z)
-    normals.setXYZ(first+i,v.x,v.y,v.z)
-  }
-  const mesh=new T.Mesh(geo,mat)
-  mesh.receiveShadow=true
-  return mesh
-}
 export class Terrain extends T.Group {
-  private tiles=new Map<string,T.Mesh>()
-  private last=new T.Vector3(1e6,1e6,1e6)
-  private mat:T.Material
+  private last=new T.Vector3(Infinity,Infinity,Infinity)
+  private readonly near:TilePool
+  private readonly far:TilePool
   constructor(readonly site:Site,readonly quality:Quality,assets:Resources){
     super()
-    this.mat=surface(site.place,assets)
+    const detail=quality==='high'?40:quality==='medium'?24:14
+    this.near=new TilePool(site,surface(site.place,assets),detail,site.place.dem?160:256)
+    this.far=site.place.dem?new TilePool(site,surface(site.place,assets),Math.ceil(detail*1.67),96):this.near
+    this.add(this.near)
+    if(this.far!==this.near)this.add(this.far)
   }
-  focus(p:T.Vector3){
-    if(this.last.distanceToSquared(p)<169)return
-    this.last.copy(p)
-    const keep=new Set<string>()
-    const detail=this.quality==='high'?40:this.quality==='medium'?24:14
-    const split=(x:number,z:number,size:number)=>{
-      const dx=Math.max(0,Math.abs(p.x-x-size*.5)-size*.5)
-      const dz=Math.max(0,Math.abs(p.z-z-size*.5)-size*.5)
-      const distance=dx*dx+dz*dz
-      if(distance>this.site.place.vis**2*1.19)return
-      const apron=(x<=26&&x+size>=-26&&z<=169&&z+size>=-169)
-      if(size>40&&(distance<size*size*.86||(apron&&size>80))){
-        const h=size*.5
-        split(x,z,h);split(x+h,z,h);split(x,z+h,h);split(x+h,z+h,h)
-        return
-      }
-      const id=x+'/'+z+'/'+size
-      keep.add(id)
-      if(this.tiles.has(id))return
-      const mesh=tile(this.site,this.mat,x,z,size,this.site.place.dem&&size>=320?Math.ceil(detail*1.67):detail)
-      this.add(mesh)
-      this.tiles.set(id,mesh)
+  focus(p:T.Vector3,frustum:T.Frustum){
+    if(this.last.distanceToSquared(p)>=169){
+      this.last.copy(p)
+      quadtree(p,this.site.place.vis,(x,z,size)=>(size>=320?this.far:this.near).request(x,z,size))
+      this.near.resolve()
+      if(this.far!==this.near)this.far.resolve()
     }
-    split(-2560,-2560,5120)
-    for(const [key,m] of this.tiles)if(!keep.has(key)){
-      this.remove(m)
-      m.geometry.dispose()
-      this.tiles.delete(key)
-    }
+    this.near.cull(frustum)
+    if(this.far!==this.near)this.far.cull(frustum)
   }
 }
 

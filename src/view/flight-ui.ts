@@ -29,10 +29,11 @@ export function flightShell(){
   </div>`
 }
 
+const lastValues=new WeakMap<HTMLElement,string>()
 function put(q:string,value:string) {
   const el=$(q)
-  if(el.dataset.last===value)return
-  el.dataset.last=value
+  if(lastValues.get(el)===value)return
+  lastValues.set(el,value)
   el.hidden=!value
   el.innerHTML=value
 }

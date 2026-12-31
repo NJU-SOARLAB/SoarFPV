@@ -4,53 +4,15 @@ import { useModel } from './library'
 import type { Prop } from '../world/objects'
 import type { Site } from '../world/site'
 import type { Vec } from '../sim/arena'
-import { random } from '../sim/math'
 import type { Quality, Resources } from './landscape'
 
-type Shape='box'|'cylinder'|'cone'|'stone'|'shadow'|'trunk'|'pine'|'crown'
+type Shape='box'|'cylinder'|'stone'|'shadow'|'trunk'|'crown'
 type Instance = {transform:T.Matrix4;color:T.Color}
 const yUp=new T.Vector3(0,1,0)
 const none=new T.Quaternion()
 const unit=new T.Vector3()
 const size=new T.Vector3()
 const turn=new T.Quaternion()
-// Branch fans are rendered into a cutout once. Each tree is a set of
-// interlocking vertical crowns and a small volume seen from above.
-function foliage(){
-  const canvas=document.createElement('canvas')
-  canvas.width=384;canvas.height=768
-  const g=canvas.getContext('2d')!,rng=random(71441)
-  g.lineCap='round'
-  const line=(x:number,y:number,a:number,b:number,w:number,c:number)=>{
-    g.strokeStyle='rgb('+c+','+c+','+Math.round(c*.96)+')'
-    g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.lineTo(a,b);g.stroke()
-  }
-  line(192,28,192,755,8,68)
-  for(let i=0;i<165;i++){
-    const k=(i+.9)/166,y=700-680*k
-    const spread=(1-k)**.76*(130+45*rng())
-    const sign=i%2?-1:1
-    const x=191+(rng()-.5)*9
-    const w=spread*(.14+.86*rng())
-    const lift=w*(rng()*.5+.18)
-    const lum=Math.floor(85+rng()*100+55*k)
-    line(x,y,x+sign*w,y+lift,2.6,lum*.54)
-    for(let j=0;j<32;j++){
-      const t=j/32,x1=x+w*t*sign,y1=y+lift*t+(rng()-.5)*13
-      const l=(9+25*rng())*(1.03-t*.64)*(.32+.68*(1-k))
-      const y2=y1+l*(rng()*2-.72)
-      const x2=x1+sign*l
-      line(x1,y1,x2,y2,4,lum)
-      for(let q=0;q<8;q++){
-        const u=q/8
-        line(x1+l*u*sign,y1+(y2-y1)*u,x1+(l*u+8*rng())*sign,y1+(y2-y1)*u+rng()*15-6,2,lum+10*rng())
-      }
-    }
-  }
-  const texture=new T.CanvasTexture(canvas)
-  texture.anisotropy=4
-  return new T.MeshLambertMaterial({map:texture,side:T.DoubleSide,alphaTest:.31,alphaToCoverage:true})
-}
 function crown(){
   const verts:number[]=[],uv:number[]=[],idx:number[]=[],normals:number[]=[]
   for(let i=0;i<4;i++){
@@ -68,28 +30,6 @@ function crown(){
   return g
 }
 
-function coneStack(){
-  // Branch tiers with irregular drooping edges, one tree per instance.
-  const rng=random(9821),positions:number[]=[],colors:number[]=[]
-  for(let tier=0;tier<4;tier++){
-    const y=.18+tier*.154,r=.5-tier*.082,n=9
-    const branch:Vec[]=[]
-    for(let j=0;j<n;j++){
-      const angle=j*2*Math.PI/n+tier*1.701, radius=r*(.78+rng()*.31)
-      branch.push([Math.cos(angle)*radius,y+rng()*.079,Math.sin(angle)*radius])
-    }
-    for(let j=0;j<n;j++){
-      positions.push(...branch[(j+1)%n],...branch[j],0,Math.min(1,y+.4),0)
-      const c=.46+rng()*.42
-      colors.push(c,c,c,c,c,c,1.28,1.32,1.21)
-    }
-  }
-  const g=new T.BufferGeometry()
-  g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
-  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  g.translate(0,-.5,0);g.computeVertexNormals()
-  return g
-}
 function shadow(){
   const c=document.createElement('canvas')
   c.width=c.height=64
@@ -106,8 +46,8 @@ export class Scenery extends T.Group {
   private materials=new Map<string,T.Material>()
   private geometries:Record<Shape,T.BufferGeometry>={
     box:new T.BoxGeometry(),cylinder:new T.CylinderGeometry(.5,.5,1,12),
-    cone:new T.ConeGeometry(.5,1,12),stone:new T.DodecahedronGeometry(.52,0),
-    trunk:new T.CylinderGeometry(.18,.55,1,5),pine:coneStack(),crown:crown(),
+    stone:new T.DodecahedronGeometry(.52,0),
+    trunk:new T.CylinderGeometry(.18,.55,1,5),crown:crown(),
     shadow:new T.PlaneGeometry(1,1).rotateX(-Math.PI*.5),
   }
   private rotating:T.Group[]=[]
@@ -122,8 +62,6 @@ export class Scenery extends T.Group {
       }
     }
     this.materials.set('lit',new T.MeshLambertMaterial())
-    if(!site.indoor)this.materials.set('needle',foliage())
-    this.materials.set('leaf',new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}))
     this.materials.set('shine',new T.MeshBasicMaterial({toneMapped:false}))
     this.materials.set('shadow',shadow())
     for(const prop of site.props)this.addProp(prop)
@@ -171,7 +109,7 @@ export class Scenery extends T.Group {
   private addProp(o:Prop) {
     const site=this.site,p=site.place
     const {x,y,z,w,h,d,seed:t,kind}=o,base=y-h*.5,top=base+h
-    const night=p.night,garage=p.id==='garage',low=this.quality==='low'
+    const night=p.night,garage=p.id==='garage'
     const id=Math.floor(t*1000)
     const pick=(...s:string[])=>s[id%s.length]
     this.sector=(kind==='tree'||kind==='boulder'||kind==='cactus')?Math.floor(x/520)+','+Math.floor(z/520):''
@@ -179,7 +117,6 @@ export class Scenery extends T.Group {
     const steel='#657684',black='#243142',yellow='#ffad1c',light='#ecf1eb'
     const metal='corrugated_iron_02'
     if(kind==='tree'){
-      const color=p.id==='sierra'?pick('#315b4d','#284f45','#33563c','#244835'):pick('#547d40','#5f8139','#345a3a','#3f713f','#708848','#3a6846')
       this.instance('trunk','#604737',x,base+h*.28,z,.112*w,.56*h,.112*w)
       const species=id%2?'fir':'pine'
       this.instance('crown',pick('#f3ffed','#d9ebda','#d5e4de','#a6c6bd'),x,y,z,h*.5,h,h*.5,species,turn.setFromAxisAngle(yUp,t*6))
@@ -218,14 +155,6 @@ export class Scenery extends T.Group {
         for(const s of [-1,1])block(black,x,y+s*h*.41,z,w,.095,d+.12)
         block('#fff5d8',x,base-.04,z,w*.67,.075,.18,'shine')
         break
-      case 'crate':
-        block(pick('#aa7a52','#ca925f','#a08d72','#d3b170'),x,y,z,w,h,d)
-        for(const s of [-1,1]){
-          block('#534436',x+w*.33*s,y,z,.06,h+.014,d+.02)
-          block('#e1b17a',x,base+h*(s>0?.92:.08),z,w+.04,.095,d+.04)
-        }
-        block('#eef0db',x,y,z+d*.5+.018,w*.34,.21,.012)
-        break
       case 'container': {
         const c=pick('#933c28','#22728c','#a84428','#2c709b','#689392','#dc7d34','#369691','#28435e')
         block(c,x,y,z,w,h,d,metal)
@@ -246,23 +175,6 @@ export class Scenery extends T.Group {
           for(let j=0;j<4;j++)block((id+i+j)%3?'#ba986d':'#807455',x,y1+.18+h*.076,z+d*(j/4-.38),w*.84,h*.15,d*.207)
         }
         break
-      case 'car':{
-        const c=pick('#ae3047','#b8c4ca','#3c5771','#2b2d42','#f2a515')
-        block(c,x,y-h*.09,z,w,h*.55,d)
-        block('#16293d',x,y+h*.25,z,w*.89,h*.37,d*.65)
-        block(c,x,y+h*.45,z,w*.86,.09,d*.59)
-        for(const s of [-1,1]){
-          block(c,x+s*w*.445,y+h*.27,z,.07,h*.34,.11)
-          block('#a1edff',x+s*w*.31,y,z-d*.51,.5,.127,.09,'shine')
-          block('#fe2847',x+s*w*.32,y,z+d*.51,.52,.18,.09,'shine')
-          for(const j of [-1,1])bar('#16191d',[x+s*w*.42,base+.35,z+j*d*.31],[x+s*w*.52,base+.35,z+j*d*.31],.73,'lit',true)
-        }
-        break
-      }
-      case 'barrier':
-        block('#b3bcbd',x,y,z,w,h,d)
-        for(let i=-2;i<=2;i++)block(i%2?light:'#ef4820',x+i*w/5,y+.2,z,w/5,.2,d+.03)
-        break
       case 'hangar': {
         const s=Math.sign(x)
         for(const v of [-1,1])block('#d8d8d2',x,y,z+v*d*.5,w,h,.26,metal)
@@ -276,21 +188,9 @@ export class Scenery extends T.Group {
         }
         break
       }
-      case 'tower':
-        block('#c6c9c4',x,y,z,w*.76,h,d*.73,'concrete_wall_004')
-        block('#204966',x,top-2.3,z,w,3.1,d)
-        for(const dy of [-4,-.6])block('#cfd7dc',x,top+dy,z,w+.9,.63,d+.9)
-        round(steel,x,top+1,z,.22,3)
-        round('#ff3929',x,top+2.57,z,.31,.3,'shine')
-        break
       case 'windsock':
         round(light,x,y,z,.088,h)
         for(let i=0;i<6;i++)bar(i%2?'#e2421b':light,[x+i*.36,top-i*.067,z],[x+(i+1)*.36,top-(i+1)*.067,z],.48-i*.052,'lit',true)
-        break
-      case 'house':
-        block(pick('#c9bea1','#d1c2a5','#9ba59b'),x,y-1,z,w,h+2,d)
-        this.instance('cone',pick('#b7593d','#814f40','#4a5055'),x,top+1,z,w*1.45,4,d*1.41)
-        for(let j=-1;j<=1;j++)for(const s of [-1,1])block('#4c7185',x+j*w*.3,y+.49,z+s*d*.51,w*.173,h*.39,.16)
         break
       case 'turbine':{
         this.instance('trunk','#dddeda',x,y,z,5,h,5)
@@ -308,13 +208,6 @@ export class Scenery extends T.Group {
         this.rotating.push(pivot);this.add(pivot)
         break
       }
-      case 'beacon':
-        round(light,x,y,z,w,h)
-        for(let j=1;j<4;j++)round('#b52925',x,base+h*j*.24,z,w+.05,3)
-        round(steel,x,top-2,z,w+2,1)
-        round('#fff9ca',x,top,z,w*.83,3,'shine')
-        this.instance('cone','#a72b2b',x,top+2.6,z,w+.8,2.4,w+.8)
-        break
       case 'pier':
         block('#b8b4ad',x,y,z,w,h,d,'concrete_wall_004')
         break
@@ -338,15 +231,6 @@ export class Scenery extends T.Group {
         }
         break
       }
-      case 'crane':
-        block(yellow,x,y,z,3,h,3)
-        block(yellow,x,top,z,w,1.5,2)
-        block(black,x+23,top-1,z,11,6,4)
-        for(let j=-5;j<=5;j++)bar(yellow,[x+j*6,top,z],[x+j*6+3,top+3.6,z],.41)
-        bar(yellow,[x-32,top+3.6,z],[x+33,top+3.6,z],.52)
-        bar(black,[x-21,top,z],[x-21,top-19,z],.15)
-        block(yellow,x-21,top-19,z,1.7,2,1)
-        break
       case 'tank':
       case 'pipe':
         round('#bac4c7',x,y,z,w,h)
@@ -357,15 +241,9 @@ export class Scenery extends T.Group {
         block('#aba09a',x,y,z,w,h,d,metal)
         block('#6a7177',x,top,z,w+2,2,d+2)
         break
-      case 'ship':
-        block('#222e3a',x,base+h*.28,z,w,h*.56,d)
-        block('#d34f2c',x,base+h*.55,z,w+.4,1,d)
-        block(light,x,base+h*.77,z+d*.3,w*.83,h*.46,d*.18)
-        for(let i=-2;i<2;i++)block(i%2?'#b8482d':'#375875',x,base+h*.69,z+d*(i*.17-.04),w*.85,h*.29,d*.154)
-        break
-      case 'antenna': case 'lamp':
+      case 'antenna':
         round(steel,x,y,z,w*.6,h)
-        round(kind==='lamp'?'#ffd397':'#ff2356',x,top,z,kind==='lamp'?1.12:2,.54,'shine')
+        round('#ff2356',x,top,z,2,.54,'shine')
         break
     }
   }

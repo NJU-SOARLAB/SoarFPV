@@ -21,7 +21,7 @@ try{
     runs.push(result)
     await page.close()
   }
-  if(process.env.OUTPUT)await writeFile(process.env.OUTPUT,JSON.stringify({browser:browser.version(),runs},null,2)+'\n')
+  if(process.env.OUTPUT)await writeFile(process.env.OUTPUT,JSON.stringify({browser:browser.version(),unpaced:process.env.UNPACED==='1',runs},null,2)+'\n')
 }finally{
   await browser.close()
 }

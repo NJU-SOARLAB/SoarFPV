@@ -24,8 +24,10 @@ export class FlightRenderer extends Renderer {
   readonly isWebGPURenderer=true
   constructor(readonly device:GPUDevice,canvas:HTMLCanvasElement,quality:Quality,alpha=false) {
     checkGpu()
-    const backend=new WebGPUBackend({canvas,alpha,device})
-    super(backend,{alpha,antialias:quality!=='low',logarithmicDepthBuffer:true})
+    // Both layers must receive the same depth mode. The backend sets the
+    // compare operation, while Renderer sets the clear value and projection.
+    const options={canvas,alpha,device,antialias:quality!=='low',reversedDepthBuffer:true}
+    super(new WebGPUBackend(options),options)
     this.library=new StandardNodeLibrary()
     this.shadowMap.enabled=quality!=='low'
     this.shadowMap.type=PCFShadowMap
