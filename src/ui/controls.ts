@@ -40,7 +40,7 @@ export class ControlsPanel {
         const draft=structuredClone(this.mapping)
         this.sampling.apply(draft)
         const error=validate(draft,this.gp!.axes.length)
-        if(error){notify(error);return}
+        if(error){notify(tr(error));return}
         this.mapping=draft
         this.sampling=undefined
         notify(tr('已记录中位和轴行程，确认方向后保存'))
@@ -49,10 +49,10 @@ export class ControlsPanel {
       if(target.dataset.pad==='save'){
         if(this.device==='gamepad'){
           const gp=this.gp
-          if(!gp){notify(tr('连接设备并按一下手柄按键'));return}
+          if(!gp||!pads().some(p=>p.index===gp.index&&deviceKey(p)===deviceKey(gp))){notify(tr('连接设备并按一下手柄按键'));return}
           if(this.sampling){notify(tr('请先完成行程采样'));return}
           const err=validate(this.mapping,gp.axes.length)
-          if(err){notify(err);return}
+          if(err){notify(tr(err));return}
           this.inputs.choose(gp)
           if(!storeProfile(gp,this.mapping))notify(tr('浏览器未允许保存，仅本次生效'))
           this.inputs.mapping=this.mapping
@@ -138,7 +138,8 @@ export class ControlsPanel {
       this.draw()
     }
     if(!this.gp)return
-    const gp=this.gp=all.find(g=>g.index===this.gp!.index)!
+    const gp=this.gp=all.find(g=>g.index===this.gp!.index)
+    if(!gp)return
     this.sampling?.sample(gp.axes)
     const m=structuredClone(this.mapping)
     if(this.sampling)this.sampling.apply(m)

@@ -91,10 +91,11 @@ export class Inputs {
   readonly touch=cold()
   firing=false
   touchFire=false
+  private shotPressed=false
+  trigger(){this.shotPressed=true}
   enabled=false
   private down=new Set<number>()
   private initialized=false
-  private lost=false
   private hover=false
   private lastId=-1
   onCommand:(a:Action)=>void=()=>{}
@@ -103,11 +104,14 @@ export class Inputs {
 
   constructor(){
     window.addEventListener('keydown',ev=>{
-      if(!this.enabled||ev.altKey||ev.metaKey||ev.ctrlKey||!reserved.includes(ev.code))return
+      if(ev.defaultPrevented||!this.enabled||ev.altKey||ev.metaKey||ev.ctrlKey||!reserved.includes(ev.code))return
       if((ev.target as Element)?.matches?.('input,select,textarea,[contenteditable=true]'))return
       ev.preventDefault()
       this.keys.add(ev.code)
-      if(!ev.repeat&&binding[ev.code])this.onCommand(binding[ev.code])
+      if(!ev.repeat&&binding[ev.code]){
+        if(binding[ev.code]==='fire')this.trigger()
+        else this.onCommand(binding[ev.code])
+      }
     })
     window.addEventListener('keyup',ev=>this.keys.delete(ev.code))
     window.addEventListener('blur',()=>this.clear())
@@ -120,11 +124,11 @@ export class Inputs {
     this.mapping=loadProfile(gp)
     this.device='gamepad'
     this.initialized=false
-    this.lost=false
     this.clear()
   }
   clear(){
     this.keys.clear()
+    this.shotPressed=false
     this.touchFire=false
     this.touch.roll=this.touch.yaw=this.touch.pitch=0
     this.firing=false
@@ -141,13 +145,13 @@ export class Inputs {
     const devices=pads()
     const selected=devices.find(g=>this.code===deviceKey(g)&&g.index===this.lastId)??devices.find(g=>this.code===deviceKey(g))
     if(this.device==='gamepad'&&this.gp&&!selected){
-      this.lost=true
+      this.gp=null
       this.clear()
+      Object.assign(this.stick,cold(),{brake:false,flaps:false})
       this.onDisconnect()
     }
     const changed=this.gp?.index!==selected?.index
     this.gp=selected??null
-    if(this.gp)this.lost=false
     if(changed)this.onChange()
     if(this.device!=='gamepad'||!this.gp)return
     const gp=this.gp
@@ -156,7 +160,10 @@ export class Inputs {
       const id=this.mapping.buttons[key]
       if(!gp.buttons[id]?.pressed)continue
       now.add(id)
-      if(this.enabled&&this.initialized&&!this.down.has(id))this.onCommand(key)
+      if(this.enabled&&this.initialized&&!this.down.has(id)){
+        if(key==='fire')this.trigger()
+        else this.onCommand(key)
+      }
     }
     this.down=now
     this.initialized=true
@@ -167,7 +174,13 @@ export class Inputs {
     const k=(code:string)=>Number(this.keys.has(code))
     const btn=(id:number)=>this.down.has(id)&&this.device==='gamepad'
     s.brake=!!k('KeyG')||btn(this.mapping.buttons.brake)
-    this.firing=!!k('Space')||btn(this.mapping.buttons.fire)||this.touchFire
+    this.firing=this.shotPressed||!!k('Space')||btn(this.mapping.buttons.fire)||this.touchFire
+    this.shotPressed=false
+    if(this.device==='gamepad'&&!gp){
+      // Never repeat a last-known full-throttle or full-deflection packet.
+      this.firing=false
+      return Object.assign(s,phase==='live'&&!onGround?neutral(frame):cold(),{brake:false,flaps:false})
+    }
     if(this.device==='gamepad'&&gp){
       const input=readSticks(gp,this.mapping)
       // A spring-return controller is centered on the ground. The pilot holds

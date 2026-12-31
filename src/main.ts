@@ -17,7 +17,7 @@ import { Site } from './world/site'
 setLanguage(language,false)
 const app=$('#app')
 const input=new Inputs()
-const net=new ArenaClient()
+const net=new ArenaClient(undefined,true)
 const dialog=document.createElement('dialog')
 dialog.setAttribute('aria-labelledby','dialog-title')
 document.body.append(dialog)
@@ -30,7 +30,7 @@ let game:Game|undefined,studio:Studio|undefined,controlsPanel:ControlsPanel|unde
 let pending=false,epoch=0,audio:AudioContext|undefined
 let modal='',lastRound=-1,roomKey=''
 let preferredDevice=saved<Device>('device',input.device)
-const preferredPad=saved<string>('preferredPad','')
+let preferredPad=saved<string>('preferredPad','')
 if(preferredDevice!=='gamepad')input.device=preferredDevice
 if(!supported(f,p.indoor))p=places[0]
 
@@ -46,11 +46,18 @@ function dismiss() {
   modal='';controlsPanel=undefined
   dialog.close()
 }
+function missingRadio(){
+  if(!game||input.device!=='gamepad'||input.gp)return false
+  openControls()
+  notify(tr('控制器已断开，请重新连接或换用键盘'))
+  return true
+}
 function closeModal(){
   if(modal==='room'||modal==='loading')return
   if(['result','crash','timeout'].includes(modal)){action('retry');return}
   if(game){
     if(modal!=='pause'&&modal!=='lost'){game.pause('pause');return}
+    if(missingRadio())return
     game.resume()
   }else if(page==='home')render()
   dismiss()
@@ -117,6 +124,7 @@ function openControls(){
   modalBox('controls',tr('控制器与标定'),'')
   controlsPanel=new ControlsPanel($('.dialog-content',dialog),input,()=>{
     preferredDevice=input.device
+    preferredPad=input.code
     if(game){game.refreshTouch();game.pause('pause')}
     else{dismiss();render()}
   })
@@ -149,7 +157,7 @@ function leave(){
 }
 function roomView(room:RoomState){
   if(room.phase==='lobby'||room.phase==='result'){
-    const key=room.phase+room.host+room.players.map(x=>x.id+x.score+x.next).join('|')+String(game?.ready)
+    const key=room.phase+room.host+room.players.map(x=>x.id+x.score+x.next+x.ready).join('|')+String(game?.ready)
     if(roomKey!==key||modal!=='room'){
       roomKey=key
       if(game){game.controls.enabled=false;game.audio?.volume(0)}
@@ -165,7 +173,7 @@ function roomView(room:RoomState){
   }
 }
 net.onState=roomView
-net.onError=msg=>{if(!pending)notify(msg)}
+net.onError=msg=>{if(!pending)notify(tr(msg))}
 net.onClose=()=>{leave();notify(tr('对局连接已断开，请重新加入房间'))}
 function getAudio(){
   try {
@@ -176,6 +184,7 @@ function getAudio(){
 }
 async function start(action:'go'|'create'|'join'){
   if(pending||game)return
+  if(input.device==='gamepad'&&!input.gp){openControls();notify(tr('控制器已断开，请重新连接或换用键盘'));return}
   const multi=action!=='go'
   if(multi){
     if(!prefs.alias.trim()){$('#alias').focus();notify(tr('请填写飞手昵称'));return}
@@ -208,7 +217,7 @@ async function start(action:'go'|'create'|'join'){
     await g.launch()
     if(id!==epoch)return
     pending=false
-    if(net.state)roomView(net.state)
+    if(net.state){net.ready();roomView(net.state)}
     else {dismiss();window.focus()}
   }catch(err){
     if(id!==epoch)return
@@ -233,6 +242,7 @@ function action(key:string) {
   if(key==='apply'){
     savePrefs()
     if(game) {
+      if(missingRadio())return
       game.resume();dismiss()
     }else {dismiss();render()}
     return
@@ -241,6 +251,7 @@ function action(key:string) {
   if(game){
     if(modal==='room')return
     if(key==='resume'||key==='retry'){
+      if(missingRadio())return
       dismiss()
       if(key==='retry')game.act('reset')
       game.resume()
@@ -276,7 +287,7 @@ document.addEventListener('click',ev=>{
   if(d.choice==='online'){mode=d.val as Mode;render()}
   if(d.choice==='language'&&d.val){
     setLanguage(d.val as Language)
-    openSettings()
+    refreshLanguage()
     return
   }
   if(d.choice==='quality'||d.choice==='camera'){
@@ -304,7 +315,7 @@ document.addEventListener('keydown',e=>{
   const edit=(e.target as Element)?.matches?.('input,textarea,select')
   const btn=(e.target as Element)?.closest?.('button')
   if(modal){
-    if(e.code==='KeyR'&&['pause','result','crash','timeout'].includes(modal))action('retry')
+    if(e.code==='KeyR'&&['pause','result','crash','timeout'].includes(modal)){e.preventDefault();action('retry')}
     return
   }
   if(game||pending||edit)return
@@ -321,7 +332,11 @@ function loseFocus(){
   if(game?.ready&&!game.net&&!game.paused&&!modal)game.pause('pause')
 }
 function refreshLanguage() {
+  game?.translate()
   if(modal==='settings')openSettings()
+  else if(modal==='help')modalBox('help',tr('操作指南'),manual())
+  else if(modal==='room'&&net.state){roomKey='';roomView(net.state)}
+  else if(game&&modal&&modal!=='controls'&&modal!=='loading')showMenu(modal as Menu)
   else if(!modal&&!game&&!pending)render()
 }
 window.addEventListener('languagechange',()=>{if(language==='auto'){setLanguage('auto',false);refreshLanguage()}})

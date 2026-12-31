@@ -14,7 +14,7 @@ export interface Airspace {
   elevation: number
   indoor: boolean
 }
-export type Controls = Sticks & { brake?: boolean; flaps?: boolean }
+export type Controls = Sticks
 export const level = (yaw = 0, pitch = 0, bank = 0) =>
   new Quaternion().setFromEuler(new Euler(pitch, -yaw, -bank, 'YXZ'))
 
@@ -89,6 +89,13 @@ export class Flight implements Ship {
       w: this.dyn.omega.toArray(),
       rpm: this.dyn.rotor,
       energy: this.dyn.energy,
+      motors: this.f.kind==='quad'?[...this.dyn.motors]:undefined,
+      surfaces: this.f.kind!=='quad'?this.dyn.surfaces.toArray():undefined,
+      flap: this.f.kind==='wing'?this.dyn.flap:undefined,
+      separation: this.f.kind==='wing'?this.dyn.separation:undefined,
+      collective: this.f.kind==='heli'?this.dyn.collective:undefined,
+      load: this.dyn.load,
+      power: this.dyn.power,
       crashed: this.phase === 'crashed',
     }
   }
@@ -97,6 +104,7 @@ export class Flight implements Ship {
     this.elapsed = 0
     this.phase = p
     this.dyn.running = p === 'live'
+    if(p==='off')this.dyn.surfaces.setScalar(0)
   }
 
   // One-button assisted and manual starts use exactly the same interlocks.
@@ -152,7 +160,15 @@ export class Flight implements Ship {
   private startup(dt: number) {
     const f = this.f,
       d = this.dyn
-    if (this.phase === 'check' && this.elapsed >= 1.2) this.enter('ready')
+    if (this.phase === 'check' && f.kind==='wing'){
+      // Visual servo sweep, one axis at a time while stationary.
+      const i=Math.min(2,Math.floor(this.elapsed/.4))
+      d.surfaces.setScalar(0).setComponent(i,Math.sin(this.elapsed*Math.PI*5)*.76)
+    }
+    if (this.phase === 'check' && this.elapsed >= 1.2){
+      d.surfaces.setScalar(0)
+      this.enter('ready')
+    }
     if (this.phase === 'ready' && this.automatic && this.throttle <= 0.04) this.arm(this.throttle)
     if (this.phase !== 'start') return
     if (this.throttle > 0.04) {
@@ -232,7 +248,7 @@ export class Flight implements Ship {
       }
       return
     }
-    if (d.energy <= 0) this.enter('cut')
+    if (d.energy <= 0 && this.phase!=='cut') this.enter('cut')
     const a = attitude(this.q)
     d.pitch = a.pitch
     d.roll = a.roll

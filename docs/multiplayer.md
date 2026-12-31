@@ -8,7 +8,7 @@
 import { ArenaClient } from './net/client'
 import type { Sticks } from './sim/arena'
 
-const net = new ArenaClient()
+const net = new ArenaClient(undefined, true)
 net.onState = (room) => updateLobbyAndScores(room)
 net.onEvent = (event) => showEffect(event)
 net.onError = (message) => showError(message)
@@ -18,6 +18,7 @@ net.onClose = () => returnToMenu() // 异常断线。主动 leave() 不触发。
 const room = await net.create({ alias, map, airframe, mode: 'race' }) // 或 'battle'
 // const room = await net.join(code, alias)
 await loadScene(room.map, room.airframe)
+net.ready()
 
 function onStartButton() {
   const s = net.state
@@ -49,13 +50,15 @@ function renderFrame(sticks: Sticks, fire: boolean) {
 | `respawn`   | `id, p`                                    | 切换重生位置，重置相机跟随                       |
 | `gate`      | `id, gate, laps`                           | `gate` 为刚通过的门下标，`laps` 为通过后完成圈数 |
 
+浏览器加入时设置 `loading: true`，在 WebGPU 场景和机体准备好后发送 `ready`。房间通过 `players[].ready` 通知所有人，未加载完的队友会阻止提前倒计时。没有图形资源的测试客户端可省略 `loading`。操纵指令允许可选的布尔量 `brake` 和 `flaps`。显示用的电机转速、舵面、襟翼、总距、载荷、功率和失速状态都由服务器计算并随快照传回。
+
 ## 房间与玩法
 
 创建房间时选定地图、机型和模式。菜单可从 `ROUND_RULES[mode]` 读取目标 `target` 和限时 `seconds`。把 6 位房间码发给同伴，输入时可忽略大小写。昵称支持 1 至 16 个字符，可用中文、字母、数字、空格、点、下划线和连字符。房间最多 8 人。房主退出后按加入顺序转交权限。对局或倒计时中只剩 1 人时回到大厅，最后一人退出立即销房。
 
 | 阶段               | 行为                                                                |
 | ------------------ | ------------------------------------------------------------------- |
-| `lobby` 大厅       | 至少 2 人后由房主开局。所有玩家加载同一场景。                       |
+| `lobby` 大厅       | 至少 2 人并且所有浏览器都完成场景加载后，由房主开局。                       |
 | `countdown` 倒计时 | 3 秒内冻结空中出生位置。暂不接受加入和操纵。                        |
 | `play` 对局        | 服务器开始推进飞行和计分。中途不能加入。                            |
 | `result` 结算      | 冻结成绩。房主再次调用 `start()` 清分开下一局。人员变化时回到大厅。 |
@@ -81,7 +84,7 @@ const stopArena = attachArena(server, factory)
 // 关服时先 stopArena()，再 server.close()。
 ```
 
-`factory(map, airframe)` 对未知组合应返回 `undefined`。服务端只接管 `/soarfpv/ws` 的 WebSocket 升级，其他路径交给原有服务，包括 Vite 热更新。用 `npm run dev` 本地开发，生产环境先 `npm run build`，再 `npm start`。局域网玩家应从同一台服务器打开网页，静态文件托管本身无法运行对局。
+`factory(map, airframe)` 对未知组合应返回 `undefined`。服务端只接管 `/soarfpv/ws` 的 WebSocket 升级，作为库使用时其他路径交给原有服务。仓库内的独立服务器关闭其余升级请求，开发模式也没有启用 Vite 热更新。用 `npm run dev` 本地开发，生产环境先 `npm run build`，再 `npm start`。局域网玩家应从同一台服务器打开网页，静态文件托管本身无法运行对局。
 
 连接使用同源 `ws` 或 `wss`，必须携带与页面协议、主机名和端口匹配的浏览器 `Origin`。如由反向代理终止 TLS，请保留原始 `Host`（含非默认端口），由代理覆盖 `X-Forwarded-Proto` 并转发升级头，后端仅允许可信代理访问。以下 Nginx 片段假定已定义名为 `soarfpv` 的上游，指向同一个 Node 进程。
 
@@ -98,7 +101,7 @@ location = /soarfpv/ws {
 ```
 
 - 房间仅存于单个进程的内存中，无账号、凭据或持久化。重启会结束所有对局。多进程随机分流会让玩家找不到同伴的房间。知道房间码的人可在开放阶段加入，房间码不提供身份认证。
-- 客户端发送 JSON 文本帧，仅支持 `create, join, start, input, reset`。首次入房先收到 `welcome` 和玩家 ID，随后收到带完整状态和事件的 `state`。操作被拒绝时收到 `error`。油门取值 0 至 1，偏航、俯仰、横滚取值 −1 至 1，辅助和开火为布尔值。客户端每个渲染帧调用 `input`，按约 60 Hz 发包，开火状态变化时立即发送。
+- 客户端发送 JSON 文本帧，仅支持 `create, join, ready, start, input, reset`。首次入房先收到 `welcome` 和玩家 ID，随后收到带完整状态和事件的 `state`。操作被拒绝时收到 `error`。油门取值 0 至 1，偏航、俯仰、横滚取值 −1 至 1，辅助和开火为布尔值。客户端每个渲染帧调用 `input`，按约 60 Hz 发包，开火状态变化时立即发送。
 - 服务器统一按 120 Hz 推进飞行，倒计时和对局中按 20 Hz 广播快照，大厅与结算只在变化时推送。每次事件循环最多补算 100 毫秒。出生时使用 `arena.neutral`，超过 350 毫秒没收到新输入就停火并恢复中立杆位。
 - 每个进程最多 24 个房间、128 条连接。每帧上限 1024 字节，每条连接每秒补充 120 个令牌，输入消耗 1 个，其他操作消耗 12 个。过量、异常帧或发送积压超过 128 KiB 的连接会被断开。
 - 每 10 秒检查连接。未入房超过 10 秒、未响应心跳超过 30 秒、房间在大厅或结算空闲超过 10 分钟时断开。客户端连接或等待首帧超过 8 秒会报错。

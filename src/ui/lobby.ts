@@ -155,10 +155,11 @@ export function online(mode:Mode,f:Frame,p:Locale,code:string) {
 export const colours=['#d7ff37','#ff744e','#45dfff','#fb71cd','#fbb42b','#a798ff','#43ff99','#fbfaff']
 export function standings(room:RoomState,me:string) {
   return room.players.map((p,i)=>`<div class="standing ${me===p.id?'me':''}"><span>${(i+1).toString().padStart(2,'0')}</span>
-    <b>${esc(p.alias)} ${me===p.id?tr('· 你'):''}</b><small>${room.host===p.id?tr('房主'):''}</small>
+    <b>${esc(p.alias)} ${me===p.id?tr('· 你'):''}</b><small>${p.ready===false?tr('加载中'):room.host===p.id?tr('房主'):''}</small>
     <span>${room.mode==='race'?p.finish!==null?fmtTime(p.finish):p.laps+tr(' 圈 · ')+p.next+tr(' 门'):p.score+tr(' 分 · ')+p.deaths+tr(' 次坠机')}</span></div>`).join('')
 }
 export function waiting(room:RoomState,id:string,ready:boolean){
+  ready=ready&&room.players.every(p=>p.ready!==false)
   const host=room.host===id
   const f=fleet.find(x=>x.id===room.airframe)!,p=places.find(x=>x.id===room.map)!
   const winner=room.players.find(x=>x.id===room.winner)
@@ -168,7 +169,7 @@ export function waiting(room:RoomState,id:string,ready:boolean){
     ${result?'':button('copy','copy',tr('复制房间码'))}</div>
   <p>${tr(modes[room.mode].title)}　·　${tr(p.name)}　·　${f.name}</p>
   <div class="roster">${standings(room,id)}</div>
-  <p>${room.players.length} / ${MAX_PLAYERS} ${tr('人')}　${room.players.length<2?tr('等待另一位飞手加入'):host?tr('可以开始比赛'):tr('等待房主开始')}</p>
+  <p>${room.players.length} / ${MAX_PLAYERS} ${tr('人')}　${room.players.length<2?tr('等待另一位飞手加入'):!ready?tr('等待其他飞手加载场景'):host?tr('可以开始比赛'):tr('等待房主开始')}</p>
   <div class="dialog-actions"><button class="secondary" data-do="leave">${tr('退出房间')}</button>
     ${host?`<button class="primary" data-do="match" ${room.players.length<2||!ready?'disabled':''}>${ready?result?tr('再来一局'):tr('开始比赛'):tr('加载场景…')}</button>`:''}</div>
   </div>`

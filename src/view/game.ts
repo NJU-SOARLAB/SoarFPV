@@ -6,15 +6,17 @@ import { Inputs, type Action } from '../sim/input'
 import { STEP, type Flight } from '../sim/flight'
 import { neutral } from '../sim/aero'
 import { Mission, type Solo } from '../sim/mission'
-import { clamp, track } from '../sim/math'
+import { FrameQueue } from './frame-queue'
+import { clamp } from '../sim/math'
 import { Site } from '../world/site'
 import { $, notify, prefs, savePrefs, views, fullscreen, type CameraMode } from '../ui/common'
 import { colours } from '../ui/lobby'
 import { Aircraft } from './models'
 import { Stage } from './scene'
+import { opticalPass } from './optics'
 import { disposeTree, environment } from './studio'
 import { Observer, Feedback } from './camera'
-import { flightShell, instrumentText } from './flight-ui'
+import { flightShell, instrumentText, translateFlightShell } from './flight-ui'
 import { Instruments,stall } from './hud'
 import { EngineSound } from './sound'
 
@@ -28,6 +30,7 @@ export class Game {
   private ghost?:Aircraft
   readonly remote=new Map<string,Aircraft>()
   private environment?:T.CubeRenderTarget
+  private lens?:ReturnType<typeof opticalPass>
   private readonly feedback=new Feedback()
   private readonly goals=new T.Group()
   readonly audio?:EngineSound
@@ -46,12 +49,13 @@ export class Game {
   private hit=0
   private damage=0
   private gateFx=0
-  private fps=60
+  readonly frames=new FrameQueue()
   private lastHealth=100
   private touchBrake=false
   private menuOpen=false
   private goal=-1
   private lastView:CameraMode=prefs.camera
+  private readonly sightline=new T.Vector3()
   private first=true
   private frameHandle=0
   onMenu:(menu:Menu)=>void=()=>{}
@@ -102,6 +106,12 @@ export class Game {
     this.scene.update(this.camera,0)
     await this.renderer.compileAsync(this.scene,this.camera)
     if(this.disposed)return
+    if(this.scene.quality==='high'){
+      this.lens=opticalPass(this.renderer,this.scene,this.camera)
+      this.lens.render()
+      await this.renderer.device.queue.onSubmittedWorkDone()
+      if(this.disposed)return
+    }
     this.ready=true
     this.controls.enabled=!this.paused
     this.frameHandle=requestAnimationFrame(this.loop)
@@ -118,7 +128,7 @@ export class Game {
     for(const b of [trigger,brake]){
       b.onpointerdown=e=>{
         b.setPointerCapture(e.pointerId)
-        if(b===trigger)this.controls.touchFire=true
+        if(b===trigger){this.controls.touchFire=true;this.controls.trigger()}
         else this.touchBrake=true
       }
       b.onlostpointercapture=()=>{this.controls.touchFire=false;this.touchBrake=false}
@@ -147,6 +157,7 @@ export class Game {
     this.feedback.update(5)
     this.setTargets()
     this.last=0
+    this.frames.reset()
   }
   private setTargets(){
     if(!this.mission)return
@@ -175,11 +186,16 @@ export class Game {
       this.goals.add(ring,glow)
     }
   }
+  translate(){
+    translateFlightShell()
+    instrumentText(this.ship,this.controls,this.mission,this.net)
+  }
   resume(){
     this.paused=this.menuOpen=false
     this.controls.enabled=this.ready;this.controls.clear()
     this.controls.stick.assist=prefs.assist
     this.last=0
+    this.frames.reset()
     this.refreshTouch()
   }
   pause(menu:Menu){
@@ -210,7 +226,7 @@ export class Game {
       }
       case 'fullscreen':void fullscreen();break
       case 'assist':s.assist=prefs.assist=!prefs.assist;notify(s.assist?tr('自稳辅助'):tr('手动操纵'),1.3);break
-      case 'flaps':if(!this.net&&a.f.kind==='wing'){s.flaps=!s.flaps;notify(s.flaps?tr('襟翼放下'):tr('襟翼收回'),1.3)}break
+      case 'flaps':if(a.f.kind==='wing'){s.flaps=!s.flaps;notify(s.flaps?tr('襟翼放下'):tr('襟翼收回'),1.3)}break
       case 'mute':prefs.muted=!prefs.muted;notify(prefs.muted?tr('已静音'):tr('已开启声音'),1.2);break
       case 'hud':prefs.hud=!prefs.hud;break
     }
@@ -224,6 +240,11 @@ export class Game {
       from.lerp(to,Math.min(.28,.73/Math.max(1,to.distanceTo(from))))
       this.feedback.shot(from,to,!!ev.hit,self?undefined:'#ff8155')
       if(self){this.audio?.event('shot');if(ev.hit){this.hit=.24;this.audio?.event('hit')}}
+      else if(this.audio){
+        const relative=this.sightline.fromArray(ev.from).applyMatrix4(this.camera.matrixWorldInverse)
+        const distance=relative.length()
+        this.audio.remoteShot(relative.x/Math.max(.01,distance),distance)
+      }
     }
     if(ev.type==='down'){
       this.feedback.impact(new T.Vector3(...ev.p),this.ship.f.span*2)
@@ -249,11 +270,17 @@ export class Game {
         a.vel.fromArray(pose.v)
         a.q.fromArray(pose.q)
         a.dyn.rotor=pose.rpm
-        a.dyn.motors.fill(pose.rpm)
+        if(pose.motors)for(let i=0;i<4;i++)a.dyn.motors[i]=pose.motors[i]
+        if(pose.surfaces)a.dyn.surfaces.fromArray(pose.surfaces)
+        a.dyn.flap=pose.flap??0
+        a.dyn.collective=pose.collective??0
+        a.dyn.separation=pose.separation??0
+        a.dyn.load=pose.load??1
+        a.dyn.power=pose.power??0
         a.dyn.energy=pose.energy
         a.dyn.omega.fromArray(pose.w)
         a.dyn.bodyAir.copy(a.vel).applyQuaternion(this.aircraft.quaternion.copy(a.q).invert())
-        a.dyn.alpha=Math.atan2(-a.dyn.bodyAir.y,-a.dyn.bodyAir.z)
+        a.dyn.alpha=a.dyn.bodyAir.lengthSq()<.01?0:Math.atan2(-a.dyn.bodyAir.y,-a.dyn.bodyAir.z)
         a.agl=a.pos.y-this.site.height(a.pos.x,a.pos.z)-a.f.clearance
         a.dyn.onGround=a.agl<.015
         a.time=room.elapsed
@@ -267,7 +294,7 @@ export class Game {
       const model=this.remote.get(player.id)!
       model.position.fromArray(pose.p);model.quaternion.fromArray(pose.q)
       model.visible=!player.respawn
-      model.move(dt,pose.rpm)
+      model.move(dt,pose.rpm,pose.surfaces?this.sightline.fromArray(pose.surfaces):undefined,pose.motors,pose.flap)
     }
     for(const [id,other] of this.remote)if(!room.players.some(p=>p.id===id)){
       this.scene.remove(other);disposeTree(other);this.remote.delete(id)
@@ -316,28 +343,30 @@ export class Game {
     this.camera.follow(a,dt,prefs,this.aiming)
     this.aircraft.position.copy(a.pos)
     this.aircraft.quaternion.copy(a.q)
-    this.aircraft.visible=prefs.camera!=='fpv'&&!this.net?.me?.respawn
-    this.aircraft.move(dt,a.dyn.rotor,a.dyn.surfaces,a.dyn.motors)
+    this.aircraft.visible=(prefs.camera!=='fpv'||a.f.kind!=='quad')&&!this.net?.me?.respawn
+    this.aircraft.move(dt,a.dyn.rotor,a.dyn.surfaces,a.f.kind==='quad'?a.dyn.motors:undefined,a.dyn.flap)
     this.scene.update(this.camera,dt,mission?.index??this.net?.me?.next??0)
     if(this.audio){
-      this.audio.volume(prefs.muted||this.menuOpen?0:prefs.volume/100)
+      const phase=this.net?.state?.phase
+      this.audio.volume(prefs.muted||this.menuOpen||phase==='lobby'||phase==='result'?0:prefs.volume/100)
       this.audio.update({rotor:a.dyn.rotor,motors:a.dyn.motors,phase:a.phase,airspeed:a.dyn.bodyAir.length(),
+        radialSpeed:prefs.camera==='pilot'?a.vel.dot(this.sightline.subVectors(a.pos,this.camera.position).normalize()):0,
+        onGround:a.dyn.onGround,groundSpeed:a.dyn.onGround?a.vel.length():0,touchdown:a.touchdown,flap:a.dyn.flap,collective:a.dyn.collective,
         load:a.dyn.load,distance:a.pos.distanceTo(this.camera.position),outside:prefs.camera!=='fpv',stall:stall(a)})
     }
   }
   private loop=(now:number)=>{
     if(this.disposed)return
     this.frameHandle=requestAnimationFrame(this.loop)
+    if(this.frames.busy||this.paused&&!this.first)return
     const dt=this.last?clamp((now-this.last)/1000,0,.25):0
     this.last=now
-    if(this.paused&&!this.first)return
-    if(dt>0) {
-      this.fps=track(this.fps,1/dt,dt,.68)
-    }
     this.fly(dt)
-    this.renderer.render(this.scene,this.camera)
+    if(this.lens)this.lens.render()
+    else this.renderer.render(this.scene,this.camera)
+    this.frames.submit(this.renderer.device.queue,now)
     this.hud.draw({ship:this.ship,camera:this.camera,controls:this.controls,mission:this.mission,
-      net:this.net,fps:this.fps,seconds:this.mission?.elapsed??this.net?.state?.elapsed??this.ship.time,
+      net:this.net,fps:this.frames.fps,seconds:this.mission?.elapsed??this.net?.state?.elapsed??this.ship.time,
       damage:this.damage,hit:this.hit,gateFx:this.gateFx,aiming:this.aiming})
     this.tickUi-=dt
     if(this.first||this.tickUi<=0){instrumentText(this.ship,this.controls,this.mission,this.net);this.tickUi=.066}
@@ -360,6 +389,7 @@ export class Game {
     cancelAnimationFrame(this.frameHandle)
     this.controls.clear()
     this.controls.enabled=false
+    this.lens?.dispose()
     this.scene.dispose()
     this.environment?.dispose()
     this.renderer.dispose()

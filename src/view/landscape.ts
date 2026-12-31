@@ -23,7 +23,7 @@ export class Resources {
       let loaded!:()=>void
       this.loading.push(new Promise<void>(done=>{loaded=done}))
       const t=new T.TextureLoader().load('./textures/'+id+(['fir','pine'].includes(id)?'.webp':'.jpg'),loaded,undefined,loaded)
-      t.colorSpace=T.SRGBColorSpace
+      t.colorSpace=/-(rough|normal)$/.test(id)?T.NoColorSpace:T.SRGBColorSpace
       t.wrapS=t.wrapT=T.RepeatWrapping
       t.anisotropy=4
       this.files.set(id,t)

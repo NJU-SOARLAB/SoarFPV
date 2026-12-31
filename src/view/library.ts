@@ -4,6 +4,7 @@ import type { Prop } from '../world/objects'
 import type { Site } from '../world/site'
 import { random } from '../sim/math'
 import type { Quality } from './landscape'
+import { batchPaint } from './models/palette'
 import { disposeTree } from './studio'
 
 type Placement={x:number;y:number;z:number;w:number;h:number;d:number;yaw:number;shade:number;distance:number;radius:number;range:number}
@@ -12,7 +13,7 @@ type Batch={spots:Placement[];parts:Part[];budget:number; nearby:Placement[]; vi
 const turn=Math.PI/2
 const byKind:Record<string,string>={
   tower:'mesh-tower',fire:'mesh-fire',van:'mesh-van',tug:'mesh-tug',utility:'mesh-utility',cabinet:'mesh-cabinet',
-  forklift:'forklift',radar:'mesh-satel',beacon:'mesh-lighthouse',house:'mesh-villa',ship:'mesh-cargo',
+  rack:'racking',hangar:'shed',forklift:'forklift',radar:'mesh-satel',beacon:'mesh-lighthouse',house:'mesh-villa',ship:'mesh-cargo',
   crane:'mesh-crane',barrier:'barrier',dolly:'dolly',barrel:'barrel',lamp:'street',extinguisher:'extinguisher'
 }
 
@@ -113,6 +114,10 @@ export class Library extends T.Group {
     }else if(kind==='boulder'){
       const model=this.site.place.id==='canyon'?id%3?'sandstone':'mesh-rock':this.site.place.id==='islands'?'reef':'stone'
       this.addModel(model,x,y,z,w,h,d,t*6.28,84*level,.77+t*.39,this.quality==='high'?105:60)
+    }else if(kind==='hangar'){
+      this.addModel('shed',x,y,z,d,h,w,Math.sign(x)*turn,1800,.9+.17*t)
+    }else if(kind==='rack'){
+      this.addModel('racking',x,y,z,d,h,w,Math.sign(x)*turn,120,.84+.28*t)
     }else if(kind==='forklift'&&x>0){
       this.addModel('lift',x,y,z,w,h,d,Math.PI,250)
     }else if(kind==='ship'||kind==='fire'||kind==='tug'||kind==='van'||kind==='forklift'||kind==='utility'){
@@ -162,6 +167,7 @@ export class Library extends T.Group {
     const result=await this.loader.loadAsync('./models/'+id+'.glb')
     const src=result.scene
     if(this.expired){disposeTree(src);return}
+    if(['lift','racking','shed'].includes(id))batchPaint(src)
     src.updateMatrixWorld(true)
     const box=new T.Box3().setFromObject(src)
     const extent=box.getSize(new T.Vector3())

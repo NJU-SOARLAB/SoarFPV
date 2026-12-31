@@ -1,4 +1,6 @@
 export const english: Readonly<Record<string, string>> = {
+  "加载中": "Loading",
+  "等待其他飞手加载场景": "Waiting for all pilots to load the scene",
   "关闭": "Close",
   "当前机型需要室外场地，已切换至云溪航校": "This aircraft needs an outdoor site. Switched to Green Valley.",
   "已为室内场地选用 MICA 3": "Selected MICA 3 for indoor flight.",

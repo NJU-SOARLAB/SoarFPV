@@ -5,33 +5,11 @@ import { Resources, Terrain, grass, sea, skyDome, type Quality } from './landsca
 import { Library } from './library'
 import { Scenery } from './props'
 import { airfield } from './airfield'
-import { disposeTree } from './studio'
-import type { Gate } from '../world/course'
+import { disposeTree,environment } from './studio'
+import { opticalPass } from './optics'
+import {CourseArches} from './gates'
 import type { Locale } from '../world/terrain'
 import type { Vec } from '../sim/arena'
-
-const normal=new T.Vector3(0,0,1)
-const highlight='#d8ff33',next='#52e6fb',distant='#ff7f33'
-function hoop(g:Gate){
-  const root=new T.Group()
-  const r=g.radius
-  const rim=new T.MeshBasicMaterial({color:distant,toneMapped:false})
-  const body=new T.MeshLambertMaterial({color:'#222d3b'})
-  const ring=new T.Mesh(new T.TorusGeometry(r,Math.min(.38,r*.066),8,52),rim)
-  const outer=new T.Mesh(new T.TorusGeometry(r*1.067,Math.min(.34,r*.043),7,52),body)
-  root.add(ring,outer)
-  const piece=new T.BoxGeometry(r*.164,r*.116,r*.081)
-  for(let i=0;i<12;i++){
-    const a=i*Math.PI/6
-    const mesh=new T.Mesh(piece,body)
-    mesh.rotation.z=a
-    mesh.position.set(Math.sin(-a)*r,Math.cos(a)*r,0)
-    root.add(mesh)
-  }
-  root.position.copy(g.center)
-  root.quaternion.setFromUnitVectors(normal,g.axis)
-  return {root,rim}
-}
 
 export class Stage extends T.Scene {
   readonly assets=new Resources()
@@ -44,17 +22,17 @@ export class Stage extends T.Scene {
   private readonly frustum=new T.Frustum()
   private readonly projection=new T.Matrix4()
   private direction=new T.Vector3()
-  private rings:ReturnType<typeof hoop>[]=[]
+  private rings?:CourseArches
   constructor(readonly site:Site, readonly quality:Quality, showGates=false){
     super()
     const p=site.place
     this.background=new T.Color(p.haze)
     this.fog=new T.FogExp2(p.haze,(p.indoor?.94:1.69)/p.vis)
     const day=!p.night
-    const fill=p.id==='garage'?1.03:p.night?1.33:1.6
+    const fill=p.id==='garage'?.77:p.indoor?.94:p.night?1.03:1.56
     this.add(new T.HemisphereLight(day?'#d9eaff':'#a2baff',p.id==='canyon'?'#ba896c':day?'#9e9c96':'#50607e',fill))
     this.sun.color.set(p.sun)
-    this.sun.intensity=p.id==='garage'?.66:p.night?.62:p.indoor?1.63:2.64
+    this.sun.intensity=p.id==='garage'?.66:p.night?.62:p.indoor?1.41:2.64
     this.direction.set(...p.angle).normalize().multiplyScalar(p.indoor?38:174)
     this.sun.castShadow=quality!=='low'
     const shadow=this.sun.shadow
@@ -90,12 +68,12 @@ export class Stage extends T.Scene {
     this.add(this.library)
     this.decor=new Scenery(site,quality,this.assets)
     airfield(this.decor)
+    if(showGates){
+      this.rings=new CourseArches(site.gates,this.decor)
+      this.add(this.rings)
+    }
     this.decor.finish()
     this.add(this.decor)
-    if(showGates){
-      this.rings=site.gates.map(hoop)
-      for(const {root} of this.rings)this.add(root)
-    }
   }
   update(camera:T.PerspectiveCamera,dt:number,goal=0){
     const p=camera.position
@@ -113,7 +91,7 @@ export class Stage extends T.Scene {
     }
     this.library.focus(p,this.frustum,this.sun.castShadow?this.sun.shadow.getFrustum():undefined)
     this.decor.tick(dt)
-    this.rings.forEach(({rim},i)=>rim.color.set(i===goal?highlight:i===(goal+1)%this.rings.length?next:distant))
+    this.rings?.focus(goal)
   }
   dispose(){
     this.library.release()
@@ -138,6 +116,9 @@ export async function preview(canvas:HTMLCanvasElement,site:Site) {
   await renderer.prepare()
   renderer.setSize(960,540,false)
   const scene=new Stage(site,'high',site.indoor)
+  const probe=environment(renderer)
+  scene.environment=probe.texture
+  scene.environmentIntensity=site.place.night?.43:.81
   const camera=new T.PerspectiveCamera(site.indoor?67:61,960/540,.12,8200)
   const [origin,look]=locations[site.place.id]
   camera.position.set(...origin)
@@ -146,12 +127,15 @@ export async function preview(canvas:HTMLCanvasElement,site:Site) {
   await scene.assets.ready()
   scene.update(camera,0)
   await renderer.compileAsync(scene,camera)
-  renderer.render(scene,camera)
+  const lens=opticalPass(renderer,scene,camera)
+  lens.render()
   await new Promise<void>(r=>requestAnimationFrame(()=>r()))
-  renderer.render(scene,camera)
+  lens.render()
   const url=canvas.toDataURL('image/webp',.9)
+  lens.dispose()
+  probe.dispose()
   scene.dispose()
-  renderer.dispose()
+  await renderer.dispose()
 
   return url
 }

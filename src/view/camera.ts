@@ -43,7 +43,12 @@ export class Observer extends T.PerspectiveCamera {
     if(camera==='fpv'){
       const angle=(tilt??(aiming?0:f.tilt))*DEG
       this.tilt.setFromAxisAngle(this.offset.set(1,0,0),angle)
-      this.position.copy(pos).add(this.offset.set(0,f.clearance*.39,-f.length*.35).applyQuaternion(q))
+      // FPV lens offsets match the model stations. Fixed wings retain their
+      // own cowl and spinner in the lower frame, like an onboard camera.
+      if(f.kind==='wing')this.offset.set(0,f.length*(f.id==='trainer'?.154:f.engine==='prop'?.147:.146),-f.length*(f.id==='trainer'?.223:f.id==='pattern'?.249:.248))
+      else if(f.kind==='heli')this.offset.set(0,.095*f.length,-.192*f.length)
+      else this.offset.set(0,f.guarded?.012:.017,-f.length*.35)
+      this.position.copy(pos).add(this.offset.applyQuaternion(q))
       this.quaternion.copy(q).multiply(this.tilt)
       // Keep horizontal FOV on wide FPV goggles without exploding vertical
       // FOV on a portrait display.

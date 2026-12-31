@@ -62,7 +62,7 @@ export class Scenery extends T.Group {
       }
     }
     this.materials.set('lit',new T.MeshLambertMaterial())
-    this.materials.set('shine',new T.MeshBasicMaterial({toneMapped:false}))
+    this.materials.set('shine',new T.MeshBasicMaterial({toneMapped:false,color:new T.Color().setScalar(site.indoor?4.1:2.65)}))
     this.materials.set('shadow',shadow())
     for(const prop of site.props)this.addProp(prop)
   }
@@ -164,27 +164,6 @@ export class Scenery extends T.Group {
           block('#504947',x,y+s*h*.46,z,w+.01,.09,d+.06)
           for(let j=0;j<12;j++)block(c,x+s*w*.5,y,z+d*(j/12-.46),.045,h*.88,.066)
           for(const a of [-1,1])block('#bcbfbd',x+s*w*.28,y,z+a*(d*.5+.05),.047,h*.86,.057)
-        }
-        break
-      }
-      case 'rack':
-        for(const a of [-1,1])for(const b of [-1,1])block('#28689a',x+a*w*.47,y,z+b*d*.49,.135,h,.135)
-        for(let i=0;i<4;i++){
-          const y1=base+h*i/4
-          block('#ee722f',x,y1+.07,z,w,.14,d)
-          for(let j=0;j<4;j++)block((id+i+j)%3?'#ba986d':'#807455',x,y1+.18+h*.076,z+d*(j/4-.38),w*.84,h*.15,d*.207)
-        }
-        break
-      case 'hangar': {
-        const s=Math.sign(x)
-        for(const v of [-1,1])block('#d8d8d2',x,y,z+v*d*.5,w,h,.26,metal)
-        block('#bdc6c8',x+s*w*.5,y,z,.32,h,d,metal)
-        block('#81939c',x,top-.36,z,w+.7,.78,d+.7,metal)
-        block('#c2642f',x-s*w*.51,top-.87,z,.22,.52,d)
-        for(let j=-1;j<=1;j++)block('#fffcbb',x,top-.83,z+j*d*.29,w*.69,.12,.28,'shine')
-        for(const v of [-1,1]){
-          block('#566c78',x,top-1.71,z+v*(d*.5+.15),w*.88,.73,.11)
-          block('#c36639',x,base+.63,z+v*(d*.5+.15),w,1.24,.1)
         }
         break
       }

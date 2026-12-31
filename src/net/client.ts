@@ -48,7 +48,7 @@ export class ArenaClient {
   private sent = -Infinity
   private firing = false
 
-  constructor(private readonly open: () => WebSocket = openSocket) {}
+  constructor(private readonly open: () => WebSocket = openSocket,private readonly loadBeforeMatch=false) {}
 
   get me() {
     return this.state?.players.find((p) => p.id === this.id)
@@ -56,11 +56,15 @@ export class ArenaClient {
 
   create(options: CreateRoom) {
     const { alias, map, airframe, mode } = options
-    return this.connect({ type: 'create', alias, map, airframe, mode })
+    return this.connect({ type: 'create', alias, map, airframe, mode, loading:this.loadBeforeMatch||undefined })
   }
 
   join(code: string, alias: string) {
-    return this.connect({ type: 'join', code, alias })
+    return this.connect({ type: 'join', code, alias,loading:this.loadBeforeMatch||undefined })
+  }
+
+  ready(){
+    this.send({type:'ready'})
   }
 
   start() {
@@ -79,8 +83,8 @@ export class ArenaClient {
     if (now - this.sent < 16 && this.firing === fire) return
     this.sent = now
     this.firing = fire
-    const { throttle, yaw, pitch, roll, assist } = sticks
-    this.send({ type: 'input', sticks: { throttle, yaw, pitch, roll, assist }, fire })
+    const { throttle, yaw, pitch, roll, assist,flaps,brake } = sticks
+    this.send({ type: 'input', sticks: { throttle, yaw, pitch, roll, assist,flaps,brake }, fire })
   }
 
   /** Call every render frame. Never smooth across a spawn, a finish or a new round. */

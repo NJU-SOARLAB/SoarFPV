@@ -20,6 +20,7 @@ export type PlayerState = {
   id: string
   alias: string
   slot: number
+  ready?:boolean
   pose: Pose
   health: number
   score: number
@@ -54,8 +55,9 @@ export type ArenaEvent =
 
 /** Clients have no control over identity, the simulation clock, poses or scores. */
 export type ClientPacket =
-  | ({ type: 'create' } & CreateRoom)
-  | { type: 'join'; code: string; alias: string }
+  | ({ type: 'create'; loading?:true } & CreateRoom)
+  | { type: 'ready' }
+  | { type: 'join'; loading?:true; code: string; alias: string }
   | { type: 'start' }
   | { type: 'input'; sticks: Sticks; fire: boolean }
   | { type: 'reset' }

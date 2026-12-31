@@ -29,6 +29,18 @@ export function flightShell(){
   </div>`
 }
 
+// Keep the live WebGPU and HUD canvases, pointer capture and listeners.
+export function translateFlightShell(){
+  const next=document.createElement('template')
+  next.innerHTML=flightShell()
+  const live=$('#flight')
+  for(const attr of ['aria-label','title']) {
+    const nodes=live.querySelectorAll('['+attr+']')
+    next.content.querySelectorAll('['+attr+']').forEach((el,i)=>nodes[i]?.setAttribute(attr,el.getAttribute(attr)!))
+  }
+  $('[data-hold=brake]',live).textContent=tr('刹车')
+}
+
 const lastValues=new WeakMap<HTMLElement,string>()
 function put(q:string,value:string) {
   const el=$(q)

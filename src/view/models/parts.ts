@@ -97,7 +97,7 @@ export function decal(g:T.Object3D,text:string,color:string,x:number,y:number,z:
 }
 
 // Join adjacent parametric rows. Rings have duplicated seams for continuous UVs.
-function skin(rows:number,columns:number,fn:(u:number,v:number)=>Vec){
+export function skin(rows:number,columns:number,fn:(u:number,v:number)=>Vec){
   const vtx:number[]=[],idx:number[]=[],uv:number[]=[]
   for(let i=0;i<=rows;i++)for(let j=0;j<=columns;j++){
     const k=i*(columns+1)+j
@@ -123,15 +123,16 @@ export function hull(g:T.Object3D,m:T.Material,sections:Station[],squareness=.82
   }),m)
 }
 
-export type WingPlan = {root:number;span:number;chord:number;tip:number;sweep:number;rise:number;thickness:number;camber?:number}
+export type WingPlan = {hinge?:number;root:number;span:number;chord:number;tip:number;sweep:number;rise:number;thickness:number;camber?:number}
 // Modified NACA four-digit thickness along swept, tapered panels.
 export function foil(g:T.Object3D,m:T.Material,p:WingPlan,side:number,u0=0,u1=1,inflate=0){
   return part(g,skin(Math.ceil((u1-u0)*18)+2,44,(raw,v)=>{
-    const u=mix(u0,u1,raw),t=(1-Math.cos(v*2*Math.PI))*.5
+    const u=mix(u0,u1,raw),t=(1-Math.cos(v*2*Math.PI))*.5*(p.hinge??1)
     const chord=p.chord*mix(1,p.tip,u)
     const thick=5*p.thickness*(.2969*Math.sqrt(t)-.126*t-.3516*t*t+.2843*t**3-.1036*t**4)
     const cap=.02+.98*Math.sqrt(clamp((1-u)*30))
-    const h=(v<.5?1:-1)*(Math.max(0,thick)*chord*cap+inflate)+4*(p.camber??0)*t*(1-t)*chord
+    const cut=p.hinge?clamp((p.hinge-t)*90):1
+    const h=(v<.5?1:-1)*(Math.max(0,thick)*chord*cap+inflate)*cut+4*(p.camber??0)*t*(1-t)*chord
     return [side*p.span*u,p.rise*u+h,p.root+p.sweep*u+t*chord]
   }),m)
 }
@@ -149,8 +150,27 @@ export type Spin={hub:T.Group; blades:T.Group; disc:T.Mesh<T.BufferGeometry,T.Me
 export function rotor(g:T.Group,m:Mat,r:number,n:number,chord:number,sign:number,ratio=1,twist=.47):Spin{
   const hub=group(g),blades=group(hub);hub.rotation.y=.67*sign
   for(let i=0;i<n;i++)blade(blades,m,r,chord,n===2?.063:.098,1,twist*sign).rotation.y=i*2*Math.PI/n
-  const mat=new T.MeshBasicMaterial({color:m.color,transparent:true,opacity:.14,side:T.DoubleSide,depthWrite:false})
-  const disc=new T.Mesh(new T.RingGeometry(.12*r,r,64),mat)
+  // Shutter integration leaves high-RPM blades visible as a translucent
+  // swept area. Tip and root taper keep the disc from looking solid.
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=256
+  const ctx=canvas.getContext('2d')!
+  const sweep=ctx.createConicGradient(0,128,128)
+  for(let i=0;i<n;i++){
+    for(const [t,a] of [[0,.16],[.11,.97],[.37,.63],[.74,.25],[1,.16]]){
+      sweep.addColorStop((i+t)/n,'rgba(255,255,255,'+a+')')
+    }
+  }
+  ctx.fillStyle=sweep
+  ctx.fillRect(0,0,256,256)
+  ctx.globalCompositeOperation='destination-in'
+  const mask=ctx.createRadialGradient(128,128,0,128,128,128)
+  for(const [r,a] of [[0,0],[.07,.18],[.21,.96],[.49,.74],[.86,.38],[.97,.53],[1,0]]){
+    mask.addColorStop(r,'rgba(255,255,255,'+a+')')
+  }
+  ctx.fillStyle=mask;ctx.fillRect(0,0,256,256)
+  const mat=new T.MeshBasicMaterial({color:m.color,map:new T.CanvasTexture(canvas),transparent:true,opacity:.53,side:T.DoubleSide,depthWrite:false})
+  const disc=new T.Mesh(new T.RingGeometry(.075*r,r,72),mat)
   disc.rotation.x=Math.PI/2
   disc.visible=false
   g.add(disc)

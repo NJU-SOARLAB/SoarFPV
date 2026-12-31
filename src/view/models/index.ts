@@ -23,14 +23,22 @@ export class Aircraft extends T.Group {
       this.traverse(ch=>{if(ch instanceof T.Mesh){ch.material=g;ch.castShadow=false}})
     })
   }
-  move(dt:number,rpm:number,controls?:T.Vector3,motors?:number[]){
+  move(dt:number,rpm:number,controls?:T.Vector3,motors?:number[],flap=0){
     this.spins.forEach((spin,i)=>{
       const rate=(motors?.[i]??rpm)*this.frame.maxRPM*spin.ratio
       spin.hub.rotation.y=(spin.hub.rotation.y+spin.sign*rate*Math.PI/30*dt)%(Math.PI*2)
       const blurred=rate>(this.frame.kind==='heli'?670:1600)
       spin.blades.visible=!blurred
       spin.disc.visible=blurred
+      if(blurred)spin.disc.rotation.z=(spin.disc.rotation.z+spin.sign*(6+rate/2200)*dt)%(Math.PI*2)
+      if(this.frame.kind==='heli'&&i===0&&controls&&spin.hub.parent){
+        spin.hub.parent.rotation.x=controls.x
+        spin.hub.parent.rotation.z=-controls.z
+      }
     })
-    if(controls)for(const {pivot,control,sign} of this.surfaces)pivot.rotation.x=sign*controls[control]*.38
+    if(controls)for(const {pivot,control,sign} of this.surfaces){
+      if(control==='y')pivot.rotation.x=controls.y*sign*.41
+      else pivot.rotation.x=sign*(control==='flap'?flap*.56:controls[control]*.38)
+    }
   }
 }

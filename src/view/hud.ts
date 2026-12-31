@@ -268,7 +268,7 @@ export class Instruments {
       this.txt(stall(a)?tr('失速警告 · 压低机头'):a.f.cells?tr('低电量'):tr('燃油不足'),w/2,y,14,white,'center','system-ui',700)
     }
     if(s.gateFx>0){g.globalAlpha=clamp(s.gateFx*2.5);this.txt('✓  '+(s.mission?.mode==='target'?tr('命中'):tr('通过')),w*.5,h*.34,21,lime,'center','system-ui',700);g.globalAlpha=1}
-    if(prefs.fps)this.txt(s.fps.toFixed(0)+' FPS',w-17,small?121:64,12,lime,'right')
+    if(prefs.fps&&s.fps>0)this.txt(s.fps.toFixed(0)+' FPS',w-17,small?121:64,12,lime,'right')
     g.restore()
   }
 }

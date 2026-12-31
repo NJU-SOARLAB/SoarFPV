@@ -3,11 +3,21 @@ import { random } from '../sim/math'
 import type { Scenery } from './props'
 
 function panel(s:Scenery,tex:string,color:string,w:number,d:number,x:number,y:number,z:number,rx:number,ry=0,repeat=6){
-  const map=s.resources.texture(tex).clone()
-  map.repeat.set(w/repeat,d/repeat)
-  map.needsUpdate=true
-  const mat=new T.MeshStandardMaterial({map,color,roughness:.75,side:T.DoubleSide})
-  const plane=new T.Mesh(new T.PlaneGeometry(w,d),mat)
+  const map=s.resources.texture(tex)
+  const mat=new T.MeshStandardMaterial({map,color,roughness:.79,side:T.DoubleSide})
+  if(s.quality!=='low'&&['metal_plate','hangar_concrete_floor','concrete_wall_004','corrugated_iron_02','asphalt_02'].includes(tex)){
+    mat.normalMap=s.resources.texture(tex+'-normal')
+    mat.normalScale.setScalar(tex==='asphalt_02'?.74:tex==='hangar_concrete_floor'?.62:.83)
+    mat.roughnessMap=s.resources.texture(tex+'-rough')
+    mat.roughness=tex==='hangar_concrete_floor'?.68:1
+    mat.metalness=tex==='metal_plate'||tex==='corrugated_iron_02'?.53:.04
+  }
+  // Put repeats in geometry. Cloning a map before the image arrives can
+  // leave a blank panel and duplicates mip chains on some backends.
+  const geometry=new T.PlaneGeometry(w,d)
+  const uv=geometry.attributes.uv
+  for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*w/repeat,uv.getY(i)*d/repeat)
+  const plane=new T.Mesh(geometry,mat)
   plane.rotation.set(rx,ry,0)
   plane.position.set(x,y,z)
   plane.receiveShadow=true
@@ -153,7 +163,7 @@ export function airfield(s:Scenery){
   }
   // Asphalt layers, piano keys, alternating edge lights and threshold numbers.
   panel(s,'asphalt_02','#999899',17.5,310,0,.006,0,-Math.PI/2,0,9)
-  panel(s,'hangar_concrete_floor','#aaa9a3',14,144,-16,.004,-34,-Math.PI/2,0,8)
+  for(const side of [-1,1])panel(s,'hangar_concrete_floor','#a59e92',17.5,144,side*17.5,.004,-34,-Math.PI/2,0,8)
   for(const side of [-1,1]){
     stripe(s,white,side*7.91,0,.17,303)
     stripe(s,yellow,side*8.38,0,.066,305)

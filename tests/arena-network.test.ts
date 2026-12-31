@@ -226,12 +226,13 @@ test(
 
 test('commands cannot inject a pose, score, identity, timer or invalid control', { timeout: 4000 }, async (t) => {
   const { socket } = await fixture(t)
-  const peer = socket()
-  await once(peer, 'open')
   const input = { type: 'input', sticks: neutral, fire: false }
   for (const packet of [
     { ...input, pose: [1, 2, 3] },
     { ...input, sticks: { ...neutral, yaw: 2 } },
+    { ...input, sticks: { ...neutral, flaps: 2 } },
+    { ...input, sticks: { ...neutral, brake: 'yes' } },
+    { ...input, sticks: { ...neutral, extra: false } },
     { ...input, sticks: { ...neutral, throttle: -0.1 } },
     { ...input, sticks: { ...neutral, pitch: null } },
     { ...input, fire: 1 },
@@ -239,12 +240,16 @@ test('commands cannot inject a pose, score, identity, timer or invalid control',
     { type: 'start', id: '1' },
     { type: 'reset', elapsed: 1 },
   ]) {
+    // One fresh protocol session per malformed request isolates input
+    // validation from the separate request-rate test.
+    const peer=socket()
+    await once(peer,'open')
     peer.send(JSON.stringify(packet))
     const [data] = await once(peer, 'message')
     assert.deepEqual(JSON.parse(data.toString()), { type: 'error', message: '无效的联机指令' })
+    peer.close()
+    await once(peer, 'close')
   }
-  peer.close()
-  await once(peer, 'close')
 })
 
 test('client interpolates remotes, bounds camera prediction and snaps immediately on reset', async (t) => {

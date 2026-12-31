@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { batchPaint } from './palette'
 import { group, paint, rotor, type Spin } from './parts'
 import { motorArms, type Quad } from '../../sim/fleet'
 
@@ -42,5 +43,6 @@ export async function quad(frame:Quad,main:T.Group,color:string,spinners:Spin[])
       mat.map.needsUpdate=true
     }
   })
+  batchPaint(chassis)
   main.add(chassis)
 }

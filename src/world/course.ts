@@ -4,11 +4,13 @@ import type { Frame } from '../sim/fleet'
 import { clamp } from '../sim/math'
 import type { Locale } from './terrain'
 
-export type Gate = CourseGate & { center:Vector3; axis:Vector3 }
+type Post={x:number;z:number;top:number;bottom:number;radius:number}
+export const gateTube=(r:number)=>Math.min(.33,r*.055)
+export type Gate = CourseGate & { center:Vector3; axis:Vector3;posts:Post[] }
 export function gate(x:number,y:number,z:number,dx:number,dz:number,radius:number):Gate{
   const center=new Vector3(x,y,z)
   const axis=new Vector3(dx,0,dz).normalize()
-  return {center,axis,p:center.toArray(),forward:axis.toArray(),radius}
+  return {center,axis,p:center.toArray(),forward:axis.toArray(),radius,posts:[]}
 }
 
 export function course(place:Locale,frame:Frame,height:(x:number,z:number)=>number):Gate[]{
@@ -39,7 +41,15 @@ export function course(place:Locale,frame:Frame,height:(x:number,z:number)=>numb
   const pts=points.map(([x,agl,z])=>new Vector3(x,agl+Math.max(height(x,z),place.water??-Infinity),z))
   return pts.map((v,i)=>{
     const a=pts[(i+pts.length-1)%pts.length],b=pts[(i+1)%pts.length]
-    return gate(v.x,v.y,v.z,i?b.x-a.x:0,i?b.z-a.z:-1,radius)
+    const g=gate(v.x,v.y,v.z,i?b.x-a.x:0,i?b.z-a.z:-1,radius)
+    if(!wing&&v.y-radius-height(v.x,v.z)<.7*radius){
+      for(const side of [-1,1]){
+        const x=v.x+.6*side*radius*g.axis.z,z=v.z-.6*side*radius*g.axis.x
+        const top=v.y-.8*radius,bottom=height(x,z)
+        if(bottom<top&&bottom>=(place.water??-Infinity))g.posts.push({x,z,bottom,top,radius:gateTube(radius)*.63})
+      }
+    }
+    return g
   })
 }
 
@@ -53,7 +63,17 @@ export function passage(g:Gate,a:Vector3,b:Vector3) {
 export function touchesGate(g:Gate,a:Vector3,b:Vector3,hull:number) {
   const before=delta.subVectors(a,g.center).dot(g.axis)
   const after=delta.subVectors(b,g.center).dot(g.axis)
-  const tube=hull+Math.min(.33,g.radius*.055)
+  const tube=hull+gateTube(g.radius)
+  if(g.posts.length&&Math.min(a.y,b.y)<g.center.y-.8*g.radius+hull){
+    const dx=b.x-a.x,dz=b.z-a.z
+    for(const post of g.posts){
+      const t=clamp(((post.x-a.x)*dx+(post.z-a.z)*dz)/(dx*dx+dz*dz||1))
+      const y=a.y+(b.y-a.y)*t
+      if(y-hull>post.top||y+hull<post.bottom)continue
+      const r=post.radius*(y<post.bottom+post.radius*1.38?3.5:1)+hull
+      if((post.x-a.x-t*dx)**2+(post.z-a.z-t*dz)**2<r*r)return true
+    }
+  }
   if(before*after>0 && Math.min(Math.abs(before),Math.abs(after))>tube)return false
   const t=before===after?0:clamp(before/(before-after))
   delta.lerpVectors(a,b,t).sub(g.center)

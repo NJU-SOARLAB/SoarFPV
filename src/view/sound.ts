@@ -13,9 +13,17 @@ interface Air {
 }
 
 export function bladeFrequency(f:Frame,rpm:number) {
-  return f.kind==='heli'?rpm*2/60:f.kind==='quad'?rpm*3/60:f.engine==='jet'?rpm/60:f.engine==='edf'?rpm*4/60:rpm*2/60
+  return f.kind==='heli'?rpm*2/60:f.kind==='quad'?rpm*3/60:f.engine==='jet'?rpm/60:f.engine==='edf'?rpm*12/60:rpm*2/60
 }
-type SonicState={phase:Phase;rotor:number;motors?:number[];airspeed:number;load:number;distance:number;outside:boolean;stall:boolean}
+export function doppler(radialSpeed:number){
+  // Positive distance derivative is recession. Limit extreme game camera
+  // teleports and avoid an artificial pitch jump on view changes.
+  return 343/(343+clamp(radialSpeed,-125,125))
+}
+export type SonicState={
+  phase:Phase;rotor:number;motors?:number[];airspeed:number;load:number;distance:number;outside:boolean;stall:boolean
+  radialSpeed?:number;groundSpeed?:number;touchdown?:number;onGround?:boolean;collective?:number;flap?:number
+}
 
 // Audio-rate oscillators run independently of display refresh. Frame updates
 // steer their frequency and gain continuously, including each differential RPM.
@@ -23,11 +31,21 @@ export class EngineSound {
   private voices:Voice[]=[]
   private noise:AudioBuffer
   private wind:Air
+  private wash:Air
   private intake:Air
+  private wheels?:Air
+  private slap?:GainNode
+  private airLoss:BiquadFilterNode
+  private lastVolume=-1
+  private grounded=true
+  private flap=0
+  private readonly dirtyAir:OscillatorNode
+  private readonly washDepth:GainNode
   private master:GainNode
   private delay:DelayNode
   private mix:GainNode
   private compressor:DynamicsCompressorNode
+  private limiter:WaveShaperNode
   private engine:StereoPannerNode
   private lastPhase:Phase='off'
   private warning=0
@@ -40,11 +58,21 @@ export class EngineSound {
     this.compressor.knee.value=14
     this.compressor.ratio.value=5
     this.compressor.attack.value=.006
-    master.connect(this.compressor).connect(ctx.destination)
+    // Keep headroom for simultaneous engine, contact and arena transients.
+    // Linear below the knee, then progressively soften the largest peaks.
+    this.limiter=ctx.createWaveShaper()
+    this.limiter.curve=Float32Array.from({length:2049},(_,i)=>{
+      const x=i/1024-1,a=Math.abs(x)
+      return a<=.68?x:Math.sign(x)*(.68+.30*Math.tanh((a-.68)/.30))
+    })
+    master.connect(this.compressor).connect(this.limiter).connect(ctx.destination)
     this.mix=ctx.createGain()
     this.mix.connect(master)
     this.engine=ctx.createStereoPanner()
-    this.engine.connect(this.mix)
+    this.airLoss=ctx.createBiquadFilter()
+    this.airLoss.frequency.value=19000
+    this.airLoss.Q.value=.47
+    this.engine.connect(this.airLoss).connect(this.mix)
     this.delay=ctx.createDelay(.3)
     this.delay.delayTime.value=inside?.071:.168
     const refl=ctx.createGain()
@@ -59,6 +87,16 @@ export class EngineSound {
     }
     this.wind=this.air(this.mix,'lowpass')
     this.intake=this.air(this.engine,'bandpass')
+    this.wash=this.air(this.engine,'lowpass')
+    this.wash.src.playbackRate.value=.734
+    if(f.kind==='wing')this.wheels=this.air(this.engine,'lowpass')
+    // A slow modulation of the intake models irregular turbulent loading.
+    // Modulation goes to the filter, never straight to the loudspeaker.
+    this.dirtyAir=ctx.createOscillator()
+    this.washDepth=ctx.createGain()
+    this.washDepth.gain.value=0
+    this.dirtyAir.connect(this.washDepth).connect(this.intake.filter.frequency)
+    this.dirtyAir.start()
     for(let i=0;i<8;i++){
       const osc=ctx.createOscillator(),gain=ctx.createGain()
       gain.gain.value=0
@@ -75,9 +113,11 @@ export class EngineSound {
     if(f.kind==='heli'){
       // Main-rotor passage modulates broadband rotor wash, so blade slap
       // remains audible even when small speakers cannot reproduce the bass.
-      const mod=ctx.createGain()
-      mod.gain.value=.055
-      this.voices[0].osc.connect(mod).connect(this.intake.gain.gain)
+      const mod=this.slap=ctx.createGain()
+      mod.gain.value=0
+      const pulse=ctx.createWaveShaper()
+      pulse.curve=Float32Array.from({length:513},(_,i)=>Math.max(0,i/256-1)**6)
+      this.voices[0].osc.connect(pulse).connect(mod).connect(this.wash.gain.gain)
     }
   }
   private air(out:AudioNode,type:BiquadFilterType){
@@ -89,7 +129,27 @@ export class EngineSound {
     return {src,filter,gain}
   }
   volume(v:number){
+    if(v===this.lastVolume)return
+    this.lastVolume=v
     this.master.gain.setTargetAtTime(clamp(v)*.88,this.ctx.currentTime,.025)
+  }
+  // Spatialised short events for opponents. Horizontal angle and distance
+  // are measured in the listener's camera, including in chase view.
+  remoteShot(pan:number,dist:number){
+    if(!this.alive||dist>230)return
+    const ctx=this.ctx,at=ctx.currentTime+Math.min(dist/343,.35)
+    const out=ctx.createStereoPanner()
+    out.pan.value=clamp(pan,-1,1)
+    out.connect(this.mix)
+    const pulse=this.air(out,'bandpass')
+    pulse.filter.Q.value=3.5
+    pulse.filter.frequency.setValueAtTime(2400,at)
+    pulse.filter.frequency.exponentialRampToValueAtTime(134,at+.18)
+    pulse.gain.gain.setValueAtTime(.0001,at)
+    pulse.gain.gain.linearRampToValueAtTime(.57/(1+dist*.042),at+.004)
+    pulse.gain.gain.exponentialRampToValueAtTime(.0001,at+.23)
+    pulse.src.stop(at+.24)
+    pulse.src.onended=()=>out.disconnect()
   }
   private chirp(from:number,to:number,time:number,level:number,delay=0,type:OscillatorType='sine') {
     const {ctx}=this
@@ -136,36 +196,70 @@ export class EngineSound {
       if(s.phase==='crashed')this.event('impact')
       this.lastPhase=s.phase
     }
+    if(s.onGround&&!this.grounded&&s.phase!=='crashed'){
+      const impulse=clamp(Math.abs(s.touchdown??0)*.24,.07,.85)
+      this.burst(350,.143,impulse)
+      if(f.kind==='wing'&&(s.groundSpeed??0)>5)this.chirp(510,1480,.084,.17*impulse)
+    }
+    this.grounded=!!s.onGround
+    if(f.kind==='wing'&&s.flap!==undefined){
+      if(this.flap<.05&&s.flap>=.05)this.chirp(350,530,.39,.041,.008,'triangle')
+      if(this.flap>.95&&s.flap<=.95)this.chirp(510,353,.39,.039,.008,'triangle')
+      this.flap=s.flap
+    }
     if(s.stall&&t-this.warning>.68){this.chirp(550,525,.32,.22,0,'triangle');this.warning=t}
     const rpm=s.rotor*f.maxRPM
     const audible=clamp(s.rotor*24)
     const prop=f.kind==='wing'&&f.engine==='prop'
-    const gain=audible*(.19+.81*s.rotor)*(s.outside?1.15:1)*Math.min(1,7/(s.distance+1))
+    const jet=f.kind==='wing'&&f.engine==='jet'
+    const edf=f.kind==='wing'&&f.engine==='edf'
+    const governorLoad=f.kind==='heli'?.31+.54*clamp(Math.abs(s.collective??0))+.075*clamp(Math.abs(s.load)):1
+    const gain=audible*(.19+.81*s.rotor)*(s.outside?1.15:1)*Math.min(1,7/(s.distance+1))*governorLoad
+    const shift=doppler(s.radialSpeed??0)
     const freq=bladeFrequency(f,rpm)
+    const loading=clamp(Math.abs(s.load)*.39+.4*Math.abs(s.collective??0))
     const set=(p:AudioParam,v:number)=>p.setTargetAtTime(v,t,.031)
     this.voices.forEach(({osc,gain:source},i)=>{
       const q=f.kind==='quad',rotor=f.kind==='heli'
       const base=q?bladeFrequency(f,(s.motors?.[i%4]??s.rotor)*f.maxRPM):freq
       const multiples=q?(i<4?1:i<6?1/3:2):rotor?[1,.5,2,3,4.7,5,9.4,12][i]:
-        prop?[1,.5,2,3,4,5,7,9][i]:[1,1.012,.5,.25,.125,1.5,2,3][i]
-      const hz=base*multiples*(1+i*.0018+Math.sin(t*8.4+i)*.0011)
+        prop?[1,.5,2,3,4,5,7,9][i]:edf?[1,1.009,1/12,1/6,.25,.5,2/3,5/12][i]:[1,1.012,.5,.25,.125,1.5,2,3][i]
+      const hz=base*shift*multiples*(1+i*.0018+Math.sin(t*8.4+i)*.0011)
       const level=q?[.07,.063,.069,.057,.054,.051,.023,.022][i]:
         rotor?[.235,.102,.15,.098,.07,.056,.033,.019][i]:
-        prop?[.21,.105,.095,.061,.049,.042,.03,.022][i]:[.09,.05,.076,.056,.035,.024,.013,.011][i]
+        prop?[.142,.074,.073,.046,.036,.028,.023,.019][i]:
+        edf?[.037,.014,.074,.065,.041,.032,.015,.024][i]:[.045,.014,.018,.021,.018,.013,.009,.011][i]
       set(osc.frequency,clamp(hz,12,8200))
-      set(source.gain,gain*level)
+      const amplitude=q?clamp((s.motors?.[i%4]??s.rotor)/Math.max(.04,s.rotor),.1,1.63):1
+      set(source.gain,gain*level*amplitude)
     })
+    set(this.airLoss.frequency,Math.max(1440,18400/(1+.031*s.distance)))
+    set(this.dirtyAir.frequency,4.7+13*s.rotor)
+    set(this.washDepth.gain,gain*(28+61*loading))
+    if(this.slap)set(this.slap.gain,gain*(.37+1.26*loading))
+    const washBand=jet?420+1380*s.rotor:edf?320+1300*s.rotor:f.kind==='heli'?490+490*loading:350+662*s.rotor
+    set(this.wash.filter.frequency,washBand*shift)
+    set(this.wash.gain.gain,gain*(jet?1.15:edf?.58:prop?.49:.32)*(.64+.36*loading))
+    if(this.wheels){
+      const roll=s.onGround?s.groundSpeed??0:0
+      set(this.wheels.filter.frequency,100+clamp(roll*8,0,950))
+      set(this.wheels.gain.gain,clamp(roll*.019)*.44)
+    }
     set(this.intake.filter.frequency,210+Math.min(freq,3000)*.81)
-    set(this.intake.gain.gain,gain*(f.kind==='wing'&&!prop?.64:.35))
+    set(this.intake.gain.gain,gain*(jet?.85:edf?.46:prop?.45:.33))
     set(this.wind.filter.frequency,180+Math.min(750,s.airspeed*12))
     set(this.wind.gain.gain,clamp(s.airspeed*.021)*.58*(s.outside?.69:1)+clamp(Math.abs(s.load)-1,0,4)*.04)
   }
   dispose(){
+    if(!this.alive)return
     this.alive=false
     this.volume(0)
     for(const v of this.voices)v.osc.stop()
+    this.wheels?.src.stop()
+    this.dirtyAir.stop()
+    this.wash.src.stop()
     this.wind.src.stop()
     this.intake.src.stop()
-    this.delay.disconnect();this.master.disconnect();this.compressor.disconnect()
+    this.delay.disconnect();this.master.disconnect();this.compressor.disconnect();this.limiter.disconnect()
   }
 }

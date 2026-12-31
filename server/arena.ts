@@ -57,9 +57,11 @@ function parse(packet: unknown): ClientPacket | string {
   if (!object(packet)) return invalid
   const { type, sticks, fire, mode, map, airframe } = packet
   const size = Object.keys(packet).length
-  if ((type === 'start' || type === 'reset') && size === 1) return { type }
-  if (type === 'input' && size === 3 && object(sticks) && Object.keys(sticks).length === 5) {
-    const { throttle, yaw, pitch, roll, assist } = sticks
+  if ((type === 'start' || type === 'reset' || type==='ready') && size === 1) return { type }
+  if (type === 'input' && size === 3 && object(sticks)) {
+    const { throttle, yaw, pitch, roll, assist, flaps, brake } = sticks
+    if(Object.keys(sticks).length!==5+Number(flaps!==undefined)+Number(brake!==undefined))return invalid
+    if(flaps!==undefined&&typeof flaps!=='boolean'||brake!==undefined&&typeof brake!=='boolean')return invalid
     if (
       axis(throttle, 0) &&
       axis(yaw) &&
@@ -68,28 +70,31 @@ function parse(packet: unknown): ClientPacket | string {
       typeof assist === 'boolean' &&
       typeof fire === 'boolean'
     ) {
-      return { type, sticks: { throttle, yaw, pitch, roll, assist }, fire }
+      return { type, sticks: { throttle, yaw, pitch, roll, assist,flaps,brake }, fire }
     }
     return invalid
   }
   if ((type !== 'create' && type !== 'join') || typeof packet.alias !== 'string') return invalid
+  if(packet.loading!==undefined&&packet.loading!==true)return invalid
+  const loading=packet.loading
+  const fields=size-Number(loading===true)
   const alias = packet.alias.normalize('NFC').trim()
   if ([...alias].length > MAX_ALIAS || !/^[\p{L}\p{N}_.-][\p{L}\p{N}\p{M} ._-]*$/u.test(alias)) {
     return `昵称需为 1 至 ${MAX_ALIAS} 个字符，可用中英文、数字、空格、点、下划线和连字符`
   }
-  if (type === 'join' && size === 3 && typeof packet.code === 'string') {
+  if (type === 'join' && fields === 3 && typeof packet.code === 'string') {
     const code = packet.code.trim().toUpperCase()
     if (code.length !== CODE_LENGTH || [...code].some((c) => !ALPHABET.includes(c))) return '房间码格式错误'
-    return { type, code, alias }
+    return { type, code, alias, loading }
   }
   if (
     type === 'create' &&
-    size === 5 &&
+    fields === 5 &&
     identifier(map) &&
     identifier(airframe) &&
     (mode === 'battle' || mode === 'race')
   )
-    return { type, map, airframe, mode, alias }
+    return { type, map, airframe, mode, alias, loading }
   return invalid
 }
 
@@ -149,7 +154,7 @@ export function attachArena(server: Server, factory: ArenaFactory): () => void {
       room = rooms.get(packet.code)
       if (!room) return '房间不存在或已关闭'
     }
-    const error = room.game.add(peer.id, packet.alias)
+    const error = room.game.add(peer.id, packet.alias,packet.loading)
     if (error) return error
     peer.room = room
     room.peers.add(peer)
@@ -163,6 +168,9 @@ export function attachArena(server: Server, factory: ArenaFactory): () => void {
     const room = peer.room
     if (!room) return '请先进入房间'
     switch (packet.type) {
+      case 'ready':
+        if(room.game.ready(peer.id))broadcast(room)
+        break
       case 'start': {
         const error = room.game.start(peer.id)
         if (error) return error

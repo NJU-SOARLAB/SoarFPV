@@ -32,6 +32,8 @@ export async function benchmark({siteId,cycles,width,height,trace=false}){
   renderer.info.autoReset=false
   const warmup=60
   for(let i=0;i<=cycles+warmup;i++){
+    if(i===warmup)await device.queue.onSubmittedWorkDone()
+    if(game.frames?.busy)await game.frames.next
     await raf()
     // Repeat a short smooth translation and bank that visits both sides
     // of the starting axis. No rendering or HUD passes are turned off.
@@ -54,6 +56,7 @@ export async function benchmark({siteId,cycles,width,height,trace=false}){
     game.loop(1000+i*(1000/60))
     cancelAnimationFrame(game.frameHandle)
     const end=performance.now()
+    if(!renderer.info.render.drawCalls)throw Error('No WebGPU draw commands in measured frame '+i)
     if(game.paused)throw Error('Unexpected scene pause at frame '+i+' '+game.ship.phase)
     if(tick>=0){
       jobs.push(timer.end().then(r=>{if(r?.delta>0)gpu.push(r.delta)}))
@@ -62,11 +65,13 @@ export async function benchmark({siteId,cycles,width,height,trace=false}){
       cpu.push(end-now)
     }
   }
-  await Promise.all(jobs)
   await device.queue.onSubmittedWorkDone()
+  const drained=performance.now()
+  await Promise.all(jobs)
   const {vendor,architecture,description,isFallbackAdapter}=device.adapterInfo
   const result={site:siteId,frame:frame.id,width,height,quality:prefs.quality,cycles,
     adapter:{vendor,architecture,description,isFallbackAdapter},fps:+(cycles*1000/(last-first)).toFixed(2),
+    completedFps:+(cycles*1000/(drained-first)).toFixed(2),drainMs:+(drained-last).toFixed(2),
     frameMs:summary(intervals),cpuMs:summary(cpu),gpuMs:summary(gpu),gpuSamples:gpu.length,
     drawCalls:summary(calls),triangles:summary(triangles),memoryMiB:Math.round(renderer.info.memory.total/(1024**2))}
   if(trace)Object.assign(result,{raw:{gpu,cpu,intervals,calls,triangles}})

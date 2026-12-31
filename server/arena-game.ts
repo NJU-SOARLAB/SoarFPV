@@ -80,6 +80,7 @@ export class ArenaRoom {
         id,
         alias,
         slot,
+        ready:true,
         pose: ship.pose(),
         health: 100,
         score: 0,
@@ -117,14 +118,16 @@ export class ArenaRoom {
     }
   }
 
-  add(id: string, alias: string): string | undefined {
+  add(id: string, alias: string,loading=false): string | undefined {
     if (this.phase === 'countdown' || this.phase === 'play') return '本局已经开始，请等结算后加入'
     if (this.pilots.size >= MAX_PLAYERS) return '房间已满'
     if (this.phase === 'result') this.prepare('lobby')
     const slots = new Set([...this.pilots.values()].map((pilot) => pilot.state.slot))
     let slot = 0
     while (slots.has(slot)) slot++
-    this.pilots.set(id, this.spawn(id, alias, slot))
+    const pilot=this.spawn(id,alias,slot)
+    pilot.state.ready=!loading
+    this.pilots.set(id,pilot)
     if (!this.host) this.host = id
   }
 
@@ -134,10 +137,18 @@ export class ArenaRoom {
     if (this.phase === 'result' || (this.pilots.size < 2 && this.phase !== 'lobby')) this.prepare('lobby')
   }
 
+  ready(id:string){
+    const pilot=this.pilots.get(id)
+    if(!pilot||this.phase!=='lobby'||pilot.state.ready)return false
+    pilot.state.ready=true
+    return true
+  }
+
   start(id: string): string | undefined {
     if (id !== this.host) return '只有房主可以开始'
     if (this.phase === 'countdown' || this.phase === 'play') return '本局已经开始'
     if (this.pilots.size < 2) return '至少需要两名玩家'
+    for(const p of this.pilots.values())if(!p.state.ready)return '等待其他飞手加载场景'
     this.prepare('countdown')
     this.round++
   }
