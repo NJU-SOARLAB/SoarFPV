@@ -15,9 +15,6 @@ const files = dev ? undefined : clientFiles(root)
 const fail = (res: ServerResponse, status = 404) =>
   res.writeHead(status, { 'Content-Type': 'text/plain' }).end(status === 404 ? 'Not found' : 'Invalid request')
 loadDEM(root)
-const vite = dev
-  ? await (await import('vite')).createServer({ server: { middlewareMode: true, hmr: false }, appType: 'spa' })
-  : null
 const server = createServer((req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return fail(res, 405)
   let path: string
@@ -33,8 +30,27 @@ const server = createServer((req, res) => {
   if (!path.startsWith(base) || path.includes('\0')) return fail(res)
   return files!(req, res, path.slice(base.length) || 'index.html')
 })
+// The middleware client's development socket must follow the chosen HTTP
+// port (and any portal proxy). Never open a second, fixed listener.
+const devSocket = '@dev'
+const vite: import('vite').ViteDevServer | null = dev
+  ? await (
+      await import('vite')
+    ).createServer({
+      server: { middlewareMode: true, hmr: false, ws: { server, path: devSocket } },
+      appType: 'spa',
+    })
+  : null
 server.on('upgrade', (req, socket) => {
-  if (req.url?.split('?', 1)[0] !== ARENA_PATH) socket.destroy()
+  const path = req.url?.split('?', 1)[0]
+  if (path === ARENA_PATH) return
+  if (
+    dev &&
+    path === base + devSocket &&
+    ['vite-hmr', 'vite-ping'].includes(String(req.headers['sec-websocket-protocol']))
+  )
+    return
+  socket.destroy()
 })
 const closeArena = attachArena(server, makeArena)
 server.listen(port, host, () => console.log(`SoarFPV · http://${host}:${port}${base}`))
