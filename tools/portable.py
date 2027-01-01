@@ -49,6 +49,10 @@ C to cycle cameras and P for the menu. Pair a controller before opening Controls
 For the sailplane visit http://127.0.0.1:8787/soarfpv/#soaring or #ridge. Choose Set up soaring and start
 with idle throttle. Y toggles airflow. Press P and select Wind & soaring to change weather in flight.
 
+联机在 http://127.0.0.1:8787/soarfpv/#online 选择室外地图，房主可在建房、候场、结算和对局菜单中设置风场。
+For multiplayer open http://127.0.0.1:8787/soarfpv/#online and choose an outdoor site. The host can
+apply room weather before launch and from the flight menu. Y toggles your own airflow display.
+
 直接用浏览器打开 source/tools/review/reports.html 可对照本机与头显报告。
 同一文件夹的 compare.html 可以拖动查看场景和模型对照。
 For offline flight and art comparisons open source/tools/review/reports.html

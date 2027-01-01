@@ -1,3 +1,4 @@
+import { validWeather, type Weather } from '../world/weather'
 import { Quaternion, Vector3 } from 'three'
 import type { Pose, Sticks } from '../sim/arena'
 import { ARENA_PATH } from './protocol'
@@ -71,9 +72,9 @@ export class ArenaClient {
   }
 
   create(options: CreateRoom, dial?: Dial) {
-    const { alias, map, airframe, mode } = options
+    const { alias, map, airframe, mode, weather } = options
     return this.connect(
-      { type: 'create', alias, map, airframe, mode, loading: this.loadBeforeMatch || undefined },
+      { type: 'create', alias, map, airframe, mode, weather, loading: this.loadBeforeMatch || undefined },
       dial,
     )
   }
@@ -84,6 +85,10 @@ export class ArenaClient {
 
   ready() {
     this.send({ type: 'ready' })
+  }
+
+  setWeather(weather: Weather) {
+    this.send({ type: 'weather', weather })
   }
 
   start() {
@@ -110,8 +115,16 @@ export class ArenaClient {
     })
   }
 
+  // Project weather on the same bounded clock as the local camera.
+  // Interpolation is visual only. Respawning never restarts this clock.
+  renderTime(now = performance.now()) {
+    const room = this.state
+    if (!room || room.phase !== 'play') return room?.elapsed ?? 0
+    return room.elapsed + Math.min(Math.max(0, now - this.received) / 1000, 0.075)
+  }
+
   /** Call every render frame. Never smooth across a spawn, a finish or a new round. */
-  sample(id: string): Pose | undefined {
+  sample(id: string, now = performance.now()): Pose | undefined {
     const room = this.state
     const player = room?.players.find((p) => p.id === id)
     if (!room || !player) return
@@ -132,7 +145,7 @@ export class ArenaClient {
     )
       return pose
 
-    const age = Math.max(0, performance.now() - this.received) / 1000
+    const age = Math.max(0, now - this.received) / 1000
     if (id !== this.id) return blend(old.pose, pose, age / span)
 
     // Carry the local camera forward between snapshots, correcting over 25 ms.
@@ -165,6 +178,7 @@ export class ArenaClient {
           packet?.type === 'state' &&
           this.id &&
           Array.isArray(packet.events) &&
+          validWeather(packet.state?.weather) &&
           Array.isArray(packet.state?.players) &&
           packet.state.players.some((p) => p.id === this.id)
         ) {

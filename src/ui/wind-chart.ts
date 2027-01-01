@@ -98,6 +98,7 @@ export class WindChart {
     private clock: number,
     private readonly plane: Vector3 | undefined,
     private readonly probe: (at: Vector3, wind: Vector3, reading: WeatherProbe, buried: boolean) => void,
+    private readonly showRelease = true,
   ) {
     this.height = (x, z) => Math.max(field.place.water ?? -Infinity, height(x, z))
     if (plane) {
@@ -166,6 +167,11 @@ export class WindChart {
     )
   }
   locate() {
+    if (!this.plane && !this.showRelease) {
+      this.cursor.set(0, 160, -150)
+      this.zoom(this.currentZoom)
+      return
+    }
     const { x, y, z } = this.plane ?? this.field.sailplaneRelease()
     this.cursor.set(x, clamp(y, 1, this.field.place.ceiling), z)
     this.zoom(this.currentZoom)
@@ -173,8 +179,10 @@ export class WindChart {
   presetProbe() {
     if (this.plane) return
     const release = this.field.sailplaneRelease()
-    if (release.ridge) this.locate()
-    else {
+    if (release.ridge) {
+      this.cursor.set(release.x, release.y, release.z)
+      this.zoom(this.currentZoom)
+    } else {
       // The first thermal on the practice track is just north of release.
       this.cursor.set(0, this.field.weather.wind >= 5 && !this.field.weather.thermals ? 410 : 160, -150)
       this.zoom(this.currentZoom)
@@ -371,7 +379,8 @@ export class WindChart {
     const unit = step > 120 ? 0.5 : 1
     line(g, 14, h - 14, 14 + step * unit, h - 14, '#e7eff6', 2)
     text(g, spacing * unit + ' m', 14, h - 22)
-    const point = this.plane ?? (field.place.id === 'meadow' ? field.sailplaneRelease() : undefined)
+    const point =
+      this.plane ?? (this.showRelease && field.place.id === 'meadow' ? field.sailplaneRelease() : undefined)
     if (point) {
       const mx = this.x(point.x),
         mz = this.z(point.z)

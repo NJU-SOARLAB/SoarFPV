@@ -1,3 +1,4 @@
+import type { Weather } from '../world/weather'
 import type { Pose, Sticks, Vec } from '../sim/arena'
 
 export const ARENA_PATH = '/soarfpv/ws'
@@ -12,7 +13,7 @@ export const ROUND_RULES = {
 
 export type Mode = 'race' | 'battle'
 export type Phase = 'lobby' | 'countdown' | 'play' | 'result'
-export type RoomOptions = { map: string; airframe: string; mode: Mode }
+export type RoomOptions = { map: string; airframe: string; mode: Mode; weather?: Weather }
 export type CreateRoom = RoomOptions & { alias: string }
 
 /** Times are seconds. "next" is a zero-based gate index. */
@@ -35,6 +36,8 @@ export type PlayerState = {
 }
 
 export type RoomState = RoomOptions & {
+  /** Effective forecast. Its simulation clock is elapsed, including after a respawn. */
+  weather: Weather
   code: string
   host: string
   round: number
@@ -59,6 +62,7 @@ export type ClientPacket =
   | { type: 'ready' }
   | { type: 'join'; loading?: true; code: string; alias: string }
   | { type: 'start' }
+  | { type: 'weather'; weather: Weather }
   | { type: 'input'; sticks: Sticks; fire: boolean }
   | { type: 'reset' }
 

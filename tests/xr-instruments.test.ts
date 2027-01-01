@@ -1,3 +1,4 @@
+import { still } from '../src/world/weather'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { PlayerState, RoomState } from '../src/net/protocol'
@@ -225,6 +226,7 @@ test('XR multiplayer strip distinguishes countdown, progress, health and respawn
     finish: null,
   }
   const room: RoomState = {
+    weather: { ...still },
     map: 'field',
     airframe: s.ship.f.id,
     mode: 'race',

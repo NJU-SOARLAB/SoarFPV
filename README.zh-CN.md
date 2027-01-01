@@ -30,7 +30,7 @@ SoarFPV 是 SOAR Lab 的开源浏览器飞行模拟器。用 3 寸小机穿过�
 
 ### 在本地运行
 
-从[预览版发布页](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.4)下载 **SoarFPV-Offline.zip**。解压后进入 SoarFPV 目录，运行 `node play.mjs`，打开[本地大厅](http://127.0.0.1:8787/soarfpv/)。包内包含完整源码、游戏资源和服务端，无需安装 npm 依赖。本版另附可编辑的 Blender 机库和试飞录像。[第二个预览版](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.2)提供独立对照页。[首个预览版](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.1)保留了 42 秒双语字幕飞行演示、声音和测试资料。
+从[预览版发布页](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.5)下载 **SoarFPV-Offline.zip**。解压后进入 SoarFPV 目录，运行 `node play.mjs`，打开[本地大厅](http://127.0.0.1:8787/soarfpv/)。包内包含完整源码、游戏资源和服务端，无需安装 npm 依赖。本版附带房间风场双端实录。[预览版 4](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.4)保留了可编辑的 Blender 机库和关电机试飞数据。[第二个预览版](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.2)提供独立对照页。[首个预览版](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.1)保留了 42 秒双语字幕飞行演示、声音和测试资料。
 
 离线包和源码都需要 Node.js 22.14 或更新版本，推荐 Node.js 24。游戏运行无需素材服务的密钥。要从源码开发，请运行以下命令。
 
@@ -182,6 +182,12 @@ npm run dev
 - **飞行练习**按机型引导悬停、侧移、返场，或起飞、转弯、进近与着陆。
 - **穿门计时**按方向穿越黄绿色当前门，青色标记下一门。成绩、星级和最佳航迹保存在本机。**定向打靶**需要在时限内击中十个浮标。
 - **联机对战**支持 2–8 人。房主选好地图、机型和赛制，再把六位房间码交给同伴。所有人加载完成后由房主开始。竞速三圈，空战先得十分获胜。对局主机统一计算运动、遮挡、命中、重生和计分。对局中打开菜单不会暂停其他玩家。
+
+### 房间风场
+
+在[联机对战](https://www.soar-lab.org/SoarFPV/#online)选择室外地图，点「创建房间」上方的「房间风场」，选择预设或手动调节风速、风向、湍流、地形和热气流，再点「用于建房」。等待飞手、比赛结算时都能修改。竞速或空战进行中，按 **P → 房间风场 → 应用至全房间** 可立即调整，打开菜单不会暂停比赛。
+
+仅房主能修改全房间的气象条件。其他飞手可以查看风场地图、剖面和预报。**Y** 只切换本机气流显示。全员共用同一个空间风场，不同位置和高度的风速读数可能不同。室内地图保持静风。[同步方式](docs/multiplayer.md) · [风场说明](docs/weather.md)
 
 ## 官网与联机
 

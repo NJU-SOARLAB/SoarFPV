@@ -1,3 +1,4 @@
+import { sameWeather, siteWeather, validWeather } from '../world/weather'
 import { frameById, supported } from '../sim/fleet'
 import { placeById } from '../world/terrain'
 import { MAX_ALIAS, MAX_PLAYERS, ROUND_RULES, type RoomOptions } from './protocol'
@@ -43,7 +44,7 @@ function player(value: unknown) {
     typeof p.crashed !== 'boolean'
   )
     return false
-  for (const field of ['gear', 'flap', 'separation', 'collective', 'load', 'power', 'egt', 'fuelFlow'])
+  for (const field of ['vario', 'gear', 'flap', 'separation', 'collective', 'load', 'power', 'egt', 'fuelFlow'])
     if (p[field] !== undefined && !number(p[field])) return false
   if (p.nacelle !== undefined && (!number(p.nacelle) || p.nacelle < 0 || p.nacelle > 1)) return false
   if (p.cruise !== undefined && typeof p.cruise !== 'boolean') return false
@@ -91,6 +92,7 @@ export function peerReceiver(code: string) {
       !record(s) ||
       s.code !== code ||
       s.host !== '1' ||
+      !validWeather(s.weather) ||
       (s.mode !== 'battle' && s.mode !== 'race') ||
       s.target !== ROUND_RULES[s.mode].target ||
       !number(s.round) ||
@@ -123,6 +125,12 @@ export function peerReceiver(code: string) {
       if (!f || !place || !supported(f, place.indoor)) return false
       room = { mode: s.mode, map: s.map, airframe: s.airframe }
     }
-    return s.map === room.map && s.airframe === room.airframe && s.mode === room.mode
+    const place = placeById(room.map)!
+    return (
+      s.map === room.map &&
+      s.airframe === room.airframe &&
+      s.mode === room.mode &&
+      sameWeather(s.weather, siteWeather(place, s.weather))
+    )
   }
 }

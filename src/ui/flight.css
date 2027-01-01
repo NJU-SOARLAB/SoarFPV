@@ -195,6 +195,26 @@
   gap: 4px;
   align-items: start;
 }
+#stats .net-weather {
+  display: grid;
+  gap: 3px;
+  padding: 7px 9px;
+  font: 500 12px/1.26 var(--mono);
+  font-variant-numeric: tabular-nums;
+  background: #06141ddc;
+  color: #85e5f7;
+  border-radius: 5px;
+}
+#stats .net-weather span + span {
+  color: #f4f9fb;
+}
+@media (max-width: 770px), (max-height: 480px) {
+  #stats .net-weather {
+    font-size: 10px;
+    padding: 4px 6px;
+    gap: 2px;
+  }
+}
 #stats > div {
   display: flex;
   align-items: center;

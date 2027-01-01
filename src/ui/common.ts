@@ -191,6 +191,7 @@ export const devices: Record<Device, string> = { keyboard: '键盘', gamepad: '�
 export const views = { fpv: '第一人称', chase: '第三人称', pilot: '地面视角' }
 export type CameraMode = keyof typeof views
 export type Prefs = Weather & {
+  roomWeather?: Weather
   frame: string
   place: string
   mode: 'free' | 'school' | 'trial' | 'target'

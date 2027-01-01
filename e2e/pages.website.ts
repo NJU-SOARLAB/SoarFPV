@@ -1,3 +1,4 @@
+import { flyRoomWeather } from './room-weather'
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
 import { FrameHistory } from '../src/view/frame-queue'
 
@@ -222,4 +223,19 @@ test('performance comparison reads local JSON without contacting any other endpo
   await expect(first.getByRole('alert')).toContainText('Cannot read')
   await expect(first.locator('.metrics b').first()).toHaveText('87.50')
   expect(errors).toEqual([])
+})
+
+test('public WebRTC room shares host weather and guest instruments in a live battle', async ({ browser }) => {
+  test.setTimeout(180000)
+  const a = await browser.newPage({ viewport: { width: 1380, height: 880 } })
+  const b = await browser.newPage({ viewport: { width: 1250, height: 860 } })
+  try {
+    const connections = new Map<string, WebSocketRoute>()
+    await signal(a, connections)
+    await signal(b, connections)
+    await flyRoomWeather(a, b, true)
+  } finally {
+    await a.close()
+    await b.close()
+  }
 })

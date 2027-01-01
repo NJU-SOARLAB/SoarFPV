@@ -1,4 +1,5 @@
-import { forecasts } from './world/weather'
+import { forecasts, sameWeather, siteWeather } from './world/weather'
+import { hostingWeather, roomForecast, windSummary, type RoomRole } from './ui/room-weather'
 import type { WeatherPanel, WindSetup } from './ui/weather'
 import {
   detectHeadset,
@@ -57,6 +58,7 @@ let modal = '',
   roomKey = ''
 let weatherPanel: WeatherPanel | undefined
 let weatherSource = ''
+let roomOwner = ''
 let performanceData: ReturnType<typeof performanceReport>
 let preferredDevice = saved<Device>('device', input.device)
 let preferredPad = saved<string>('preferredPad', '')
@@ -93,6 +95,12 @@ function missingRadio() {
   return true
 }
 function closeModal() {
+  if (modal === 'weather' && weatherSource === 'room' && net.state) {
+    weatherSource = ''
+    roomKey = ''
+    roomView(net.state)
+    return
+  }
   if (modal === 'weather' && weatherSource === 'settings') {
     openSettings()
     return
@@ -261,25 +269,49 @@ function navigate(dest: Page) {
   render()
   app.scrollTop = 0
 }
+function roomWeather() {
+  if (net.state)
+    return { role: (net.state.host === net.id ? 'host' : 'guest') as RoomRole, weather: net.state.weather }
+  if (!game && page === 'online') return { role: 'create' as const, weather: hostingWeather(p) }
+}
 async function openWeather(requested?: Locale, draft?: WindSetup) {
-  if (game?.net || page === 'online') return
+  const scoped = roomWeather()
   const loc = game?.site.place ?? requested ?? p
-  if (loc.indoor && game) return
+  if (loc.indoor && (game || scoped)) return
   if (modal !== 'weather') weatherSource = modal
-  modalBox('weather', tr('风场与滑翔'), `<p>${tr('读取地形高程')}</p>`)
+  modalBox('weather', tr(scoped ? '房间风场' : '风场与滑翔'), `<p>${tr('读取地形高程')}</p>`)
   const host = $('.dialog-content', dialog)
   try {
     const { WeatherPanel } = await import('./ui/weather')
     if (modal !== 'weather' || !host.isConnected) return
     const selected = loc.indoor ? placeById('meadow')! : loc
+    // A loading peer can receive a new host or forecast while the panel
+    // chunk downloads. Initialise from the most recent complete snapshot.
+    const scope = roomWeather()
     weatherPanel = new WeatherPanel(
       host,
       selected,
       game?.site.frame ?? f,
-      game?.ship.time ?? 0,
+      net.state?.elapsed ?? game?.ship.time ?? 0,
       game?.ship.pos.clone(),
       input.hint('airflow'),
       (data, glide) => {
+        if (scope) {
+          prefs.airflow = data.airflow
+          prefs.vario = data.vario
+          if (prefs.airflow) prefs.hud = true
+          if (scope.role === 'create' || (scope.role === 'host' && net.state?.host === net.id)) {
+            const weather = siteWeather(selected, data)
+            if (scope.role === 'create' || !net.state || !sameWeather(weather, net.state.weather)) {
+              prefs.roomWeather = weather
+              if (scope.role === 'host') net.setWeather(weather)
+            }
+          }
+          savePrefs()
+          if (!game) render()
+          closeModal()
+          return
+        }
         Object.assign(prefs, data)
         if (data.airflow) prefs.hud = true
         if (glide && !game) {
@@ -296,7 +328,8 @@ async function openWeather(requested?: Locale, draft?: WindSetup) {
         }
         if (!game && p !== selected) changeMap(selected)
         game?.site.air.configure(data)
-        game?.ship.vario.reset()
+        game?.ship.resetAirData()
+        game?.hud.resetFlow()
         savePrefs()
         if (weatherSource === 'settings') openSettings()
         else if (game) game.pause('pause')
@@ -306,7 +339,8 @@ async function openWeather(requested?: Locale, draft?: WindSetup) {
         }
       },
       (map, values) => void openWeather(map, values),
-      draft,
+      scope ? { ...scope.weather, airflow: prefs.airflow, vario: prefs.vario } : draft,
+      scope?.role,
     )
   } catch {
     if (modal === 'weather' && host.isConnected) host.textContent = tr('载入失败')
@@ -316,7 +350,7 @@ function openSettings() {
   modalBox(
     'settings',
     tr('飞行设置'),
-    settings(game?.site.frame ?? f, game?.site.place ?? p, !!game, !!game?.net || page === 'online') +
+    settings(game?.site.frame ?? f, game?.site.place ?? p, !!game, roomWeather()) +
       `<button class="primary wide" data-do="apply">${tr('完成')}</button>`,
   )
 }
@@ -391,7 +425,7 @@ function showMenu(menu: Menu) {
       !failed && !result
         ? `<button data-do="resume" class="primary wide">${icon('play', 18)} ${tr('继续飞行')}</button>
     <div class="menu-line"><button data-do="controls" class="secondary">${icon('gamepad', 17)} ${tr('控制器')}</button><button data-do="options" class="secondary">${icon('settings', 17)} ${tr('飞行设置')}</button></div>
-    ${g.net || g.site.indoor ? '' : `<button data-do="weather" class="secondary">${icon('wind', 18)} ${tr('风场与滑翔')} <kbd>${esc(g.controls.hint('airflow'))}</kbd></button>`}
+    ${g.site.indoor ? '' : g.net?.state ? roomForecast(g.site.place, g.net.state.weather, g.net.id === g.net.state.host ? 'host' : 'guest') : `<button data-do="weather" class="secondary">${icon('wind', 18)} ${tr('风场与滑翔')} <kbd>${esc(g.controls.hint('airflow'))}</kbd></button>`}
     <button data-do="vr" class="secondary xr-only">${icon('vr', 18)} ${tr('VR 飞行')}</button>
     <button data-do="help" class="secondary">${icon('help', 18)} ${tr('操作指南')}</button>`
         : ''
@@ -410,6 +444,7 @@ function leave() {
   epoch++
   pending = false
   roomKey = ''
+  roomOwner = ''
   lastRound = -1
   net.leave()
   game?.dispose()
@@ -418,11 +453,35 @@ function leave() {
   navigate(multiplayer ? 'online' : 'home')
 }
 function roomView(room: RoomState) {
-  if (room.phase === 'lobby' || room.phase === 'result') {
+  const waitingForPilots = room.phase === 'lobby' || room.phase === 'result'
+  const host = net.id === room.host
+  const ownerChanged = !!roomOwner && roomOwner !== room.host
+  roomOwner = room.host
+  const changed = game?.net && !sameWeather(game.site.air.weather, room.weather)
+  if (changed && game) {
+    game.site.air.configure(room.weather)
+    game.ship.resetAirData()
+    game.hud.resetFlow()
+  }
+  if (modal === 'weather' && (weatherSource === 'room') === waitingForPilots) {
+    // Loading, joining or leaving must not destroy a host's draft.
+    if (weatherPanel && weatherPanel.role !== (host ? 'host' : 'guest')) void openWeather()
+    else weatherPanel?.syncRoom(room.weather, room.elapsed, game?.ship.pos)
+    if (ownerChanged && host) notify(tr('你已成为房主'))
+    return
+  }
+  if (!waitingForPilots && game?.ready && (changed || ownerChanged)) {
+    if (modal === 'pause') showMenu('pause')
+    else if (modal === 'settings') openSettings()
+    if (ownerChanged && host) notify(tr('你已成为房主'))
+    else if (changed) notify(tr(host ? '房间风场已更新' : '房主已更新风场') + ' · ' + windSummary(room.weather))
+  }
+  if (waitingForPilots) {
     if (game?.immersive) game.endHeadset()
     const key =
       room.phase +
       room.host +
+      JSON.stringify(room.weather) +
       room.players.map((x) => x.id + x.score + x.next + x.ready).join('|') +
       String(game?.ready)
     if (roomKey !== key || modal !== 'room') {
@@ -439,7 +498,7 @@ function roomView(room: RoomState) {
       )
     }
   } else if (game?.ready) {
-    if (modal === 'room' || modal === 'loading') dismiss()
+    if (modal === 'room' || modal === 'loading' || (modal === 'weather' && weatherSource === 'room')) dismiss()
     if (room.round !== lastRound) {
       lastRound = room.round
       game.reset()
@@ -558,7 +617,10 @@ async function start(action: 'go' | 'create' | 'join', testFlight = false, heads
       if (id !== epoch) return
       const room =
         action === 'create'
-          ? await net.create({ alias: prefs.alias.trim(), map: p.id, airframe: f.id, mode }, dial)
+          ? await net.create(
+              { alias: prefs.alias.trim(), map: p.id, airframe: f.id, mode, weather: hostingWeather(p) },
+              dial,
+            )
           : await net.join(code.trim(), prefs.alias.trim(), dial)
       if (id !== epoch) return
       frame = frameById(room.airframe)!
@@ -569,7 +631,7 @@ async function start(action: 'go' | 'create' | 'join', testFlight = false, heads
     await loadTerrain(loc)
     if (id !== epoch) return
     const site = new Site(loc, multi ? frame : configuredFrame(frame))
-    if (!multi) site.air.configure(prefs)
+    site.air.configure(multi ? net.state!.weather : prefs)
     const g = (game = new Game(device, site, input, testFlight ? 'free' : prefs.mode, multi ? net : undefined, ctx))
     device = undefined
     g.onMenu = showMenu
@@ -987,14 +1049,15 @@ void detectHeadset()
 render()
 // A shared practice link opens a preview. Closing it leaves all saved
 // aircraft, input and weather choices untouched.
-function weatherLink() {
+function lobbyLink() {
   if (game || modal || pending || lab || page !== 'home') return
+  if (location.hash === '#online') return navigate('online')
   const preset =
     location.hash === '#soaring' ? forecasts.cumulus : location.hash === '#ridge' ? forecasts.ridge : undefined
   if (preset) void openWeather(placeById('meadow')!, { ...preset, airflow: true, vario: prefs.vario })
 }
-window.addEventListener('hashchange', weatherLink)
-weatherLink()
+window.addEventListener('hashchange', lobbyLink)
+lobbyLink()
 const policy = (navigator as Navigator & { getAutoplayPolicy?: (kind: string) => string }).getAutoplayPolicy?.(
   'audiocontext',
 )

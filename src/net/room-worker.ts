@@ -47,6 +47,12 @@ function input(id: string, packet: ClientPacket) {
     case 'ready':
       if (game.ready(id)) broadcast()
       break
+    case 'weather': {
+      const error = game.setWeather(id, packet.weather)
+      if (error) return error
+      broadcast()
+      break
+    }
     case 'start': {
       const error = game.start(id)
       if (error) return error
@@ -62,13 +68,13 @@ function input(id: string, packet: ClientPacket) {
   }
 }
 async function start({ options, root, code }: Extract<HostRequest, { type: 'open' }>) {
-  const { map, airframe, mode, alias } = options
+  const { map, airframe, mode, alias, weather } = options
   const place = placeById(map)
   if (!place) throw new Error('Unknown map')
   await loadElevation(place, root)
   const arena = makeArena(map, airframe)
   if (!arena) throw new Error('Invalid aircraft or map')
-  game = new ArenaRoom(code, { map, airframe, mode }, arena)
+  game = new ArenaRoom(code, { map, airframe, mode, weather }, arena)
   if (add('1', alias)) throw new Error('Could not create a room')
   let last = performance.now(),
     carry = 0

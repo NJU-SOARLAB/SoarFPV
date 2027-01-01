@@ -1201,6 +1201,95 @@ summary {
 .join-form h3 svg {
   color: var(--acid);
 }
+.room-wind {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  padding: 12px 15px;
+  border: 1px solid #384753;
+  border-radius: 10px;
+  background: linear-gradient(100deg, #142832, #101a21);
+  color: var(--muted);
+  text-align: left;
+  font-size: 13px;
+}
+button.room-wind:hover:not(:disabled),
+button.room-wind:focus-visible {
+  background: #20353f;
+  border-color: #7795a2;
+}
+.room-wind-icon,
+.room-wind-action,
+.room-wind-info b {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.room-wind-icon {
+  color: #79e2fd;
+  flex: none;
+  justify-content: center;
+  width: 30px;
+}
+.room-wind-info {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.room-wind-info b {
+  font-weight: 650;
+  font-size: 14px;
+  line-height: 1.35;
+  color: #eff7fc;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.room-wind-info em {
+  font: 500 12px/1.3 var(--mono);
+  color: #90e8fe;
+}
+.room-wind-info small {
+  color: #b2c4d0;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+}
+.room-wind-action {
+  margin-left: auto;
+  color: var(--acid);
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.room-wind[data-room-wind='guest'] .room-wind-action {
+  color: #b7d5e5;
+}
+.waiting .room-wind {
+  margin-top: 14px;
+}
+.host-form .room-wind.indoor {
+  background: #111a20;
+  border-style: dashed;
+}
+@media (max-width: 550px) {
+  .room-wind {
+    gap: 8px;
+    padding: 11px 10px;
+  }
+  .room-wind-action {
+    gap: 1px;
+    font-size: 12px;
+  }
+  .room-wind-info small {
+    font-size: 11px;
+  }
+  .room-wind-icon {
+    width: 25px;
+  }
+}
 .host-setup {
   display: grid;
   grid-template-columns: 1fr 1fr;

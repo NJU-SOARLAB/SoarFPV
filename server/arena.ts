@@ -86,12 +86,12 @@ export function attachArena(server: Server, factory: ArenaFactory): () => void {
     let room: Room | undefined
     if (packet.type === 'create') {
       if (rooms.size >= MAX_ROOMS) return '房间数已达上限，请稍后再试'
-      const { map, airframe, mode } = packet
+      const { map, airframe, mode, weather } = packet
       const arena = factory(map, airframe)
       if (!arena || (mode === 'race' && !arena.gates.length)) return '地图或机型不可用'
       let code = roomCode()
       while (rooms.has(code)) code = roomCode()
-      room = { game: new ArenaRoom(code, { map, airframe, mode }, arena), peers: new Set(), updated: 0 }
+      room = { game: new ArenaRoom(code, { map, airframe, mode, weather }, arena), peers: new Set(), updated: 0 }
     } else {
       room = rooms.get(packet.code)
       if (!room) return '房间不存在或已关闭'
@@ -113,6 +113,12 @@ export function attachArena(server: Server, factory: ArenaFactory): () => void {
       case 'ready':
         if (room.game.ready(peer.id)) broadcast(room)
         break
+      case 'weather': {
+        const error = room.game.setWeather(peer.id, packet.weather)
+        if (error) return error
+        broadcast(room)
+        break
+      }
       case 'start': {
         const error = room.game.start(peer.id)
         if (error) return error

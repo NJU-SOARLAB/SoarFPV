@@ -1,3 +1,4 @@
+import { sameWeather, still, validWeather, type Weather } from '../src/world/weather'
 import { MAX_PLAYERS, ROUND_RULES, SNAPSHOT_HZ } from '../src/net/protocol'
 import type { ArenaEvent, Phase, PlayerState, RoomOptions, RoomState } from '../src/net/protocol'
 import type { Arena, CourseGate, Quat, Ship, Sticks, Vec } from '../src/sim/arena'
@@ -58,6 +59,7 @@ export class ArenaRoom {
   private readonly pilots = new Map<string, Pilot>()
   private readonly target: number
   private events: ArenaEvent[] = []
+  private weather: Weather
   private host = ''
   private round = 0
   private phase: Phase = 'lobby'
@@ -71,6 +73,7 @@ export class ArenaRoom {
     private readonly arena: Arena,
   ) {
     this.target = ROUND_RULES[options.mode].target
+    this.weather = arena.applyWeather?.(options.weather ?? still) ?? { ...still }
   }
 
   private spawn(id: string, alias: string, slot: number): Pilot {
@@ -144,6 +147,29 @@ export class ArenaRoom {
     return true
   }
 
+  setWeather(id: string, weather: Weather): string | undefined {
+    if (!this.pilots.has(id) || id !== this.host) return '只有房主可以修改风场'
+    if (!validWeather(weather)) return '无效的联机指令'
+    if (this.arena.indoor || !this.arena.applyWeather) return '室内场地无风'
+    if (sameWeather(this.weather, weather)) return
+    this.weather = this.arena.applyWeather(weather)
+    // An air start prescribes airspeed. Only refresh unlaunched aircraft.
+    // During a match a wind change must never teleport pilots, change
+    // momentum, clear scores, cancel a respawn or replay a countdown.
+    if (this.phase === 'lobby' || this.phase === 'countdown') {
+      for (const p of this.pilots.values()) {
+        p.ship = this.arena.spawn(p.state.slot, 0, this.options.mode, 0)
+        p.state.pose = p.ship.pose()
+      }
+    } else if (this.phase === 'play') {
+      for (const p of this.pilots.values())
+        if (!p.spawnAt && p.state.finish === null) {
+          p.ship.resetAirData?.()
+          p.state.pose = p.ship.pose()
+        }
+    }
+  }
+
   start(id: string): string | undefined {
     if (id !== this.host) return '只有房主可以开始'
     if (this.phase === 'countdown' || this.phase === 'play') return '本局已经开始'
@@ -187,7 +213,7 @@ export class ArenaRoom {
 
   private respawn(pilot: Pilot) {
     const s = pilot.state
-    pilot.ship = this.arena.spawn(s.slot, s.next, this.options.mode)
+    pilot.ship = this.arena.spawn(s.slot, s.next, this.options.mode, this.tick / HZ)
     pilot.spawnAt = 0
     pilot.shieldUntil = this.options.mode === 'battle' ? this.tick + PROTECTION : 0
     s.shield = Math.max(0, pilot.shieldUntil - this.tick) / HZ
@@ -278,7 +304,7 @@ export class ArenaRoom {
       }
       const previous: Vec = [...s.pose.p]
       if (!pilot.reset) {
-        pilot.ship.step(pilot.sticks, 1 / HZ)
+        pilot.ship.step(pilot.sticks, 1 / HZ, this.tick / HZ)
         s.pose = pilot.ship.pose()
       }
       if (pilot.reset || s.pose.crashed) this.down(pilot)
@@ -350,6 +376,7 @@ export class ArenaRoom {
   snapshot(): RoomState {
     return {
       ...this.options,
+      weather: { ...this.weather },
       code: this.code,
       host: this.host,
       round: this.round,

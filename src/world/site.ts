@@ -2,6 +2,7 @@ import { AircraftHull } from './aircraft-hull'
 import { BridgeStays } from './stays'
 import { Vector3 } from 'three'
 import { neutral } from '../sim/aero'
+import { clamp } from '../sim/math'
 import type { ArenaFactory, Vec } from '../sim/arena'
 import { Flight, surfaceHeight, type Airspace, type SweepPose } from '../sim/flight'
 import { frameById, supported, type Frame } from '../sim/fleet'
@@ -88,7 +89,7 @@ export class Site implements Airspace {
       0,
     )
   }
-  race(slot = 0, next = 0) {
+  race(slot = 0, next = 0, elapsed = 0) {
     const gate = this.gates[next % this.gates.length]
     const f = this.frame
     const distance = launchLead(this.place, f, gate)
@@ -98,11 +99,20 @@ export class Site implements Airspace {
     point.x -= dir.z * offset
     point.z += dir.x * offset
     const h = Math.max(point.y, surfaceHeight(this, point.x, point.z) + gate.radius)
+    let heading = Math.atan2(dir.x, -dir.z)
+    if (f.kind === 'wing' && !this.stillAir) {
+      // A race launch is defined by the gate's ground track. Aim the nose
+      // into the local crosswind, retaining a forward component in winds
+      // beyond the model's cruise envelope. There is no steering after release.
+      const wind = this.air.sample(point.x, h, point.z, elapsed, new Vector3())
+      const crosswind = -dir.z * wind.x + dir.x * wind.z
+      heading -= Math.asin(clamp(crosswind / f.cruise, -0.85, 0.85))
+    }
     return new Flight(f, this)
-      .place(point.x, point.z, Math.atan2(dir.x, -dir.z))
-      .launch(h, f.kind === 'wing' ? f.cruise : this.indoor ? 1.8 : 4)
+      .place(point.x, point.z, heading)
+      .launch(h, f.kind === 'wing' ? f.cruise : this.indoor ? 1.8 : 4, false, elapsed)
   }
-  battle(slot: number) {
+  battle(slot: number, elapsed = 0) {
     const f = this.frame
     const side = slot % 2 ? -1 : 1
     const row = slot >> 1
@@ -111,7 +121,7 @@ export class Site implements Airspace {
     const z = (this.indoor ? 9 : f.kind === 'wing' ? 112 : 31) * side
     return new Flight(f, this)
       .place(x, z, side > 0 ? 0 : Math.PI)
-      .launch(this.indoor ? 2.2 : f.kind === 'wing' ? 55 : 9, f.kind === 'wing' ? f.cruise : 0)
+      .launch(this.indoor ? 2.2 : f.kind === 'wing' ? 55 : 9, f.kind === 'wing' ? f.cruise : 0, false, elapsed)
   }
   airborne(soaring = false) {
     const f = this.frame
@@ -138,9 +148,14 @@ export const makeArena: ArenaFactory = (map, id) => {
     gates: site.gates.map(({ p, forward, radius }) => ({ p, forward, radius })),
     neutral: neutral(f),
     hitRadius: place.indoor ? 0.55 : f.kind === 'wing' ? 3.2 : 1.35,
-    spawn(slot, next, mode) {
+    indoor: site.indoor,
+    applyWeather(weather) {
+      site.air.configure(weather)
+      return { ...site.air.weather }
+    },
+    spawn(slot, next, mode, elapsed) {
       site.activeCourse = mode === 'race'
-      return mode === 'race' ? site.race(slot, next) : site.battle(slot)
+      return mode === 'race' ? site.race(slot, next, elapsed) : site.battle(slot, elapsed)
     },
     obstructed: (a, b) => site.obstructed(a, b),
   }

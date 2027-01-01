@@ -79,7 +79,8 @@ export class Flight implements Ship {
     return this
   }
 
-  launch(height: number, speed: number, glide = false) {
+  launch(height: number, speed: number, glide = false, at = this.time) {
+    this.time = at
     const d = this.dyn,
       f = this.f
     this.enter('live')
@@ -144,6 +145,7 @@ export class Flight implements Ship {
       surfaces: this.f.kind !== 'quad' ? this.dyn.surfaces.toArray() : undefined,
       gear: retractable(this.f) ? this.dyn.gear : undefined,
       flap: this.f.kind === 'wing' ? this.dyn.flap : undefined,
+      ...(this.f.kind === 'wing' && this.f.sailplane ? { vario: this.vario.rate } : {}),
       separation: this.f.kind === 'wing' ? this.dyn.separation : undefined,
       collective: this.f.kind === 'heli' ? this.dyn.collective : undefined,
       load: this.dyn.load,
@@ -341,9 +343,16 @@ export class Flight implements Ship {
     }
   }
 
-  step(s: Controls, dt = STEP) {
+  resetAirData() {
+    // Changing the reference wind instantly changes the indicated airspeed.
+    // Do not integrate the change as energy gained by the aircraft.
+    this.vario.reset()
+    this.world.windAt(this.pos, this.time, this.wind)
+  }
+
+  step(s: Controls, dt = STEP, at = this.time + dt) {
     if (this.phase === 'crashed') return
-    this.time += dt
+    this.time = at
     this.elapsed += dt
     this.throttle = s.throttle
     this.startup(dt)

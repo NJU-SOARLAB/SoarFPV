@@ -1,3 +1,5 @@
+import type { Weather } from '../world/weather'
+
 /** Simulation boundary used by the arena server and prediction in the browser.
  * SI units, x right, y up, forward is quaternion * (0,0,-1).
  * All functions are synchronous. Implemented by the flight simulation. */
@@ -41,16 +43,23 @@ export type Pose = {
   egt?: number
   fuelFlow?: number
   separation?: number
+  vario?: number
   crashed: boolean
 }
 export type CourseGate = { p: Vec; forward: Vec; radius: number }
-export type Ship = { pose: () => Pose; step: (controls: Sticks, seconds: number) => void }
+export type Ship = {
+  pose: () => Pose
+  step: (controls: Sticks, seconds: number, elapsed?: number) => void
+  resetAirData?: () => void
+}
 export type Arena = {
   gates: CourseGate[]
   neutral: Sticks
   hitRadius: number
+  indoor?: boolean
+  applyWeather?: (weather: Weather) => Weather
   // slot is zero based. For race, next is the index of the next gate.
-  spawn: (slot: number, next: number, mode: 'race' | 'battle') => Ship
+  spawn: (slot: number, next: number, mode: 'race' | 'battle', elapsed?: number) => Ship
   // Returns true if terrain/obstacles obstruct a straight shot
   obstructed: (from: Vec, to: Vec) => boolean
 }

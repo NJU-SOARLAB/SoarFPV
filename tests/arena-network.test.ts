@@ -1,3 +1,4 @@
+import { forecasts, still } from '../src/world/weather'
 import { makeArena } from '../src/world/site'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
@@ -400,5 +401,64 @@ test(
     assert.ok(others.some((p) => p.id === migrated.host))
     assert.equal(migrated.phase, 'play')
     for (const pilot of others) pilot.leave()
+  },
+)
+
+test(
+  'WebSocket weather is host-only during flight, late lobby guests inherit it and ownership really moves',
+  { timeout: 15000 },
+  async (t) => {
+    const { client } = await fixture(t, true)
+    const host = client(),
+      guest = client(),
+      late = client()
+    const opts = {
+      map: 'meadow',
+      airframe: 'spark5',
+      mode: 'battle' as const,
+      alias: 'Pilot',
+      weather: forecasts.ridge,
+    }
+    const start = await host.create(opts)
+    assert.deepEqual(start.weather, forecasts.ridge)
+    const joined = await guest.join(start.code, 'Guest')
+    assert.deepEqual(joined.weather, forecasts.ridge)
+    const denied = () =>
+      new Promise<string>((resolve) => {
+        guest.onError = resolve
+        guest.setWeather(forecasts.calm)
+      })
+    assert.match(await denied(), /房主/)
+    host.setWeather(forecasts.cumulus)
+    await until(guest, (s) => s.weather.thermals === forecasts.cumulus.thermals)
+    const third = await late.join(start.code, 'Late')
+    assert.deepEqual(third.weather, forecasts.cumulus)
+    await until(host, (s) => s.players.length === 3)
+    host.start()
+    await until(guest, (s) => s.phase === 'play' && s.elapsed > 0.35)
+    assert.match(await denied(), /房主/)
+    assert.deepEqual(guest.state!.weather, forecasts.cumulus)
+    const boundary = guest.state!.elapsed
+    host.setWeather(forecasts.wave)
+    const wind = await until(guest, (s) => s.weather.mountainWave === 100)
+    assert.ok(wind.elapsed >= boundary)
+    assert.equal(wind.phase, 'play')
+    assert.deepEqual(wind.weather, forecasts.wave)
+    host.leave()
+    const handover = await until(guest, (s) => s.host === guest.id)
+    assert.equal(handover.phase, 'play')
+    assert.deepEqual(handover.weather, forecasts.wave)
+    guest.setWeather(still)
+    const reset = await until(late, (s) => s.weather.wind === 0)
+    assert.equal(reset.phase, 'play')
+    assert.equal(reset.round, start.round + 1)
+    assert.deepEqual(reset.weather, still)
+    guest.leave()
+    const solo = await until(late, (s) => s.players.length === 1)
+    assert.equal(solo.phase, 'lobby')
+    assert.equal(solo.host, late.id)
+    late.setWeather(forecasts.circuit)
+    await until(late, (s) => s.weather.wind === forecasts.circuit.wind)
+    late.leave()
   },
 )

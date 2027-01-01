@@ -1,3 +1,4 @@
+import { airData } from '../sim/wing-flight'
 import { beginImmersion } from './xr/layer'
 import type { StereoSummary } from './xr/stats'
 import type { StereoPlan } from './xr/stereo'
@@ -80,6 +81,7 @@ export class Game {
   private goal = -1
   private lastView: CameraMode = prefs.camera
   private readonly sightline = new T.Vector3()
+  private readonly inversePose = new T.Quaternion()
   private first = true
   private frameHandle = 0
   onVolume: () => void = () => {}
@@ -506,6 +508,7 @@ export class Game {
     }
   }
   reset() {
+    this.hud.resetFlow()
     if (this.net) {
       this.ship = this.site.airborne()
       this.netSync(0)
@@ -784,7 +787,7 @@ export class Game {
         notify(prefs.muted ? tr('已静音') : tr('已开启声音'), 1.2)
         break
       case 'airflow':
-        if (this.net || this.site.indoor) notify(tr(this.net ? '联机使用统一静风' : '室内场地无风'))
+        if (this.site.indoor) notify(tr('室内场地无风'))
         else {
           prefs.airflow = !prefs.airflow
           if (prefs.airflow) prefs.hud = true
@@ -822,6 +825,7 @@ export class Game {
       if (self) this.audio?.event('impact')
     }
     if (ev.type === 'respawn' && self) {
+      this.hud.resetFlow()
       this.controls.reset(this.site.frame, true, prefs.assist)
       this.syncMode(flightMode(prefs, this.ship.f))
       this.refreshTouch()
@@ -844,8 +848,9 @@ export class Game {
       this.vibrate(0.56)
     }
     this.lastHealth = me.health
+    const now = performance.now()
     for (const player of room.players) {
-      const pose = net.sample(player.id) ?? player.pose
+      const pose = net.sample(player.id, now) ?? player.pose
       if (player.id === net.id) {
         a.pos.fromArray(pose.p)
         a.vel.fromArray(pose.v)
@@ -865,11 +870,15 @@ export class Game {
         a.dyn.fuelFlow = pose.fuelFlow ?? 0
         a.dyn.energy = pose.energy
         a.dyn.omega.fromArray(pose.w)
-        a.dyn.bodyAir.copy(a.vel).applyQuaternion(this.aircraft.quaternion.copy(a.q).invert())
-        a.dyn.alpha = a.dyn.bodyAir.lengthSq() < 0.01 ? 0 : Math.atan2(-a.dyn.bodyAir.y, -a.dyn.bodyAir.z)
+        a.time = net.renderTime(now)
+        this.site.windAt(a.pos, a.time, a.wind)
+        // Network velocities are over ground. The airspeed tape, stall
+        // warning, flight path cue and motor audio all use relative flow.
+        a.dyn.bodyAir.copy(a.vel).sub(a.wind).applyQuaternion(this.inversePose.copy(a.q).invert())
+        airData(a.dyn)
+        a.vario.rate = me.respawn ? 0 : (pose.vario ?? 0)
         a.agl = a.pos.y - surfaceHeight(this.site, a.pos.x, a.pos.z) - a.clearance
         a.dyn.onGround = a.agl < 0.015
-        a.time = room.elapsed
         continue
       }
       if (!this.remote.has(player.id)) {
@@ -983,7 +992,7 @@ export class Game {
         motors: a.dyn.motors,
         phase: a.phase,
         airspeed: a.dyn.bodyAir.length(),
-        vario: !this.net && prefs.vario ? a.vario.rate : undefined,
+        vario: (!this.net || phase === 'play') && prefs.vario ? a.vario.rate : undefined,
         radialSpeed:
           prefs.camera === 'pilot'
             ? a.vel.dot(this.sightline.subVectors(a.pos, this.camera.position).normalize())

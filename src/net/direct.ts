@@ -7,7 +7,7 @@ import { CODE_LENGTH, MAX_PLAYERS } from './protocol'
 import { peerReceiver } from './peer-messages'
 import type { HostReply, HostRequest } from './room-worker'
 
-const protocol = 'soarfpv-v1'
+const protocol = 'soarfpv-v2'
 const unavailable = '房间信令服务暂不可用，请稍后再试'
 const failed = '无法建立直连，请检查网络并重试'
 const invalid = '联机协议不匹配'

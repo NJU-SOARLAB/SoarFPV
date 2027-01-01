@@ -30,7 +30,7 @@ Chinese browser locales start in Simplified Chinese and others in English. You c
 
 ### Run locally
 
-For a ready-to-run copy, download **SoarFPV-Offline.zip** from the [preview release](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.4). Extract it, open the SoarFPV folder and run `node play.mjs`. Open [the local lobby](http://127.0.0.1:8787/soarfpv/). The archive includes source, client assets and the local server. The same release includes the editable Blender hangar and a flight demonstration. [Preview 2](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.2) includes the standalone comparison viewer. The [first preview](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.1) also archives a 42-second bilingual flight tour, audio examples and benchmark data.
+For a ready-to-run copy, download **SoarFPV-Offline.zip** from the [preview release](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.5). Extract it, open the SoarFPV folder and run `node play.mjs`. Open [the local lobby](http://127.0.0.1:8787/soarfpv/). The archive includes source, client assets and the local server. The same release has a two-screen weather demonstration. [Preview 4](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.4) includes the editable Blender hangar and soaring traces. [Preview 2](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.2) includes the standalone comparison viewer. The [first preview](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.1) also archives a 42-second bilingual flight tour, audio examples and benchmark data.
 
 Both the archive and the development checkout require Node.js 22.14 or newer. Node.js 24 is recommended. No asset-service keys are required. To work on the source directly, run the following commands.
 
@@ -180,6 +180,12 @@ Open **P → Flight settings** to adjust the camera and mix in flight. Select a 
 - **Training** uses different tasks for rotorcraft and fixed wings. Practice hovering, translation and landing, or fly a circuit back to the runway.
 - **Time trials** track directional gate crossings. Lime marks the current gate and cyan the next. Personal times, stars and best-run ghosts stay in local storage. **Target runs** require ten hits before timeout.
 - **Online** rooms host 2–8 pilots. Choose a site, airframe and ruleset, then share the six-character room code. The host can start when every player has loaded. Race for three laps or score ten aerial eliminations. One host computes flight dynamics, line of sight, hits, respawns and scores for all pilots. Opening the menu keeps the match running.
+
+### Room weather
+
+In [Multiplayer](https://www.soar-lab.org/SoarFPV/#online), choose an outdoor site and open **Room weather** above **Create room**. Pick a preset or tune the wind, turbulence, terrain effects and convection. Select **Use for new room**. The host can also adjust the forecast in the lobby, on the results screen or under **P → Room weather** during a race or battle. The match keeps running while the menu is open.
+
+Only the host can **Apply to room**. Other pilots can inspect the map, altitude section and forecasts. **Y** toggles your own airflow display. In a shared field, different positions and heights can produce different wind readings. Indoor sites stay sheltered. [How synchronization works](docs/multiplayer.md) · [Weather controls](docs/weather.md)
 
 ## Models and artwork
 

@@ -1,3 +1,4 @@
+import { names, type RoomRole } from './room-weather'
 import type { Frame } from '../sim/fleet'
 import { Site } from '../world/site'
 import { type Vector3 } from 'three'
@@ -6,6 +7,7 @@ import { isEnglish, tr } from './i18n'
 import {
   beaufort,
   conditions,
+  sameWeather,
   forecasts,
   WindField,
   windChoices,
@@ -19,14 +21,6 @@ import './weather.css'
 
 const t = (zh: string, en: string) => (isEnglish() ? en : zh)
 const speedLabel = (v: number) => v.toFixed(1) + ' m/s'
-const names: Record<Forecast, [string, string, string]> = {
-  calm: ['静风', 'Calm', 'sun'],
-  circuit: ['航线练习', 'Circuit', 'route'],
-  cumulus: ['积云热气流', 'Cumulus', 'air'],
-  blue: ['晴空热气流', 'Blue thermals', 'sun'],
-  ridge: ['山脊滑翔', 'Ridge lift', 'mountain'],
-  wave: ['背风波', 'Lee waves', 'wind'],
-}
 const severity = [0, 0.3, 0.8, 1.6]
 export type WindSetup = Weather & { airflow: boolean; vario: boolean }
 export class WeatherPanel {
@@ -46,15 +40,31 @@ export class WeatherPanel {
     private done: (data: WindSetup, glide: boolean) => void,
     newSite: (site: Locale, draft: WindSetup) => void,
     draft?: WindSetup,
+    readonly role?: RoomRole,
   ) {
     if (draft) this.w = conditions(draft)
     const w = this.w
     if (site.night) w.thermals = 0
     const height = Math.round(pos ? Math.max(1, pos.y) : w.wind >= 5 && !w.thermals ? 410 : 160)
-    host.innerHTML = `<div class="wx">
+    const guest = role === 'guest'
+    const scope =
+      role === 'guest'
+        ? t('房主设置 · 仅查看', 'Host settings · View only')
+        : role === 'create'
+          ? t('建房时应用', 'For new rooms')
+          : t('房主 · 全房间生效', 'Host · Applies to all pilots')
+    const apply =
+      role === 'guest'
+        ? t('保存本机偏好', 'Save my preferences')
+        : role === 'host'
+          ? t('应用至全房间', 'Apply to room')
+          : role === 'create'
+            ? t('用于建房', 'Use for new room')
+            : t('应用风场', 'Apply weather')
+    host.innerHTML = `<div class="wx" data-scope="${role ?? 'solo'}">
       <section class="wx-graph">
         <div class="wx-line wx-site"><strong>${icon('pin', 16)}${
-          pos
+          pos || role
             ? tr(site.name)
             : `<select data-wx="site" aria-label="${tr('飞行场地')}">${places
                 .filter((p) => !p.indoor)
@@ -77,12 +87,14 @@ export class WeatherPanel {
           <div><small>${t('垂直阵风', 'Gust ↑')}</small><b data-metric="gust">—</b></div>
         </div>
         <div class="wx-line wx-cut"><strong>${t('东西剖面', 'W–E section')}</strong><output data-wx="location"></output>
-        ${pos || site.id === 'meadow' ? `<button data-wx="locate" aria-keyshortcuts="Home" title="${pos ? t('定位本机', 'Locate aircraft') : t('定位滑翔机放飞点', 'Locate sailplane release')} · Home">${icon('crosshair', 14)} ${pos ? t('本机', 'Aircraft') : t('放飞点', 'Release')}</button>` : ''}</div>
+        ${pos || (!role && site.id === 'meadow') ? `<button data-wx="locate" aria-keyshortcuts="Home" title="${pos ? t('定位本机', 'Locate aircraft') : t('定位滑翔机放飞点', 'Locate sailplane release')} · Home">${icon('crosshair', 14)} ${pos ? t('本机', 'Aircraft') : t('放飞点', 'Release')}</button>` : ''}</div>
         <canvas data-wx="section" tabindex="0" aria-label="${t('东西剖面，拖动或用方向键改变高度', 'West to east section. Drag or use arrow keys to set the altitude.')}"></canvas>
         ${slider('slice', t('剖面高度 · 相对跑道', 'Slice above runway'), height, 1, site.ceiling, ' m')}
         <p data-wx="help">${t('点选俯视图查看当地风，拖动剖面选择高度。暖色上升，蓝色下沉。', 'Pick a point on the map, then drag in the section to set height. Orange shows rising air, blue shows sink.')}</p>
       </section>
       <section class="wx-controls">
+        ${role ? `<div class="wx-room-note">${icon('users', 16)} <strong>${scope}</strong></div>` : ''}
+        <fieldset class="wx-physics" ${guest ? 'disabled' : ''}>
         <div class="wx-presets">${(Object.keys(names) as Forecast[]).map((k) => `<button data-forecast="${k}" ${site.night && forecasts[k].thermals ? 'disabled' : ''}>${icon(names[k][2], 16)}${t(names[k][0], names[k][1])}</button>`).join('')}</div>
         <div class="wx-line"><strong>${t('蒲福风级', 'Beaufort force')}</strong><output data-wx="force"></output></div>
         <div class="wx-switch wx-force">${windChoices.map((v, i) => `<button data-force="${i}" title="${speedLabel(v)}" aria-label="${t('风力 ' + i + ' 级', 'Force ' + i)}">${i}</button>`).join('')}</div>
@@ -105,12 +117,15 @@ export class WeatherPanel {
           ${!site.night ? slider('mixingHeight', t('混合层顶', 'Mixing top'), w.mixingHeight, 300, 2100, ' m', 25) + slider('cloudBase', t('凝结高度', 'Condensation level'), w.cloudBase, 200, 2400, ' m', 25) : ''}
           <p>${t('高度以跑道为零点。热气流到达凝结高度才会形成积云，超过混合层顶后升力消散。', 'Heights use the runway as zero. Cumulus forms when thermals reach condensation. Lift fades at the mixing top.')}</p>
         </details>
+        </fieldset>
+        ${role ? `<p class="wx-local">${t('本机偏好', 'Personal preferences')}</p>` : ''}
         ${toggle('airflow', t('飞行中显示气流', 'Show airflow in flight') + ' · ' + esc(hotkey), prefs.airflow)}
         ${toggle('vario', t('滑翔机升降音', 'Sailplane vario audio'), prefs.vario)}
       </section>
       <footer class="wx-footer">
-      ${!pos ? `<button data-wx="soar" class="secondary">${icon('wing', 18)}${t('配置滑翔练习', 'Set up soaring')} <span>· CIRRUS 26</span></button>` : ''}
-      <button data-wx="apply" class="primary">${t('应用风场', 'Apply weather')} ${icon('check', 18)}</button>
+      ${!pos && !role ? `<button data-wx="soar" class="secondary">${icon('wing', 18)}${t('配置滑翔练习', 'Set up soaring')} <span>· CIRRUS 26</span></button>` : ''}
+      ${role ? `<span class="wx-audience">${icon('wind', 16)} ${guest ? t('气流显示与声音仅影响本机', 'Airflow and audio choices are local') : role === 'create' ? t('不改变单机风场', 'Solo weather stays unchanged') : t('只在应用后同步给飞手', 'Pilots receive changes when you apply')}</span>` : ''}
+      <button data-wx="${guest ? 'local' : 'apply'}" class="primary">${apply} ${icon('check', 18)}</button>
       </footer>
     </div>`
     this.root = $('.wx', host)
@@ -126,7 +141,7 @@ export class WeatherPanel {
       }
     this.root.onclick = (e) => {
       const b = (e.target as Element).closest('button')
-      if (!b || b.disabled) return
+      if (!b || b.disabled || (guest && b.closest('.wx-physics'))) return
       const { forecast, force, gust, zoom, wx, ahead } = b.dataset
       if (ahead !== undefined) {
         this.ahead = +ahead
@@ -138,7 +153,7 @@ export class WeatherPanel {
         this.chart?.locate()
         return
       }
-      if (wx === 'apply' || wx === 'soar') {
+      if (wx === 'apply' || wx === 'local' || wx === 'soar') {
         const opt =
           wx === 'soar' && !this.w.thermals && this.w.wind === 0 && this.w.turbulence === 0
             ? forecasts.cumulus
@@ -171,7 +186,7 @@ export class WeatherPanel {
       if (key === 'slice') {
         this.chart?.slice(+el.value)
         this.setSlider('slice', +el.value)
-      } else if (key && Object.hasOwn(this.w, key)) {
+      } else if (!guest && key && Object.hasOwn(this.w, key)) {
         this.w[key as keyof Weather] = +el.value
         this.update()
       }
@@ -187,6 +202,7 @@ export class WeatherPanel {
       this.update()
     }
     dial.onpointerdown = (e) => {
+      if (guest) return
       dial.setPointerCapture(e.pointerId)
       steer(e)
     }
@@ -194,6 +210,21 @@ export class WeatherPanel {
     this.update()
     void this.load()
   }
+  // Room snapshots arrive at 20 Hz. The graph samples thousands of
+  // locations, so only refresh it once per simulated second, or whenever
+  // the forecast changes. Keep the host's unsent edits and the chosen probe.
+  syncRoom(weather: Weather, time: number, position?: Vector3) {
+    const change = this.role === 'guest' && !sameWeather(this.w, weather)
+    const redraw = change || Math.floor(this.time) !== Math.floor(time)
+    this.time = time
+    if (position) this.pos?.copy(position)
+    if (change) {
+      this.w = conditions(weather)
+      this.update()
+    }
+    if (redraw) this.chart?.preview(this.time + this.ahead)
+  }
+
   private async load() {
     const note = $('[data-wx=loading]', this.root)
     try {
@@ -231,6 +262,7 @@ export class WeatherPanel {
             : Math.round(Math.abs(at.x)) + ' m ' + ew + ' · ' + Math.round(Math.abs(at.z)) + ' m ' + ns
           this.setSlider('slice', Math.round(at.y))
         },
+        !this.role,
       )
       if (this.pos) this.chart.locate()
       else this.chart.presetProbe()

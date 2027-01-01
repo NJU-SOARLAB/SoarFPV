@@ -1,3 +1,5 @@
+import { hostingWeather, roomForecast, type RoomRole } from './room-weather'
+import type { Weather } from '../world/weather'
 import { shutterReadout } from '../view/exposure'
 import { cues } from '../view/music'
 import { flightMode } from '../sim/rates'
@@ -134,12 +136,12 @@ export function maps(p: Locale) {
     <div class="bottom-action"><p>${tr(p.notes)} ${p.indoor ? tr('室内可选 MICA 3、OmniNxt 和 VOLT 5。') : ''}</p><button class="primary" data-do="select">${tr('选择场地')} ${icon('check', 19)}</button></div>
   </section>`
 }
-export function settings(f: Frame, p: Locale, inGame = false, online = false) {
+export function settings(f: Frame, p: Locale, inGame = false, online?: { weather: Weather; role: RoomRole }) {
   const quality = { low: tr('性能'), medium: tr('均衡'), high: tr('极高') }
   return `<div class="settings">
     <h3>${tr('语言')}</h3>
     ${choices('language', language, { auto: tr('跟随系统'), zh: '简体中文', en: 'English' })}
-    ${online ? `<p class="muted">${tr('联机使用统一静风')}</p>` : p.indoor ? `<p class="muted">${tr('室内场地无风')}</p>` : `<button class="secondary wide tuning-link" data-do="weather">${icon('wind', 18)}${tr('风场与滑翔')} · ${prefs.wind.toFixed(1)} m/s ${icon('right', 16)}</button>`}
+    ${online ? roomForecast(p, online.weather, online.role) : p.indoor ? `<p class="muted">${tr('室内场地无风')}</p>` : `<button class="secondary wide tuning-link" data-do="weather">${icon('wind', 18)}${tr('风场与滑翔')} · ${prefs.wind.toFixed(1)} m/s ${icon('right', 16)}</button>`}
     <h3>${tr('视角与操纵')}</h3>
     ${choices('camera', prefs.camera, views)}
     <button class="secondary wide tuning-link vr-settings-link" data-do="vr">${icon('vr', 18)} ${tr('VR 飞行')}</button>
@@ -201,6 +203,7 @@ export function manual(input: Inputs) {
   <p><kbd>${k('angle')}</kbd> ${tr('自稳')} · <kbd>${k('horizon')}</kbd> Horizon · <kbd>${k('acro')}</kbd> Acro · <kbd>${k('assist')}</kbd> ${tr('自稳 / 手动')}</p>
   <p>${tr('Horizon 中杆回平，大杆可翻滚。Acro 松杆保持姿态，需反向打杆改平。两者都手动控制油门。')}</p>
   <h3>${tr('风场与滑翔')}</h3>
+  <p>${tr('联机时，房主可在建房、候场或对局菜单中修改房间风场。其他飞手可查看风场，自行切换气流显示。')}</p>
   <p>${tr('从大厅打开风场，选择“积云热气流”或“山脊滑翔”，点“配置滑翔练习”。收油滑翔，橙色表示上升，蓝色表示下沉。')}</p>
   <p><kbd>${k('airflow')}</kbd> ${tr('切换气流箭头和升沉地图。TE 显示总能量升降率，气流显示空气的垂直速度。上升提示音越快，净爬升越强。')}</p>
   <h3>${tr('专用操纵')}</h3>
@@ -228,6 +231,7 @@ export function online(mode: Mode, f: Frame, p: Locale, code: string) {
      <h2>${icon(modes[mode].icon, 32)}${tr(modes[mode].title)}</h2>
      <p>${mode === 'race' ? tr('顺向穿越全部赛门，率先完成 ') + rules.target + tr(' 圈获胜。') : tr('击中对手 4 次得 1 分，率先拿到 ') + rules.target + tr(' 分获胜。')} ${rules.seconds / 60} ${tr('分钟限时，2–')}${MAX_PLAYERS} ${tr('人。')}</p>
      <div class="host-setup">${setupCards(f, p, true)}</div>
+     ${roomForecast(p, hostingWeather(p), 'create')}
      <button data-do="create" class="primary">${icon('plus')} ${tr('创建房间')}</button>
     </section>
     <section class="join-form">
@@ -251,7 +255,7 @@ export function standings(room: RoomState, me: string) {
     .join('')
 }
 export function waiting(room: RoomState, id: string, ready: boolean) {
-  ready = ready && room.players.every((p) => p.ready !== false)
+  const canStart = ready && room.players.every((p) => p.ready !== false)
   const host = room.host === id
   const f = fleet.find((x) => x.id === room.airframe)!,
     p = places.find((x) => x.id === room.map)!
@@ -262,9 +266,10 @@ export function waiting(room: RoomState, id: string, ready: boolean) {
     ${result ? '' : button('copy', 'copy', tr('复制房间码'))}</div>
   <p>${tr(modes[room.mode].title)}　·　${tr(p.name)}　·　${f.name}</p>
   ${import.meta.env.MODE === 'pages' && host ? `<p>${tr('你是房主。请保持此页面打开并留在前台。')}</p>` : ''}
+  ${roomForecast(p, room.weather, host ? 'host' : 'guest', ready)}
   <div class="roster">${standings(room, id)}</div>
-  <p>${room.players.length} / ${MAX_PLAYERS} ${tr('人')}　${room.players.length < 2 ? tr('等待另一位飞手加入') : !ready ? tr('等待其他飞手加载场景') : host ? tr('可以开始比赛') : tr('等待房主开始')}</p>
+  <p>${room.players.length} / ${MAX_PLAYERS} ${tr('人')}　${room.players.length < 2 ? tr('等待另一位飞手加入') : !canStart ? tr('等待其他飞手加载场景') : host ? tr('可以开始比赛') : tr('等待房主开始')}</p>
   <div class="dialog-actions"><button class="secondary" data-do="leave">${tr('退出房间')}</button>
-    ${host ? `<button class="primary" data-do="match" ${room.players.length < 2 || !ready ? 'disabled' : ''}>${ready ? (result ? tr('再来一局') : tr('开始比赛')) : tr('加载场景…')}</button>` : ''}</div>
+    ${host ? `<button class="primary" data-do="match" ${room.players.length < 2 || !canStart ? 'disabled' : ''}>${canStart ? (result ? tr('再来一局') : tr('开始比赛')) : tr('加载场景…')}</button>` : ''}</div>
   </div>`
 }

@@ -1,3 +1,5 @@
+import { climbText } from '../sim/telemetry'
+import { beaufort } from '../world/weather'
 import { flightMode, pitchLimit } from '../sim/rates'
 import { tr } from '../ui/i18n'
 import { button, esc, icon, prefs, views, $ } from '../ui/common'
@@ -133,8 +135,8 @@ export function instrumentText(a: Flight, control: Inputs, mission?: Mission, ne
   const status = gear === 1 ? tr('已放下') : gear === 0 ? tr('已收起') : Math.round(gear * 100) + '%'
   const f = a.f
   let mechanics = ''
-  if (!state && !a.world.indoor && (!a.world.stillAir || (f.kind === 'wing' && f.sailplane))) {
-    mechanics += `<button data-do="airflow" aria-pressed="${prefs.airflow}" title="${tr('显示 / 隐藏气流')}">${icon('wind', 16)} ${tr('气流')} ${hint('airflow')}</button>`
+  if (!a.world.indoor && (!a.world.stillAir || (f.kind === 'wing' && f.sailplane))) {
+    mechanics += `<button data-do="airflow" ${state ? `data-room-force="${beaufort(state.weather.wind)}"` : ''} aria-pressed="${prefs.airflow}" title="${tr('显示 / 隐藏气流')}">${icon('wind', 16)} ${tr('气流')} ${hint('airflow')}</button>`
   }
   if (f.kind === 'wing') {
     if (f.tiltrotor) {
@@ -163,12 +165,12 @@ export function instrumentText(a: Flight, control: Inputs, mission?: Mission, ne
     }
     mechanics += `<button data-do="pitchCurve" title="${tr('螺距曲线')}">${icon('activity', 15)} ${tr('总距')} ${pitch > 0 ? '+' : ''}${pitch.toFixed(1)}° · ${control.stick.assist ? tr('自动') : tr('曲线')}</button>`
   } else if (f.cameraRig === 'gimbal') {
-    mechanics = `<button data-do="gimbalDown" title="${tr('云台下俯')}">↓ ${hint('gimbalDown')}</button>
+    mechanics += `<button data-do="gimbalDown" title="${tr('云台下俯')}">↓ ${hint('gimbalDown')}</button>
       <button data-do="sensor">${tr('云台')} ${prefs.tilt ?? f.tilt}° · ${prefs.rig === 1 ? 3 : 1}× ${hint('sensor')}</button>
       <button data-do="gimbalUp" title="${tr('云台上仰')}">↑ ${hint('gimbalUp')}</button>`
   } else if (f.cameraRig === 'array') {
     const view = ['虚拟前视', '右前鱼眼', '右后鱼眼', '左后鱼眼', '左前鱼眼'][prefs.rig] ?? '虚拟前视'
-    mechanics = `<button data-do="sensor">${icon('video', 15)} ${tr(view)} ${hint('sensor')}</button>`
+    mechanics += `<button data-do="sensor">${icon('video', 15)} ${tr(view)} ${hint('sensor')}</button>`
   }
   put('#mechanics', mechanics)
   put('#startup', state ? '' : progress(a, control))
@@ -223,14 +225,25 @@ export function instrumentText(a: Flight, control: Inputs, mission?: Mission, ne
           : `${tr('护盾')} ${me.health}%　·　${me.shield > 0 ? tr('重生保护') : me.score + ' / ' + state.target + tr(' 分')}`
       }`,
     )
+    const showFlow = prefs.hud && !me.respawn && !a.world.indoor && prefs.airflow && !a.world.stillAir
+    const te = prefs.hud && !me.respawn && a.f.kind === 'wing' && a.f.sailplane && a.dyn.rotor < 0.07
+    const wind = Math.hypot(a.wind.x, a.wind.z)
+    const bearing = (Math.round((Math.atan2(a.wind.x, -a.wind.z) * 180) / Math.PI) + 360) % 360
+    const strip =
+      showFlow || te
+        ? `<output class="net-weather" data-wind="${state.weather.wind}" data-local-speed="${wind.toFixed(2)}">
+      ${showFlow ? `<span>${wind > 0.05 ? `${bearing}° · ` : ''}${wind.toFixed(1)} m/s</span><span>${tr('气流')} ↑ ${climbText(a.wind.y)}</span>` : ''}
+      ${te ? `<span>TE ${climbText(a.vario.rate)}</span>` : ''}</output>`
+        : ''
     put(
       '#stats',
-      state.players
-        .map(
-          (p, i) =>
-            `<div class="${p.id === me.id ? 'self' : ''}">${i + 1}　${esc(p.alias)}<b>${race ? p.laps + ' / ' + p.next : p.score + tr(' 分')}</b></div>`,
-        )
-        .join(''),
+      strip +
+        state.players
+          .map(
+            (p, i) =>
+              `<div class="${p.id === me.id ? 'self' : ''}">${i + 1}　${esc(p.alias)}<b>${race ? p.laps + ' / ' + p.next : p.score + tr(' 分')}</b></div>`,
+          )
+          .join(''),
     )
   } else if (mission && mission.mode !== 'free') {
     const timed = mission.mode === 'target' ? mission.limit - mission.elapsed : mission.elapsed

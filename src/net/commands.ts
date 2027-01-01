@@ -1,3 +1,4 @@
+import { validWeather } from '../world/weather'
 import { rateLimit } from '../sim/rates'
 import { CODE_LENGTH, MAX_ALIAS, type ClientPacket } from './protocol'
 export const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -20,6 +21,7 @@ export function parseCommand(packet: unknown): ClientPacket | string {
   const { type, sticks, fire, mode, map, airframe } = packet
   const size = Object.keys(packet).length
   if ((type === 'start' || type === 'reset' || type === 'ready') && size === 1) return { type }
+  if (type === 'weather' && size === 2 && validWeather(packet.weather)) return { type, weather: packet.weather }
   if (type === 'input' && size === 3 && object(sticks)) {
     const { throttle, yaw, pitch, roll, assist, flaps, brake, gearUp, horizon, rates, collective, cruise } = sticks
     if (
@@ -91,11 +93,12 @@ export function parseCommand(packet: unknown): ClientPacket | string {
   }
   if (
     type === 'create' &&
-    fields === 5 &&
+    fields === (packet.weather === undefined ? 5 : 6) &&
+    (packet.weather === undefined || validWeather(packet.weather)) &&
     identifier(map) &&
     identifier(airframe) &&
     (mode === 'battle' || mode === 'race')
   )
-    return { type, map, airframe, mode, alias, loading }
+    return { type, map, airframe, mode, alias, loading, weather: packet.weather }
   return invalid
 }

@@ -1,5 +1,21 @@
 # SoarFPV 联机对局
 
+## 房间风场 · Room weather
+
+[进入联机对战](https://www.soar-lab.org/SoarFPV/#online) · [风场参数](weather.md) · [服务端规则](../server/arena-game.ts)
+
+- 房主在室外场地选择「房间风场 → 用于建房」。初次使用时沿用自己的单机气象参数，后续单独保存。房间内可以在候场、结算或对局中的 **P → 房间风场** 调整。点击「应用至全房间」才会同步。打开菜单时比赛继续，飞手自己的飞机使用中立杆量。
+- 飞手可通过「查看」打开只读气象设置，拖动俯视图、剖面，预报未来的上升和下沉区。**Y** 切换本机气流显示，升降音同样独立。天气面板会接收房主更新，加入者不会把房主的天气写入自己的单机或建房设置。
+- 全员共享同一套风速、吹向、湍流、风切变、地形、热气流和云层参数。风向指气流吹向。例如 270° 表示风吹向西。地形、遮挡、阵风和高度会让不同位置的实测值有所差异。室内地图无风，夜间禁用日照热气流。
+- 倒计时期间气象时间停在零点。开赛后所有飞机按房间的 120 Hz 物理时钟采样，包括重生的飞机。新一局保留风场配置，气象时间随比赛重置。进行中改风不改变飞机的地速、位置、得分、重生倒计时或比赛时限。新的相对空速会立即影响飞机。固定翼竞速只在放飞和重生时按当地横风预设偏流修正角，飞手仍需自行修正后续航迹。
+- Portal 由服务端保管风场，房主离开后下一位房主可继续修改。官网直连由房主浏览器运行，房主离开会关闭该房间。两个站点房间彼此独立。更新后所有飞手应刷新页面。
+
+![房主候场时可以直接修改房间风场](images/room-host.png)
+
+The [Node server](../server/arena.ts) and [WebRTC host worker](../src/net/room-worker.ts) both call the same [room simulation](../server/arena-game.ts). Only the current host can change weather. The server or worker checks the sender identity, validates the full numeric forecast and applies the site restrictions. It broadcasts the effective forecast immediately and includes it in every snapshot. Opening a guest chart or changing a local display setting does not send a weather command.
+
+The host sets the 10 m reference wind. All aircraft, including respawns, use the same match time. Terrain, thermals and gusts vary across the map. Between snapshots the display extrapolates the local camera and weather by up to 75 ms. Airspeed uses ground velocity minus local air velocity. Glider energy rate comes from the simulation host. Round restarts preserve the last applied forecast and reset the weather clock. The public room protocol uses the `soarfpv-v2` signaling prefix so older clients cannot silently join with a still-air HUD.
+
 ## 官网房间 · Public website
 
 [官网](https://www.soar-lab.org/SoarFPV/)在静态文件托管上运行。`npm run build:pages` 使用相对路径，只有选择创建或加入时才加载 [WebRTC 连接模块](../src/net/direct.ts)。[PeerJS Cloud](https://peerjs.com/docs/) 负责信令，浏览器会联系 PeerJS 默认配置中的 Google STUN 和 PeerJS TURN 服务器。直连时双方能接触到对方的网络地址，无法直连时数据可能经中继。房间不需要网站账号、摄像头或麦克风权限。不要在昵称中放敏感资料。
@@ -20,6 +36,7 @@ The static build loads networking only when you create or join. Its PeerJS Cloud
 
 ```ts
 import { ArenaClient } from './net/client'
+import { forecasts } from './world/weather'
 import type { Sticks } from './sim/arena'
 
 const net = new ArenaClient(undefined, true)
@@ -29,10 +46,14 @@ net.onError = (message) => showError(message)
 net.onClose = () => returnToMenu() // 异常断线。主动 leave() 不触发。
 
 // 二选一。连接或入房失败时 Promise 会 reject，错误也会传给 onError。
-const room = await net.create({ alias, map, airframe, mode: 'race' }) // 或 'battle'
+const room = await net.create({ alias, map, airframe, mode: 'race', weather: forecasts.circuit }) // 或 'battle'
 // const room = await net.join(code, alias)
 await loadScene(room.map, room.airframe)
 net.ready()
+
+function onWeatherButton() {
+  if (net.id === net.state?.host) net.setWeather(forecasts.cumulus)
+}
 
 function onStartButton() {
   const s = net.state
@@ -51,7 +72,7 @@ function renderFrame(sticks: Sticks, fire: boolean) {
 ```
 
 - `net.id: string` 是本机玩家 ID，`net.state: RoomState | null` 是最新完整快照，`net.me: PlayerState | undefined` 是本机玩家。状态和事件回调均可选。断开后可用同一实例重新加入，身份和成绩不保留。
-- `RoomState` 包含 `code, map, airframe, mode, host, round, phase, elapsed, remaining, target, winner, players`。时间单位为秒。倒计时和对局分别使用 `remaining`，对局用时为 `elapsed`。胜者 `winner` 是玩家 ID，未决或平局为 `null`。
+- `RoomState` 包含 `code, map, airframe, mode, weather, host, round, phase, elapsed, remaining, target, winner, players`。时间单位为秒。倒计时和对局分别使用 `remaining`，对局用时为 `elapsed`。胜者 `winner` 是玩家 ID，未决或平局为 `null`。
 - `players` 按名次排序，含 `id, alias, slot, pose, health, score, deaths, respawn, shield, laps, next, lastLap, bestLap, finish`。槽位 `slot` 从 0 起，适合分配颜色。血量上限 100，`respawn` 和 `shield` 为重生和保护剩余秒数。竞速的 `laps` 是已完成圈数，`next` 是下一门的下标，`lastLap, bestLap, finish` 未产生时为 `null`。目标圈数或击落数看 `target`。
 - `net.sample(id)` 返回平滑后的 `Pose | undefined`，适合相机和机体渲染。远端机体在两次快照间插值。本机按线速度和机体系角速度短时外推，最多 75 毫秒，收到新状态后用 25 毫秒修正。重生、完赛和换局直接切换。计分、计时和状态判断使用原始快照。昵称作为纯文本展示。
 
@@ -115,9 +136,10 @@ location = /soarfpv/ws {
 ```
 
 - 房间仅存于单个进程的内存中，无账号、凭据或持久化。重启会结束所有对局。多进程随机分流会让玩家找不到同伴的房间。知道房间码的人可在开放阶段加入，房间码不提供身份认证。
-- 客户端发送 JSON 文本帧，仅支持 `create, join, ready, start, input, reset`。首次入房先收到 `welcome` 和玩家 ID，随后收到带完整状态和事件的 `state`。操作被拒绝时收到 `error`。油门取值 0 至 1，偏航、俯仰、横滚取值 −1 至 1，辅助和开火为布尔值。客户端每个渲染帧调用 `input`，按约 60 Hz 发包，开火状态变化时立即发送。
+- 客户端发送 JSON 文本帧，仅支持 `create, join, ready, start, weather, input, reset`。首次入房先收到 `welcome` 和玩家 ID，随后收到带完整状态和事件的 `state`。操作被拒绝时收到 `error`。油门取值 0 至 1，偏航、俯仰、横滚取值 −1 至 1，辅助和开火为布尔值。客户端每个渲染帧调用 `input`，按约 60 Hz 发包，开火状态变化时立即发送。
+- `create` 可带完整的 `weather` 对象，省略时协议默认为静风。`join` 不允许携带天气。房主修改时发送 `{ type: 'weather', weather }`，字段为 `wind, windDirection, turbulence, shear, thermals, mixingHeight, cloudBase, terrainLift, mountainWave`。超限、缺项、额外字段和非数值都会被拒绝。显示和声音选项不属于网络参数。滑翔机的 `pose.vario` 表示总能量升降率，单位为 m/s。
 - 服务器统一按 120 Hz 推进飞行，倒计时和对局中按 20 Hz 广播快照，大厅与结算只在变化时推送。每次事件循环最多补算 100 毫秒。出生时使用 `arena.neutral`，超过 350 毫秒没收到新输入就停火并恢复中立杆位。
 - 每个进程最多 24 个房间、128 条连接。每帧上限 1024 字节，每条连接每秒补充 120 个令牌，输入消耗 1 个，其他操作消耗 12 个。过量、异常帧或发送积压超过 128 KiB 的连接会被断开。
 - 每 10 秒检查连接。未入房超过 10 秒、未响应心跳超过 30 秒、房间在大厅或结算空闲超过 10 分钟时断开。客户端连接或等待首帧超过 8 秒会报错。
 
-在仓库根目录运行 `npx tsx --test tests/arena*.test.ts` 可单独验证房间规则和真实 WebSocket 通信。测试使用回环地址和临时端口，不需要外部服务。
+在仓库根目录运行 `npx tsx --test tests/arena*.test.ts tests/room-weather.test.ts tests/peer-messages.test.ts` 可单独验证房间规则和真实 WebSocket 通信。测试使用回环地址和临时端口，不需要外部服务。

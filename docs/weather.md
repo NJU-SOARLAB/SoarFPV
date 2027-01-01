@@ -28,6 +28,16 @@ The [flight trace](../tools/soaring-trace.ts) releases a stock CIRRUS 26, disarm
 
 In both lift exercises the aircraft eventually drifts out of rising air. The final vertical wind and total energy readings are negative despite the net altitude gain. Try turning back into the core before the lift tone stops. The CSV records one sample per second including position, airspeed, vertical wind and the filtered instrument. The instrument starts at zero as it acquires a previous sample.
 
+## Multiplayer
+
+1. Go to [Multiplayer](https://www.soar-lab.org/SoarFPV/#online), select an outdoor site and choose **Room weather**. The first draft uses your solo forecast unless you have already saved a hosting forecast. **Use for new room** remembers it separately. Joining someone else’s room leaves both forecasts intact.
+2. As host, edit the weather in the lobby, on the results screen or in **P → Room weather**. **Apply to room** sends the full forecast. Closing the editor discards unsent changes. A pilot joining the lobby while you edit sees the last applied weather. During the match the aircraft continues to fly with neutral controls while a menu is open.
+3. As guest, inspect the current forecast and move the probe. The map follows changes from the host. The marker follows your aircraft while the map is open. Choose **Aircraft** to return the sample to your current position. **Y** and the variometer sound preference stay local.
+
+The host sets the reference conditions. A sheltered aircraft near a hangar and a glider on the ridge experience different winds. To check matching readings on the runway, choose **Calm**, then **Force 3**, **270° W**, zero **Vertical shear** and zero **Ridges & shelter**. Both pilots should see a 4.4 m/s horizontal flow toward the west with airflow enabled.
+
+![A guest inspects the shared forecast and keeps local control of the airflow and vario](images/room-weather.png)
+
 ## Controls and units
 
 The 10 m wind is a horizontal reference over open ground. Bearings give the direction the air **moves toward**. A westerly wind moves toward 090° E. The north end of the runway is −Z and east is +X. Map height, cloud base and the top of the convective layer use the local runway as zero. The flight altitude tape shows height above the local surface.
@@ -46,7 +56,7 @@ A shortcut sets the background speed only. The continuous slider covers 0–16 m
 
 Turbulence is a target three-component RMS fluctuation in m/s. The four buttons set 0, 0.3, 0.8 or 1.6 m/s. The fine control allows up to 3 m/s. The value at a point also depends on height and shelter. Wind shear changes the strength of the near-surface logarithmic profile. Ridges and shelter set the response to slopes, buildings and vegetation. A separate lee-wave control needs a background speed above 3 m/s.
 
-**Thermal strength** sets the characteristic updraft speed. **Mixing top** caps the convective layer. **Condensation level** determines whether a developing column forms a visible cumulus cloud. Set it above the cap to practise finding lift under a blue sky. Night sites have no solar convection. Indoor sites and current multiplayer rooms run in still air. Multiplayer retains identical physics and scenery on the authority and clients.
+**Thermal strength** sets the characteristic updraft speed. **Mixing top** caps the convective layer. **Condensation level** determines whether a developing column forms a visible cumulus cloud. Set it above the cap to practise finding lift under a blue sky. Night sites have no solar convection. Indoor sites remain in still air. Outdoor races and battles use the host’s [room weather](multiplayer.md).
 
 ## What the instruments show
 
@@ -83,4 +93,4 @@ With the development server running, `node tools/capture-flight.mjs under cleara
 - 从「风场」选择「子午线飞行营地 → 积云热气流 → 配置滑翔练习」，保持低油门，进入自由飞行。键盘 **0** 收油，**Y** 控制气流箭头与雷达着色，**P** 暂停后能改风场。配置滑翔练习会切换机型与飞场。希望保留自己的机型时，点「应用风场」。
 - 10 米风速是开阔地基准。风向表示吹向，090° 表示由西向东。风级按钮只调平均风速。「静风」预设会同时关闭阵风与热气流。地图和云底相对跑道，飞行高度表相对当地地面。
 - 点击俯视图移动取样点，在东西剖面拖动改变高度。橙色上升，蓝色下沉。点「放飞点」或「本机」重置取样位置和高度，也可聚焦地图后按 Home。TE 显示总能量升降率，气流读数显示空气本身的垂直速度。收桨后声音越密，净爬升越强。山脊练习选择「山脊滑翔」，从东侧山脊的迎风面开始。
-- 热气流达到凝结高度才形成可见积云。凝结高度高于混合层顶时，晴空下也可以盘升。这个风场用作游戏训练，不对应实时天气。室内和当前联机房间保持静风。
+- 热气流达到凝结高度才形成可见积云。凝结高度高于混合层顶时，晴空下也可以盘升。这个风场用作游戏训练，不对应实时天气。室内保持静风。室外联机由房主统一设置，可在候场、结算和比赛菜单「房间风场」里修改。访客可看图和预报，气流显示与升降音由每人单独选择。

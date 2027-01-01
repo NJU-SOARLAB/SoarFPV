@@ -164,7 +164,8 @@ export function drawXRHUD(g: Ink, s: XRInstrumentState) {
     const throttle = s.controls.stick.throttle
     gauge(g, 111, en ? 'AGL  m' : '离地  m', altitude < 100 ? altitude.toFixed(1) : String(Math.round(altitude)))
     gauge(g, 311, en ? 'AIR  km/h' : '空速  km/h', speed < 10 ? speed.toFixed(1) : String(Math.round(speed)))
-    gauge(g, 511, en ? 'V/S  m/s' : '升降  m/s', signed(a.vel.y))
+    const te = s.net && a.f.kind === 'wing' && a.f.sailplane && d.rotor < 0.07 && !d.onGround
+    gauge(g, 511, te ? 'TE  m/s' : en ? 'V/S  m/s' : '升降  m/s', signed(te ? a.vario.rate : a.vel.y))
     gauge(
       g,
       711,

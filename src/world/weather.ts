@@ -81,6 +81,27 @@ export function conditions(input: Partial<Weather> = {}): Weather {
   }
 }
 
+const fields = Object.keys(still) as (keyof Weather)[]
+export function sameWeather(a: Readonly<Weather>, b: Readonly<Weather>) {
+  return a === b || fields.every((key) => a[key] === b[key])
+}
+
+// Wire values must already be complete, bounded and canonical. Local
+// preferences may instead be partial or come from an older release.
+export function validWeather(input: unknown): input is Weather {
+  if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length !== fields.length)
+    return false
+  const w = input as Weather
+  return fields.every((key) => Object.hasOwn(input, key) && Number.isFinite(w[key])) && sameWeather(w, conditions(w))
+}
+
+export function siteWeather(place: Pick<Locale, 'indoor' | 'night'>, input: Partial<Weather>): Weather {
+  if (place.indoor) return { ...still }
+  const weather = conditions(input)
+  if (place.night) weather.thermals = 0
+  return weather
+}
+
 export type WeatherProbe = { background: number; thermal: number; slope: number; wave: number; gust: number }
 export type Thermal = {
   x: number
@@ -171,7 +192,10 @@ class Relief {
     const data = (this.data ??= new Float32Array(this.nx * this.nz).fill(NaN))
     if (!Number.isNaN(data[k])) return data[k]
     const h = this.height((i - (this.nx >> 1)) * 24, (j - (this.nz >> 1)) * 24)
-    return (data[k] = Math.max(this.place.water ?? -Infinity, h))
+    // The first visitor and every later sample must see the same rounding.
+    // A viewer may have visited the cell on its map before the host flies it.
+    data[k] = Math.max(this.place.water ?? -Infinity, h)
+    return data[k]
   }
   sample(x: number, z: number) {
     const X = clamp(x / 24 + (this.nx >> 1), 0, this.nx - 1.00001)
@@ -218,8 +242,7 @@ export class WindField {
     return this.value
   }
   configure(input: Partial<Weather>) {
-    const w = (this.value = this.place.indoor ? { ...still } : conditions(input))
-    if (this.place.night) w.thermals = 0
+    const w = (this.value = siteWeather(this.place, input))
     this.dx = Math.sin(w.windDirection * DEG)
     this.dz = -Math.cos(w.windDirection * DEG)
   }

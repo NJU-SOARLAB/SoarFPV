@@ -67,6 +67,11 @@ export class Instruments {
     readonly canvas: HTMLCanvasElement,
     readonly site: Site,
   ) {}
+  resetFlow() {
+    this.flow.reset()
+    this.describedAt = -1
+    this.canvas.removeAttribute('aria-description')
+  }
   resize(w: number, h: number) {
     this.w = w
     this.h = h
@@ -499,7 +504,7 @@ export class Instruments {
     this.line(0, -r, 0, r, '#ffffff29', 1)
     g.save()
     g.rotate(-heading)
-    if (prefs.airflow && !this.site.stillAir && !s.net) this.flow.radar(g, this.site, a, r, scale)
+    if (prefs.airflow && !this.site.stillAir) this.flow.radar(g, this.site, a, r, scale)
     this.txt('N', 0, -r + 8, 10, white)
     g.translate(-a.pos.x * scale, -a.pos.z * scale)
     if (this.site.indoor) {
@@ -583,7 +588,7 @@ export class Instruments {
     g.shadowBlur = 3
     const attitudeNow = attitude(a.q)
     if (prefs.hud) {
-      if (!net && !this.site.indoor) {
+      if (!this.site.indoor && !me?.respawn) {
         const flow = prefs.airflow && !this.site.stillAir
         if (flow) this.flow.plot(g, this.site, a, cam, w, h, prefs.camera !== 'pilot')
         if ((flow || (a.f.kind === 'wing' && a.f.sailplane)) && s.mission?.mode === 'free') this.liftInstrument(a)
