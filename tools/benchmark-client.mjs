@@ -23,6 +23,8 @@ const summary = (a) => ({ p50: quantile(a, 0.5), p95: quantile(a, 0.95), max: qu
 const raf = () => new Promise(requestAnimationFrame)
 export async function benchmark({
   siteId,
+  fpv = false,
+  rollDps = 0,
   cycles,
   width,
   height,
@@ -37,7 +39,7 @@ export async function benchmark({
     quality: 'high',
     air: true,
     assist: true,
-    camera: 'chase',
+    camera: fpv ? 'fpv' : 'chase',
     hud: true,
     mode: 'free',
     fps: false,
@@ -132,12 +134,12 @@ export async function benchmark({
       game.aircraft.rotation.set(
         0.035 * Math.sin(t * 2),
         -0.18 * Math.sin(t * 1.33),
-        0.085 * Math.cos(2 * t),
+        0.085 * Math.cos(2 * t) - (rollDps * t * Math.PI) / 180,
         'YXZ',
       ),
     )
     s.vel.set(0, 0, place.indoor ? -6 : -17)
-    s.dyn.omega.setScalar(0)
+    s.dyn.omega.set(0, 0, (-rollDps * Math.PI) / 180)
     renderer.info.reset()
     const now = performance.now()
     if (tick === 0) first = now
@@ -179,6 +181,8 @@ export async function benchmark({
   const { vendor, architecture, description, isFallbackAdapter } = device.adapterInfo
   const result = {
     site: siteId,
+    camera: prefs.camera,
+    rollDps,
     frame: frame.id,
     width,
     height,

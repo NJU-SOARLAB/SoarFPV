@@ -43,7 +43,7 @@ export const places: Locale[] = [
     sky: '#5fa2e2',
     haze: '#bfd1da',
     sun: '#fff3d7',
-    angle: [0.35, 0.84, -0.28],
+    angle: [0.91, 0.51, -0.26],
     vis: 135,
     half: 21,
     depth: 35,

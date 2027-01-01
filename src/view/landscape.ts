@@ -101,6 +101,19 @@ export class Resources {
   }
 }
 
+// Measured elevation of the brightest radiance in each equirectangular sky.
+// Preserve the horizon and zenith while placing the original disc on the
+// very same vector used by the shadow camera, water and screen optics.
+function skyLatitude(p: Locale, y: T.Node<'float'>) {
+  const from = ((p.night ? 13.89 : p.id === 'docks' ? 6.15 : p.id === 'canyon' ? 19.16 : 47.99) * Math.PI) / 180
+  const to = Math.atan2(p.angle[1], Math.hypot(p.angle[0], p.angle[2]))
+  const height = y.clamp(-1, 1).asin()
+  const falloff = smoothstep(0, to, height).mul(smoothstep(to, Math.PI / 2, height).oneMinus())
+  return height
+    .add(falloff.mul(from - to))
+    .div(Math.PI)
+    .add(0.5)
+}
 export function skyDome(p: Locale, assets: Resources) {
   const sunset = p.id === 'docks',
     night = !!p.night,
@@ -127,10 +140,18 @@ export function skyDome(p: Locale, assets: Resources) {
       .div(Math.PI * 2)
       .add(angle)
       .fract(),
-    dir.y.asin().div(Math.PI).add(0.5),
+    skyLatitude(p, dir.y),
   )
   const mat = new T.MeshBasicNodeMaterial({ side: T.BackSide, depthWrite: false, depthTest: false, fog: false })
-  mat.colorNode = mix(color(p.haze), texture(atlas, skyUV).rgb.mul(tint).min(9), smoothstep(-0.04, 0.114, dir.y))
+  const disk = dir.dot(vec3(...p.angle).normalize()).max(0)
+  const scattering = disk.pow(66).mul(0.075).add(disk.pow(630).mul(0.24)).add(disk.pow(22000).mul(5.5))
+  const radiance = texture(atlas, skyUV).rgb.mul(tint)
+  const skyLight = radiance.min(night ? 2.6 : 25).add(
+    color(p.sun)
+      .mul(scattering)
+      .mul(night ? 0.26 : 1),
+  )
+  mat.colorNode = mix(color(p.haze), skyLight, smoothstep(-0.04, 0.114, dir.y))
   const sky = new T.Mesh(new T.SphereGeometry(12, 32, 24), mat)
   sky.frustumCulled = false
   sky.renderOrder = -999
@@ -240,7 +261,7 @@ export function sea(site: Site, assets: Resources) {
       .div(Math.PI * 2)
       .add(offset)
       .fract(),
-    reflected.y.abs().asin().div(Math.PI).add(0.5),
+    skyLatitude(p, reflected.y.abs()),
   )
   const sky = texture(atlas, skyUV)
     .level(float(2.65))
@@ -256,7 +277,7 @@ export function sea(site: Site, assets: Resources) {
     .dot(vec3(...p.angle).normalize())
     .max(0)
     .pow(590)
-    .mul(port ? 5.1 : 3.4)
+    .mul(port ? 8.9 : 6.7)
   const waterSky = reflectedStructures(p, positionWorld, reflected, sky)
   const glitter = mix(base, waterSky, f).add(vec3(1, 0.87, 0.68).mul(light))
   const foam = smoothstep(0.19, 2.8, depth.add(w.z.mul(3.2)))

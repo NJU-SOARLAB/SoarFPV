@@ -1,3 +1,4 @@
+import { Music, cues, soundtrack } from './view/music'
 import { keyFor, keyText } from './sim/keys'
 import { tr, language, setLanguage, preferredLanguage, languageKey, type Language } from './ui/i18n'
 import { GpuError, AssetError } from './ui/errors'
@@ -36,6 +37,7 @@ let game: Game | undefined, studio: Studio | undefined, controlsPanel: ControlsP
 let pending = false,
   epoch = 0,
   audio: AudioContext | undefined
+let score: Music | undefined
 let modal = '',
   lastRound = -1,
   roomKey = ''
@@ -51,11 +53,13 @@ function modalBox(kind: string, name: string, body: string, close = true) {
   dialog.innerHTML = `<div class="dialog-header"><h2 id="dialog-title">${name}</h2>${close ? button('x', 'close', tr('关闭')) : ''}</div><div class="dialog-content">${body}</div>`
   if (!dialog.open) dialog.showModal()
   dialog.scrollTop = 0
+  syncScore()
 }
 function dismiss() {
   modal = ''
   controlsPanel = undefined
   dialog.close()
+  syncScore()
 }
 function missingRadio() {
   if (!game || input.device !== 'gamepad' || input.gp) return false
@@ -150,12 +154,13 @@ function render() {
   app.innerHTML =
     header(page, input) +
     (page === 'home'
-      ? home(f, p)
+      ? home(f, p, input)
       : page === 'fleet'
         ? hangar(current)
         : page === 'maps'
           ? maps(place)
           : online(mode, f, p, code))
+  syncScore()
   if (page === 'fleet') void setupStudio(id)
 }
 function navigate(dest: Page) {
@@ -288,10 +293,37 @@ net.onClose = () => {
   leave()
   notify(tr('对局连接已断开，请重新加入房间'))
 }
+function currentSong() {
+  if (!prefs.music || prefs.muted || prefs.musicVolume <= 0 || prefs.volume <= 0 || audio?.state !== 'running')
+    return
+  return score?.playing
+}
+function scoreBadge() {
+  const badge = $('[data-do=music]')
+  if (!badge) return
+  const playing = currentSong()
+  const text = score?.error ? tr('重新载入音乐') : playing ? cues[playing] : tr('播放音乐')
+  badge.setAttribute('aria-pressed', String(!!playing))
+  badge.title = playing ? tr('关闭音乐') : text
+  badge.setAttribute('aria-label', badge.title)
+  $('#score-title', badge).textContent = text
+}
+function syncScore() {
+  const cue = soundtrack(game ? (game.net?.state?.mode ?? game.mode) : undefined, prefs.track)
+  const volume = prefs.muted || !prefs.music || document.hidden ? 0 : (prefs.volume * prefs.musicVolume) / 10000
+  const ratio = !game ? 1.25 : modal ? 0.36 : game.aiming ? 0.47 : 0.57
+  if (audio?.state === 'running' && !score && volume > 0) score = new Music(audio, scoreBadge)
+  score?.update(cue, volume * ratio)
+  scoreBadge()
+}
 function getAudio() {
   try {
-    if (!audio) audio = new AudioContext({ latencyHint: 'interactive' })
-    if (audio.state === 'suspended') void audio.resume()
+    if (!audio) {
+      audio = new AudioContext({ latencyHint: 'interactive' })
+      audio.addEventListener('statechange', syncScore)
+    }
+    if (audio.state === 'suspended') void audio.resume().catch(() => {})
+    syncScore()
   } catch {
     /* Visual flight is still available without Web Audio. */
   }
@@ -373,6 +405,8 @@ async function start(action: 'go' | 'create' | 'join') {
     const g = (game = new Game(device, site, input, prefs.mode, multi ? net : undefined, ctx))
     device = undefined
     g.onMenu = showMenu
+    g.onVolume = syncScore
+    syncScore()
     g.onDeviceLost = () => {
       if (id !== epoch || game !== g) return
       // Drop the whole session, including any server input stream. Never
@@ -476,8 +510,21 @@ function action(key: string) {
     } else if (!modal) game.act(key as Action)
     return
   }
-  if (key === 'mute') {
+  if (key === 'music') {
+    const enabled = !!currentSong()
+    prefs.music = !enabled
+    if (!enabled) {
+      prefs.muted = false
+      if (prefs.musicVolume === 0) prefs.musicVolume = 48
+      if (prefs.volume === 0) prefs.volume = 40
+      score?.retry()
+      getAudio()
+    }
+    savePrefs()
+    render()
+  } else if (key === 'mute') {
     prefs.muted = !prefs.muted
+    if (!prefs.muted) getAudio()
     savePrefs()
     render()
   } else if (key === 'back') navigate(back)
@@ -534,7 +581,7 @@ document.addEventListener('click', (ev) => {
       .forEach((b) => b.setAttribute('aria-pressed', String(b === target)))
     savePrefs()
   }
-  if (d.choice === 'quality' || d.choice === 'camera') {
+  if (d.choice === 'quality' || d.choice === 'camera' || d.choice === 'sensor') {
     Object.assign(prefs, { [d.choice]: d.val })
     target
       .closest('.choices')!
@@ -549,14 +596,38 @@ document.addEventListener('input', (ev) => {
   if (el.id === 'alias') prefs.alias = el.value
   if (el.id === 'code') code = el.value.toUpperCase()
   if (modal !== 'settings') return
+  if (el.id === 'soundtrack' && (el.value === 'auto' || Object.hasOwn(cues, el.value))) {
+    prefs.track = el.value as typeof prefs.track
+    score?.retry()
+  }
   if (toggle && toggle in prefs) Object.assign(prefs, { [toggle]: el.checked })
   if (range && range in prefs) {
     Object.assign(prefs, { [range]: Number(el.value) })
-    if (range === 'volume') prefs.muted = false
+    if (range === 'volume' || range === 'musicVolume') prefs.muted = false
+    if (range === 'musicVolume' && prefs.musicVolume > 0) {
+      prefs.music = true
+      $<HTMLInputElement>('[data-toggle=music]').checked = true
+    }
     $('[data-value="' + range + '"]').textContent = el.value + suffix
   }
+  if (toggle === 'music' && prefs.music) prefs.muted = false
+  if (
+    (toggle === 'music' || range === 'volume' || range === 'musicVolume') &&
+    prefs.music &&
+    !prefs.muted &&
+    audio?.state !== 'running'
+  )
+    getAudio()
+  else syncScore()
   savePrefs()
 })
+function unlock(e: Event) {
+  if ((e.target as Element)?.closest?.('[data-do=music]')) return
+  if (audio?.state !== 'running' && !prefs.muted && prefs.music) getAudio()
+}
+document.addEventListener('pointerdown', unlock, { capture: true })
+document.addEventListener('keydown', unlock, { capture: true })
+document.addEventListener('touchend', unlock, { passive: true })
 document.addEventListener('keydown', (e) => {
   if (controlsPanel?.captureKey(e)) return
   if (e.repeat || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
@@ -577,13 +648,17 @@ document.addEventListener('keydown', (e) => {
     navigate(page === 'online' ? 'home' : back)
     return
   }
-  if (e.code === 'KeyH') action('help')
-  if (e.code === 'KeyX') action('full')
-  if (e.code === 'Enter' && !btn) {
+  const shortcut = keyFor(input.keymap, e.code)
+  if (btn && (e.code === 'Enter' || e.code === 'Space')) return
+  if (e.code === 'Enter' && (page === 'fleet' || page === 'maps')) {
     e.preventDefault()
-    if (page === 'home') action('go')
-    else if (page === 'fleet' || page === 'maps') action('select')
-  }
+    action('select')
+  } else if (shortcut === 'start' && page === 'home') {
+    e.preventDefault()
+    action('go')
+  } else if (shortcut === 'help') action('help')
+  else if (shortcut === 'fullscreen') action('full')
+  else if (shortcut === 'mute') action('mute')
 })
 function loseFocus() {
   if (game?.ready && !game.net && !game.paused && !modal) game.pause('pause')
@@ -613,11 +688,14 @@ window.addEventListener('storage', (e) => {
 window.addEventListener('blur', loseFocus)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) loseFocus()
+  syncScore()
 })
 document.addEventListener('fullscreenchange', () => {
   if (!game && !pending && !modal) render()
 })
 window.addEventListener('pagehide', () => {
+  score?.dispose()
+  score = undefined
   net.leave()
   game?.dispose()
   disposeStudio()
@@ -645,4 +723,8 @@ function poll(t: number) {
   requestAnimationFrame(poll)
 }
 render()
+const policy = (navigator as Navigator & { getAutoplayPolicy?: (kind: string) => string }).getAutoplayPolicy?.(
+  'audiocontext',
+)
+if ((navigator.userActivation?.hasBeenActive || policy === 'allowed') && prefs.music && !prefs.muted) getAudio()
 requestAnimationFrame(poll)

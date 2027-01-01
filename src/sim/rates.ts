@@ -83,6 +83,19 @@ export function throttleCurve(x: number, t: Tune) {
     span = d < 0 ? m : 1 - m
   return clamp(m + d * (1 + (t.throttleExpo / 100) * ((d / span) ** 2 - 1)))
 }
+// Match current thrust when a keyboard pilot switches from altitude assist
+// to manual throttle. Invert the monotone response only at mode transitions.
+export function throttlePosition(output: number, t: Tune) {
+  if (!t.throttleExpo || output <= 0 || output >= 1) return clamp(output)
+  let low = 0,
+    high = 1
+  for (let i = 0; i < 22; i++) {
+    const x = (low + high) * 0.5
+    if (throttleCurve(x, t) < output) low = x
+    else high = x
+  }
+  return (low + high) * 0.5
+}
 // Betaflight Actual Rates in degrees per second. Centre is the origin slope,
 // max is the full-stick setpoint. Expo only shapes the interval in between.
 export function actual(x: number, a: RateAxis) {

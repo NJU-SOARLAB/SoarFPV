@@ -1,3 +1,4 @@
+import { diagonalRadius, sensorPoint, sensorScale, type LensCamera } from './lens'
 import type { FrameQueue } from './frame-queue'
 import { ladder, projectTrack } from './navigation'
 import { climbText, packReading } from '../sim/telemetry'
@@ -174,8 +175,15 @@ export class Instruments {
     const step = this.small ? 30 : 10
     for (let angle = -80; angle <= 80; angle += 10) {
       if (angle % step !== 0) continue
-      const y = at(angle)
-      if (y === undefined || Math.abs(y) > this.h * 0.355) continue
+      const flatY = at(angle)
+      if (flatY === undefined) continue
+      const y =
+        flatY *
+        sensorScale(
+          (2 * Math.hypot(span * 0.66, flatY)) / Math.hypot(this.w, this.h),
+          (cam as LensCamera).lensAngle ?? 0,
+        )
+      if (Math.abs(y) > this.h * 0.355) continue
       for (const sign of [-1, 1]) {
         if (angle === 0) {
           this.line(span * sign, y, span * 0.51 * sign, y, white, 1.55)
@@ -244,7 +252,14 @@ export class Instruments {
     const g = this.g
     local.copy(pos).applyMatrix4(camera.matrixWorldInverse)
     const behind = local.z >= 0
-    const m = marker.copy(pos).project(camera)
+    const projected = marker.copy(pos).project(camera)
+    const angularScale = sensorScale(
+      diagonalRadius(projected.x, projected.y, camera.aspect),
+      (camera as LensCamera).lensAngle ?? 0,
+    )
+    const m = projected
+    m.x *= angularScale
+    m.y *= angularScale
     const w = this.w,
       h = this.h
     let x = m.x * w * 0.5,
@@ -273,7 +288,11 @@ export class Instruments {
       g.fill()
     } else {
       g.translate(x, y)
-      const px = clamp((radius * h) / (Math.max(0.02, -local.z) * Math.tan(0.5 * camera.fov * DEG) * 2), 9, 68)
+      const px = clamp(
+        (radius * h * angularScale) / (Math.max(0.02, -local.z) * Math.tan(0.5 * camera.fov * DEG) * 2),
+        9,
+        68,
+      )
       if (highlight) {
         this.line(-5, -px - 23, 0, -px - 16, colour, 2.6)
         this.line(5, -px - 23, 0, -px - 16, colour, 2.6)
@@ -520,7 +539,7 @@ export class Instruments {
     }
     if (s.aiming || (fpv && prefs.hud)) {
       const aim = forward.set(0, 0, -1).applyQuaternion(a.q)
-      const point = aim.multiplyScalar(100).add(p).project(cam)
+      const point = sensorPoint(aim.multiplyScalar(100).add(p).project(cam), cam)
       const cx = s.aiming ? (point.x + 1) * 0.5 * w : w * 0.5,
         cy = s.aiming ? (1 - point.y) * 0.5 * h : h * 0.5
       if (s.aiming) this.circle(cx, cy, 12, s.hit > 0 ? danger : white)

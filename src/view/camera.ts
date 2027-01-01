@@ -1,3 +1,4 @@
+import { lensAngle, renderFov } from './lens'
 import * as T from 'three'
 import { clamp, DEG, track, wrap } from '../sim/math'
 import { attitude } from '../sim/aero'
@@ -6,6 +7,7 @@ import type { Site } from '../world/site'
 import type { CameraMode, Prefs } from '../ui/common'
 
 export class Observer extends T.PerspectiveCamera {
+  lensAngle = 0
   private previous?: CameraMode
   private yaw = 0
   private elevation = 0
@@ -45,6 +47,7 @@ export class Observer extends T.PerspectiveCamera {
   follow(flight: Flight, dt: number, config: Prefs, aiming: boolean) {
     const { pos, q, f } = flight
     const { camera, fov, tilt } = config
+    this.lensAngle = camera === 'fpv' ? lensAngle(fov, config.fisheye) : 0
     const snap = this.previous !== camera
     this.previous = camera
     const size = f.kind === 'quad' ? f.span + f.prop * 0.0254 : f.span
@@ -65,7 +68,7 @@ export class Observer extends T.PerspectiveCamera {
       this.quaternion.copy(q).multiply(this.tilt)
       // Keep horizontal FOV on wide FPV goggles without exploding vertical
       // FOV on a portrait display.
-      this.fov = clamp((2 * Math.atan(Math.tan(fov * 0.5 * DEG) / Math.max(1.18, this.aspect))) / DEG, 39, 99)
+      this.fov = renderFov(fov, this.aspect, this.lensAngle)
     } else if (camera === 'chase') {
       const { pitch, heading, roll } = attitude(q)
       const a = snap ? 1 : 1 - Math.exp(-dt / 0.089)

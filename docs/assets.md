@@ -10,7 +10,22 @@ The project is distributed under [GPL-3.0-only](../LICENSE) with the third-party
 
 - [Blender workshop](../tools/workshop.py) builds MICA 3, VOLT 5, ATLAS 7 and the yellow S 25 E forklift in millimetres. [Structures](../tools/structures.py) builds the airport hangar and pallet racks. [Village and maintenance](../tools/village.py) builds the alpine lodge, red barn and tooling bench. Exported GLBs use metres, right-handed axes and +Y up.
 - [Moving models](../src/view/models) provide the propellers, rotors, control surfaces, fixed wings and helicopters. [Gates](../src/view/gates.ts), the [built environment](../src/view/airfield.ts), [city facades](../src/view/facades.ts) and [water](../src/view/landscape.ts) use original geometry, materials and shaders.
-- [EngineSound](../src/view/sound.ts) builds the live audio graph from oscillators, filtered noise, stereo panning and short reflections. It uses no songs or sampled engines.
+- [EngineSound](../src/view/sound.ts) builds the live audio graph from oscillators, filtered noise, stereo panning and short reflections. All motor sounds are synthesized in real time.
+
+<a id="music"></a>
+
+### 原创音乐 · Soundtrack
+
+这四段无歌词配乐使用 OpenAI Sound 为 SoarFPV 原创生成，经过剪辑、对拍、首尾交叉淡化和响度调整，随项目按 GPL-3.0-only 发布。游戏只从站内读取成品，不需要在线音乐服务或 API 密钥。
+
+The four original instrumentals were generated for SoarFPV using OpenAI Sound. Each was edited into a beat-aligned loop with a crossfade, levelled near −18 LUFS with peak headroom and encoded as 48 kHz stereo MP3 at 160 kb/s. The tracks are distributed with the project under GPL-3.0-only. [Music](../src/view/music.ts) decodes the selected cue, keeps the lobby buffer for the return flight and fades between cues.
+
+| Cue | Used during | Approximate loop |
+| --- | --- | --- |
+| [Apron Lights](../public/music/apron.mp3) | Lobby and aircraft selection | 75 s |
+| [Thermals](../public/music/thermals.mp3) | Free flight and training | 78 s |
+| [Late Apex](../public/music/apex.mp3) | Time trial and online racing | 71 s |
+| [Vector Shift](../public/music/vector.mp3) | Target practice and air battle | 66 s |
 
 ## 地形 · Terrain
 

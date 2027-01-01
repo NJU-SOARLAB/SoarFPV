@@ -20,7 +20,7 @@ export class Stage extends T.Scene {
   readonly sky?: ReturnType<typeof skyDome>
   readonly water?: ReturnType<typeof sea>
   private sunGrid: SunGrid
-  private sun = new T.DirectionalLight()
+  readonly sun = new T.DirectionalLight()
   private readonly origin = new T.Vector3()
   private readonly frustum = new T.Frustum()
   private readonly projection = new T.Matrix4()
@@ -36,7 +36,7 @@ export class Stage extends T.Scene {
     this.background = new T.Color(p.haze)
     this.fog = new T.FogExp2(p.haze, (p.indoor ? 0.94 : 1.69) / p.vis)
     const day = !p.night
-    const fill = p.id === 'garage' ? 0.77 : p.indoor ? 0.94 : p.night ? 1.03 : 1.56
+    const fill = p.id === 'garage' ? 0.54 : p.indoor ? 0.87 : p.night ? 0.83 : p.id === 'docks' ? 0.94 : 1.23
     this.add(
       new T.HemisphereLight(
         day ? '#d9eaff' : '#a2baff',
@@ -45,7 +45,18 @@ export class Stage extends T.Scene {
       ),
     )
     this.sun.color.set(p.sun)
-    this.sun.intensity = p.id === 'garage' ? 0.66 : p.night ? 0.62 : p.indoor ? 1.41 : 2.64
+    this.sun.intensity =
+      p.id === 'garage'
+        ? 0.45
+        : p.night
+          ? 0.58
+          : p.indoor
+            ? quality === 'low'
+              ? 1.4
+              : 5.1
+            : p.id === 'docks'
+              ? 2.78
+              : 3.35
     this.direction
       .set(...p.angle)
       .normalize()
@@ -67,7 +78,7 @@ export class Stage extends T.Scene {
         for (const z of [-19, 13]) {
           const lamp = new T.PointLight(
             p.id === 'garage' ? (x < 0 ? '#04d9ff' : '#ff337a') : '#ffebc3',
-            p.id === 'garage' ? 108 : 190,
+            p.id === 'garage' ? 137 : 248,
             22,
             1.75,
           )
@@ -97,6 +108,39 @@ export class Stage extends T.Scene {
     }
     this.decor.finish()
     this.add(this.decor)
+  }
+  probe(renderer: FlightRenderer) {
+    if (!this.sky) {
+      this.environmentIntensity = this.site.place.night ? 0.36 : 0.62
+      return environment(renderer)
+    }
+    // Bake a reflection probe from the exact sky shader, preserving the sun
+    // position and colour. A dark ground hemisphere stops the horizon from
+    // lighting the undersides of models like a second sky.
+    const probe = new T.Scene()
+    const sky = this.sky.clone()
+    sky.position.setScalar(0)
+    const shade = this.site.place.night
+      ? '#111828'
+      : this.site.place.id === 'canyon'
+        ? '#935439'
+        : this.site.place.id === 'docks'
+          ? '#48424c'
+          : '#536052'
+    const floor = new T.Mesh(new T.PlaneGeometry(28, 28), new T.MeshBasicMaterial({ color: shade }))
+    floor.rotation.x = -Math.PI / 2
+    floor.position.y = -0.48
+    probe.add(sky, floor)
+    const pmrem = new T.PMREMGenerator(renderer)
+    try {
+      this.environmentIntensity = this.site.place.night ? 0.57 : 0.79
+      return pmrem.fromScene(probe, 0.025)
+    } finally {
+      pmrem.dispose()
+      floor.geometry.dispose()
+      floor.material.dispose()
+      probe.clear()
+    }
   }
   // Batch transforms are immutable. Instance buffers, wind-deformed
   // vertices, turbine pivots and the active aircraft still update normally.
@@ -190,9 +234,8 @@ export async function preview(canvas: HTMLCanvasElement, site: Site) {
   await renderer.prepare()
   renderer.setSize(960, 540, false)
   const scene = new Stage(site, 'high', site.indoor)
-  const probe = environment(renderer)
+  const probe = scene.probe(renderer)
   scene.environment = probe.texture
-  scene.environmentIntensity = site.place.night ? 0.43 : 0.81
   const camera = new T.PerspectiveCamera(site.indoor ? 67 : 61, 960 / 540, 0.12, 8200)
   const [origin, look] = locations[site.place.id]
   camera.position.set(...origin)

@@ -74,9 +74,16 @@ export function switchLevel(gp: Source, m: Switches, k: Command, old?: number) {
 export class SwitchBank {
   private levels = new Map<Command, number>()
   private active = false
+  private pendingDisarm = false
+  // Pausing cancels new actions but keeps the previous physical ARM level.
+  // If it drops in a menu, the first live poll must honour that release.
+  suspend() {
+    this.active = false
+  }
   clear() {
     this.levels.clear()
-    this.active = false
+    this.pendingDisarm = false
+    this.suspend()
   }
   held(k: Command) {
     return this.levels.get(k) === 1
@@ -88,17 +95,21 @@ export class SwitchBank {
       const before = this.levels.get(k)
       const value = switchLevel(gp, m, k, before)
       this.levels.set(k, value)
+      const kind = m.operation[k] ?? 'press'
+      if (k === 'arm' && kind === 'latch' && before === 1 && value !== 1) this.pendingDisarm = true
       if (!enabled) {
         if (before !== undefined && before !== 1 && value === 1 && (k === 'reset' || k === 'pause')) send(k)
         continue
       }
-      const kind = m.operation[k] ?? 'press'
+      if (k === 'arm' && this.pendingDisarm) {
+        this.pendingDisarm = false
+        send('disarm')
+      }
       if (!initial && value === before) continue
       if (k === 'assist' && kind !== 'press' && (m.aux[k] || m.buttons[k] >= 0)) {
         send(value === 1 ? 'acro' : value === 0 && kind === 'three' ? 'horizon' : 'angle')
       } else if (k === 'arm' && kind === 'latch' && (m.aux[k] || m.buttons[k] >= 0)) {
         if (!initial && value === 1 && before !== 1) send('armOn')
-        if (!initial && before === 1 && value !== 1) send('disarm')
       } else if (!initial && value === 1 && before !== 1) send(k)
       if (!this.active) break // Reset or a menu invalidated this sample.
     }

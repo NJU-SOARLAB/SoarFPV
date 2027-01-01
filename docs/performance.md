@@ -18,10 +18,12 @@ Run the benchmark in another terminal.
 SITES="hangar field sierra docks garage canyon islands metro"
 FRAMES=240 VERIFY=1 TRACE=1 OUTPUT=bench.json npm run bench -- $SITES
 UNPACED=1 FRAMES=300 VERIFY=1 TRACE=1 OUTPUT=unpaced.json npm run bench -- $SITES
+CAMERA=fpv ROLL_DPS=540 WIDTH=1600 HEIGHT=900 UNPACED=1 SAMPLE_EVERY=4 FRAMES=220 OUTPUT=roll.json npm run bench -- hangar field docks
 ```
 
 - The default viewport is 1920 × 1080 at DPR 1. Use `WIDTH`, `HEIGHT`, `FRAMES`, `URL` and `CHROME` to override the profile. The URL must point to the development server so the harness can import the same TypeScript modules.
 - On a controlled Linux test host with a working hardware Vulkan ICD, `SOAR_GPU=vulkan` enables the headless test configuration. These are test process flags. The application does not set browser flags. Check the recorded vendor and `isFallbackAdapter` before comparing runs. GPU timestamps require adapter support.
+- The optional FPV replay rotates the aircraft at the requested degrees per second and passes the corresponding body velocity to the shutter model. The regular benchmark defaults to the chase view with no added roll. Use the same camera, resolution and speed for a comparison.
 - The first 60 frames warm pipelines and textures. A deterministic trajectory overrides the test pose each frame. The normal simulation, chase camera, OSD and WebGPU passes still run. This benchmark measures rendering and UI with local simulation, excluding initial load, sound, human input and multiplayer latency.
 - `fps` counts render callbacks per elapsed second. **completedFps** includes the final wait for the GPU queue. Neither is a physical monitor counter. `frameMs` reports intervals, `cpuMs` the synchronous game loop and `gpuMs` the sampled GPU pass span. These overlap. Never add them or turn a single subsystem's rate into display FPS. The default GPU sample interval is six frames, adjustable with `SAMPLE_EVERY`. Zero disables timestamp queries.
 - `UNPACED=1` asks the Chromium test process to disable its frame-rate limiter and GPU vsync. The compositor, driver or virtual GPU can still pace frames. The tool still waits for work to finish. `TRACE=1` retains individual samples. The fixed 120 Hz physics clock has no bearing on monitor refresh.

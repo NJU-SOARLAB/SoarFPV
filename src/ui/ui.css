@@ -836,6 +836,7 @@ dialog {
   max-width: calc(100% - 24px);
   width: 520px;
   max-height: min(92dvh, 970px);
+  scroll-padding-top: 76px;
   padding: 0;
   scrollbar-width: thin;
   scrollbar-color: #ffffff32 transparent;
@@ -1834,5 +1835,103 @@ summary {
   }
   :lang(en) .topbar nav button {
     font-size: 12px;
+  }
+}
+
+.track-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  color: #d8e0e6;
+  margin: 12px 0;
+  gap: 12px;
+}
+.track-select select {
+  min-width: 44%;
+  font-size: 13px;
+}
+.score-switch {
+  position: absolute;
+  top: clamp(18px, 3.4dvh, 38px);
+  right: var(--pad);
+  gap: 10px;
+  background: #071015a6;
+  backdrop-filter: blur(10px);
+  border: 1px solid #ffffff37;
+  border-radius: 8px;
+  height: 36px;
+  padding: 0 14px;
+  font-size: 12px;
+  color: #f5fcfc;
+  letter-spacing: 0.025em;
+}
+.score-switch:hover {
+  border-color: var(--acid);
+}
+.equalizer {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 18px;
+  color: var(--acid);
+}
+.equalizer i {
+  display: block;
+  height: 7px;
+  width: 2px;
+  background: currentColor;
+  border-radius: 2px;
+}
+.equalizer i:nth-child(2n) {
+  height: 13px;
+  animation-delay: -0.5s;
+}
+.equalizer i:nth-child(3) {
+  height: 17px;
+  animation-delay: -0.2s;
+}
+.equalizer i:nth-child(4) {
+  animation-delay: -0.35s;
+}
+.score-switch[aria-pressed='true'] i {
+  animation-name: bars;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-duration: 0.5s;
+}
+@keyframes bars {
+  0% {
+    transform: scaleY(0.35);
+  }
+  40% {
+    transform: scaleY(0.85);
+  }
+  65% {
+    transform: scaleY(0.57);
+  }
+  100% {
+    transform: scaleY(1.15);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .score-switch[aria-pressed='true'] i {
+    animation: none;
+  }
+}
+@media (max-width: 770px) {
+  .score-switch {
+    top: 16px;
+    right: auto;
+    left: var(--pad);
+    height: 32px;
+    font-size: 11px;
+    padding-inline: 10px;
+  }
+}
+@media (max-height: 480px) and (min-width: 771px) {
+  .score-switch {
+    top: 11px;
+    height: 29px;
   }
 }

@@ -1,3 +1,5 @@
+import type { Cue } from '../view/music'
+import type { Sensor } from '../view/lens'
 import { loadTune, type Tune } from '../sim/rates'
 import { tr, isEnglish } from './i18n'
 import {
@@ -192,11 +194,20 @@ export type Prefs = {
   horizon: boolean
   air: boolean
   camera: CameraMode
+  shutter: number
+  fisheye: number
+  sensor: Sensor
+  glow: number
+  flare: number
+  exposure: number
   fov: number
   tilt: number | null
   quality: Quality
   wind: number
   windDirection: number
+  music: boolean
+  track: Cue | 'auto'
+  musicVolume: number
   volume: number
   muted: boolean
   ghost: boolean
@@ -213,11 +224,20 @@ const defaults: Prefs = {
   horizon: false,
   air: false,
   camera: 'fpv',
-  fov: 98,
+  shutter: 18,
+  fisheye: 60,
+  sensor: 'digital',
+  glow: 65,
+  flare: 55,
+  exposure: 0,
+  fov: 106,
   tilt: null,
   quality: 'high',
   wind: 0,
   windDirection: 65,
+  music: true,
+  track: 'auto',
+  musicVolume: 48,
   volume: 40,
   muted: false,
   ghost: true,

@@ -47,6 +47,10 @@ The FPV camera uses the aircraft attitude and a configurable mount tilt. The cha
 
 The cyan flight path marker projects the ground-relative velocity as a direction through the FPV camera. Below 0.6 m/s or out of frame the symbol disappears. Battery readings solve P = I (Vₒ꜀ − IR) with an illustrative open-circuit voltage curve and a pack-size resistance estimate. They do not feed back into the energy integrator. See [telemetry](../src/sim/telemetry.ts) and [instrument tests](../tests/telemetry.test.ts).
 
+[镜头模型](../src/view/lens.ts)用同一径向函数来回映射渲染画面和仪表坐标。半径按屏幕半对角线归一化，调整鱼眼强度时补偿画幅中心线的水平视场。准星、目标和航迹标记随光线移动，文字在成像后单独绘制。[画面处理](../src/view/optics.ts)在 HDR 空间中计算高光扩散、眩光和色差，遮挡测试使用场景深度和亮度。快门拖影估算相机平移和转动造成的光流，不模拟每个独立物体的快门运动。
+
+The FPV lens maps output radius *r* to perspective radius *tan(r θ) / tan(θ)*. The OSD uses the inverse mapping for projected points. Both radii use the half-diagonal in physical pixels. A zero lens angle gives identity. The sensor effects approximate the image characteristics of a camera and analog link. They do not model RF propagation or encode a video signal. See [projection tests](../tests/lens.test.ts).
+
 [Web Audio](../src/view/sound.ts) follows actual simulated motor states. A blade passage tone is RPM × blade count ÷ 60. Separate voices add shaft orders, turbulence, wind and collective-dependent blade slap. The ground listener applies a bounded radial Doppler shift. Stereo shot direction comes from the listener transform. Startup, gear contact, flap movement, gate passage, hits and warnings have independent envelopes. Run `npm run audio-check` against the dev server to render and check nine short signal sweeps in an OfflineAudioContext.
 
 ## 阅读与验证 · References and validation

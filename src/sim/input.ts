@@ -233,6 +233,7 @@ export class Inputs {
   }
 
   choose(gp: Gamepad) {
+    if (this.device !== 'gamepad' || gp.index !== this.lastId || deviceKey(gp) !== this.code) this.bank.clear()
     this.gp = gp
     this.lastId = gp.index
     this.code = deviceKey(gp)
@@ -246,10 +247,11 @@ export class Inputs {
     this.touchFire = false
     this.touch.roll = this.touch.yaw = this.touch.pitch = 0
     this.firing = false
-    this.bank.clear()
+    this.bank.suspend()
   }
   reset(frame: Frame, air: boolean, assist: boolean) {
     this.clear()
+    this.bank.clear()
     this.hover = air
     Object.assign(this.stick, air ? neutral(frame) : cold(), {
       assist,

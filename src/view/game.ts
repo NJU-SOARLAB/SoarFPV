@@ -1,4 +1,4 @@
-import { flightMode, tuneSticks, type FlightMode, type Tune } from '../sim/rates'
+import { flightMode, throttlePosition, tuneSticks, type FlightMode, type Tune } from '../sim/rates'
 import { tuneFor } from '../ui/common'
 import { tr } from '../ui/i18n'
 import * as T from 'three/webgpu'
@@ -17,7 +17,7 @@ import { colours } from '../ui/lobby'
 import { Aircraft } from './models'
 import { Stage } from './scene'
 import { opticalPass } from './optics'
-import { disposeTree, environment } from './studio'
+import { disposeTree } from './studio'
 import { Observer } from './camera'
 import { Feedback } from './feedback'
 import { flightShell, instrumentText, translateFlightShell } from './flight-ui'
@@ -63,6 +63,7 @@ export class Game {
   private readonly sightline = new T.Vector3()
   private first = true
   private frameHandle = 0
+  onVolume: () => void = () => {}
   onMenu: (menu: Menu) => void = () => {}
   onDeviceLost: () => void = () => {}
 
@@ -82,7 +83,6 @@ export class Game {
     this.canvas = $<HTMLCanvasElement>('#view')
     this.renderer = new FlightRenderer(device, this.canvas, prefs.quality)
     this.scene = new Stage(site, prefs.quality, site.activeCourse)
-    this.scene.environmentIntensity = site.place.night ? 0.43 : 0.81
     this.camera = new Observer(site, this.canvas)
     this.hud = new Instruments($<HTMLCanvasElement>('#hud'), site)
     this.aircraft = new Aircraft(site.frame, net?.me ? colours[net.me.slot] : site.frame.paint)
@@ -124,20 +124,18 @@ export class Game {
     if (this.disposed) return
     this.scene.freezeScenery()
     progress?.(tr('编译 WebGPU 着色器'))
-    this.environment = environment(this.renderer)
+    this.environment = this.scene.probe(this.renderer)
     this.scene.environment = this.environment.texture
     this.camera.follow(this.ship, 0, prefs, this.aiming)
     this.scene.update(this.camera, 0)
     this.scene.cull(this.renderer)
     await this.renderer.compileAsync(this.scene, this.camera)
     if (this.disposed) return
-    if (this.scene.quality === 'high') {
-      progress?.(tr('准备首帧和飞行仪表'))
-      this.lens = opticalPass(this.renderer, this.scene, this.camera)
-      this.lens.render()
-      await this.renderer.device.queue.onSubmittedWorkDone()
-      if (this.disposed) return
-    }
+    progress?.(tr('准备首帧和飞行仪表'))
+    this.lens = opticalPass(this.renderer, this.scene, this.camera)
+    this.lens.render(this.ship)
+    await this.renderer.device.queue.onSubmittedWorkDone()
+    if (this.disposed) return
     this.ready = true
     this.controls.enabled = !this.paused
     this.frameHandle = requestAnimationFrame(this.loop)
@@ -236,7 +234,8 @@ export class Game {
   }
   private syncMode(mode: FlightMode) {
     const { f, dyn } = this.ship
-    const manual = f.kind === 'quad' ? (dyn.rotor - 0.076) / 0.924 : (dyn.collective + 0.55) / 1.55
+    const output = f.kind === 'quad' ? (dyn.rotor - 0.076) / 0.924 : (dyn.collective + 0.55) / 1.55
+    const manual = throttlePosition(output, this.tuning)
     this.controls.setMode(mode, f.kind !== 'wing' && !dyn.onGround, manual)
     if (
       mode !== 'angle' &&
@@ -357,6 +356,7 @@ export class Game {
         break
       case 'mute':
         prefs.muted = !prefs.muted
+        this.onVolume()
         notify(prefs.muted ? tr('已静音') : tr('已开启声音'), 1.2)
         break
       case 'hud':
@@ -563,7 +563,7 @@ export class Game {
     this.last = now
     this.fly(dt)
     this.scene.cull(this.renderer)
-    if (this.lens) this.lens.render()
+    if (this.lens) this.lens.render(this.ship)
     else this.renderer.render(this.scene, this.camera)
     this.frames.submit(this.renderer.device.queue, now, prefs.fps)
     this.hud.draw({

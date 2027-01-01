@@ -88,11 +88,19 @@ Pair Bluetooth devices with the operating system or connect a USB controller. A 
 
 ### Radio switches and Acro
 
-Open **Controls**. Click a key to reassign it. Used keys swap places. On a transmitter, route your switches to USB joystick outputs. Calibrate the primary sticks first, then use **Buttons & AUX → Learn** on Arm and Assist. Choose a button, a positive or negative AUX axis, a two-position latch or a three-position mode switch. Only axes and buttons exposed by the OS are available. A high ARM switch at connection will not start the motors. Lower the switch and throttle before arming. Online rooms arm automatically.
+Open **Controls**. Click a key to reassign it. Used keys swap places. On a transmitter, route your switches to USB joystick outputs. Calibrate the primary sticks first, then use **Buttons & AUX → Learn** on Arm and Assist. Choose a button, a positive or negative AUX axis, a two-position latch or a three-position mode switch. Only axes and buttons exposed by the OS are available. A high ARM switch at connection will not start the motors. Lower the switch and throttle before arming. Dropping a latched ARM switch while paused disarms the aircraft on resume. Online rooms arm automatically.
 
 Press **M** to toggle assist, **2** for Horizon or **3** for Acro. In Acro the sticks command body rates. Release to hold attitude, manage throttle manually and press **1** to recover to Angle. Try a VOLT 5 roll at altitude with left Shift and an arrow key. The on-screen buttons show your active bindings.
 
 **Sticks & rates** saves settings per airframe. Set travel and stick expo before adjusting Actual Rates center sensitivity, max rate and expo on each axis. The graph shows the combined target, distinct from the physical response of the motors. Set stick expo to zero when your transmitter already shapes the signal. Throttle mid and expo apply to manual throttle. Fixed wings use direct surfaces. See [EdgeTX inputs](https://manual.edgetx.org/bw-radios/model-select/inputs-mixes-and-outputs/inputs), [Betaflight AUX](https://betaflight.com/docs/wiki/app/auxiliary-tab) and [Actual Rates](https://betaflight.com/docs/wiki/guides/current/Rate-Calculator).
+
+### Camera and soundtrack
+
+Open **P → Flight settings** to adjust the camera and mix in flight. Select a graphics quality level in the lobby.
+
+- **Digital HD** starts at 106° horizontal field of view and 60% fisheye with subtle edge fringing. **Analog** adds line jitter, scan lines, noise and chroma delay. For a rectilinear view choose **Clean** and set Fisheye to zero. Chase and ground cameras stay rectilinear.
+- Fly toward the sunset between the dock cranes to see the sun flare disappear behind steelwork. Watch the light through the hangar windows or the garage strips reflected on the concrete. Adjust exposure, bloom and flare separately. On Ultra, shutter blur follows angular velocity and motion past nearby surfaces. Set it to zero for a crisp roll. The OSD stays sharp.
+- Four [original loops](docs/assets.md#music) cover the menu, training and free flight, racing, and combat. Your browser may [wait for a click or keypress](https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Autoplay). Toggle music in the lobby or change its volume under Sound. Select a track under **Sound → Music track** or leave it on **By activity**. The mix drops in flight to keep motors and alerts audible. **V** mutes everything.
 
 ## Activities
 

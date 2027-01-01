@@ -1,5 +1,6 @@
 dialog[data-kind='controls'] {
   width: 690px;
+  scroll-padding-block: 76px 70px;
 }
 .control-tabs,
 .rate-stage,

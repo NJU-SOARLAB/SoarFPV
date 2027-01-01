@@ -1,9 +1,54 @@
 import { stayRadius } from '../world/stays'
-import * as T from 'three'
+import * as T from 'three/webgpu'
+import { cameraPosition, positionWorld, texture, float, wgslFn } from 'three/tsl'
 import { streets } from './streets'
 import { random } from '../sim/math'
 import type { Scenery } from './props'
 
+// Evaluate the virtual ceiling strip reflected by a rough patch of concrete.
+// A single periodic grid models all 45 emitters without another scene render.
+const lampImage = wgslFn<T.Node[]>(`
+fn lightGrid(p:vec3f,eye:vec3f,tex:vec3f,car:f32)->vec3f{
+  let ray=normalize(p-eye);
+  let n=normalize(vec3f(.068*(tex.x-.5),1.,.068*(tex.y-.5)));
+  let r=reflect(ray,n);
+  let lampPos=p.xz+r.xz*mix(10.44,3.82,car)/max(.04,r.y);
+  let spacing=mix(vec2f(8.,7.7),vec2f(9.,9.24),car);
+  let grid=lampPos/spacing;
+  let cell=round(grid);
+  let local=abs(grid-cell)*spacing;
+  let inside=step(abs(cell.x),2.)*step(abs(cell.y),4.);
+  let blur=mix(1.55,1.18,car)+abs(tex.x-.5)*2.8;
+  let distance=max(local-vec2f(.2,1.55),vec2f(0.))/blur;
+  let tubes=exp(-1.28*dot(distance,distance))*inside;
+  let f=.033+.967*pow(1.-clamp(-ray.y,0.,1.),4.);
+  let lampTint=mix(vec3f(1.,.889,.687),vec3f(.62,.84,1.),car);
+  let bright=tubes*lampTint*mix(.22,.29,car)*(.15+f)*(.32+.85*tex.y);
+  let tint=mix(vec3f(.014,.19,.3),vec3f(.33,.017,.083),smoothstep(-.1,.1,r.x));
+  let edges=exp(-abs(abs(lampPos.x)-26.)*.54)*step(abs(lampPos.y),42.);
+  return (bright+tint*edges*f*car)*smoothstep(.025,.11,r.y);
+}`)
+
+// Only the shadow camera sees these masks. Their openings match the glazed
+// wall, including the steel mullions already in the colour pass.
+function skylights(s: Scenery, w: number, d: number, h: number) {
+  const segments: number[][] = []
+  const strip = (y: number, z: number, height: number, width: number) =>
+    segments.push([w, y, z, 0.14, height, width])
+  strip(3.575, 0, 7.15, d * 2)
+  strip((10.45 + h) / 2, 0, h - 10.45, d * 2)
+  for (let i = -3; i < 3; i++) strip(8.8, (i + 0.5) * 8.2, 3.3, 2.6)
+  const outer = 3 * 8.2 + 2.8
+  for (const side of [-1, 1]) strip(8.8, (side * (outer + d)) / 2, 3.3, d - outer)
+  segments.push([0, h + 0.025, 0, 2 * w, 0.08, 2 * d], [0, h / 2, -d - 0.04, 2 * w, h, 0.08])
+  const masks = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial(), segments.length)
+  masks.layers.set(1)
+  masks.castShadow = true
+  segments.forEach(([x, y, z, width, height, depth], i) =>
+    masks.setMatrixAt(i, new T.Matrix4().makeScale(width, height, depth).setPosition(x, y, z)),
+  )
+  s.add(masks)
+}
 function panel(
   s: Scenery,
   tex: string,
@@ -18,7 +63,7 @@ function panel(
   repeat = 6,
 ) {
   const map = s.resources.texture(tex)
-  const mat = new T.MeshStandardMaterial({ map, color, roughness: 0.79, side: T.DoubleSide })
+  const mat = new T.MeshStandardNodeMaterial({ map, color, roughness: 0.79, side: T.DoubleSide })
   if (
     s.quality !== 'low' &&
     ['metal_plate', 'hangar_concrete_floor', 'concrete_wall_004', 'corrugated_iron_02', 'asphalt_02'].includes(tex)
@@ -28,6 +73,14 @@ function panel(
     mat.roughnessMap = s.resources.texture(tex + '-rough')
     mat.roughness = tex === 'hangar_concrete_floor' ? 0.68 : 1
     mat.metalness = tex === 'metal_plate' || tex === 'corrugated_iron_02' ? 0.53 : 0.04
+    if (s.site.indoor && tex === 'hangar_concrete_floor') {
+      mat.emissiveNode = lampImage(
+        positionWorld,
+        cameraPosition,
+        texture(mat.normalMap).rgb,
+        float(s.site.place.id === 'garage' ? 1 : 0),
+      ) as T.Node<'vec3'>
+    }
   }
   // Put repeats in geometry. Cloning a map before the image arrives can
   // leave a blank panel and duplicates mip chains on some backends.
@@ -128,6 +181,7 @@ export function airfield(s: Scenery) {
       h = p.ceiling
     const cool = car ? '#27d4ee' : '#d3fa34',
       warm = car ? '#ff4f8d' : yellow
+    if (!car && s.quality !== 'low') skylights(s, w, d, h)
     panel(s, 'hangar_concrete_floor', car ? '#8994aa' : '#dbdee4', 2 * w, d * 2, 0, 0, 0, -Math.PI / 2, 0, 9)
     panel(
       s,

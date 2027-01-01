@@ -3,7 +3,7 @@ import test from 'node:test'
 import { defaultMap, validate } from '../src/sim/input'
 import { assignKey, defaultKeys, keyFor, type Action } from '../src/sim/keys'
 import { switchLevel, SwitchBank, SwitchLearn, assignSource, sourceLabel } from '../src/sim/switches'
-import { actual, travel, throttleCurve, preset, tuneSticks, validTune } from '../src/sim/rates'
+import { actual, travel, throttleCurve, throttlePosition, preset, tuneSticks, validTune } from '../src/sim/rates'
 import { fleet } from '../src/sim/fleet'
 import { cold } from '../src/sim/aero'
 import { Flight, level, type Airspace, STEP } from '../src/sim/flight'
@@ -54,6 +54,35 @@ test('a two-position latch needs an edge and tolerates switch jitter, including 
   assert.equal(got.at(-1), 'acro')
   assert.equal(got.filter((k) => k === 'armOn').length, 1)
 })
+test('a latch released in the pause menu disarms on resume, even if raised again', () => {
+  const m = defaultMap(0),
+    pad = { buttons: [], axes: [0, 1, 0, 0, -1] }
+  assignSource(m, 'arm', -1, { axis: 4, reverse: false })
+  const b = new SwitchBank(),
+    got: Action[] = []
+  const step = (value: number, on = true) => {
+    pad.axes[4] = value
+    b.sample(pad, m, on, (q) => got.push(q))
+  }
+  step(-1)
+  step(1)
+  b.suspend()
+  step(-1, false)
+  step(1, false)
+  assert.deepEqual(got, ['armOn'])
+  b.suspend()
+  step(1)
+  step(1)
+  assert.deepEqual(got, ['armOn', 'disarm'])
+  // A disconnect can leave a gap with no disabled samples.
+  b.suspend()
+  step(-1)
+  step(1)
+  assert.deepEqual(got, ['armOn', 'disarm', 'disarm', 'armOn'])
+  b.clear()
+  step(-1)
+  assert.equal(got.at(-1), 'armOn')
+})
 test('learn ignores primary axes, spikes and held buttons, then takes the selected AUX direction', () => {
   const pad = { buttons: [{ pressed: true, value: 1, touched: true }], axes: [0, 1, 0, 0, 1, 0] }
   const l = new SwitchLearn(pad, 'assist', new Set([0, 1, 2, 3]))
@@ -99,6 +128,17 @@ test('Actual Rates centre slope, endpoint, intermediate value and radio expo rem
   assert.ok(validTune(t))
   t.roll.center = 810
   assert.ok(!validTune(t))
+})
+test('keyboard handoff to manual throttle preserves current power with expo', () => {
+  const t = preset(fleet[0])
+  for (const mid of [10, 36, 50, 90])
+    for (const throttleExpo of [0, 38, 95]) {
+      Object.assign(t, { mid, throttleExpo })
+      for (let i = 0; i <= 100; i++) {
+        const output = i / 100
+        assert.ok(Math.abs(throttleCurve(throttlePosition(output, t), t) - output) < 0.000001)
+      }
+    }
 })
 test('disarm interrupts automatic checks and spin-up without an implicit restart', () => {
   const a = new Flight(fleet[0], flat)

@@ -1,3 +1,4 @@
+import { sensorPoint } from './lens'
 import type { PerspectiveCamera, Vector3 } from 'three'
 import { DEG } from '../sim/math'
 
@@ -7,7 +8,7 @@ export function projectTrack(velocity: Vector3, camera: PerspectiveCamera, point
   if (velocity.lengthSq() < 0.36) return false
   point.copy(velocity).transformDirection(camera.matrixWorldInverse)
   if (point.z >= -0.01) return false
-  point.applyMatrix4(camera.projectionMatrix)
+  sensorPoint(point.applyMatrix4(camera.projectionMatrix), camera)
   return Math.abs(point.x) < 0.76 && Math.abs(point.y) < 0.72
 }
 

@@ -102,7 +102,10 @@ export class Scenery extends T.Group {
     this.materials.set('lit', new T.MeshLambertMaterial())
     this.materials.set(
       'shine',
-      new T.MeshBasicMaterial({ toneMapped: false, color: new T.Color().setScalar(site.indoor ? 4.1 : 2.65) }),
+      new T.MeshBasicMaterial({
+        toneMapped: false,
+        color: new T.Color().setScalar(site.place.id === 'garage' ? 6.7 : site.indoor ? 6.1 : 3.55),
+      }),
     )
     this.materials.set('shadow', shadow())
     for (let i = 0; i < site.props.length; i++) {

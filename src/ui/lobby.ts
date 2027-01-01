@@ -1,3 +1,4 @@
+import { cues } from '../view/music'
 import { flightMode } from '../sim/rates'
 import { keyActions, keyLabels, keyText } from '../sim/keys'
 import { tr, isEnglish, language } from './i18n'
@@ -56,7 +57,7 @@ export function setupCards(f: Frame, p: Locale, online = false) {
     <button class="setup location" data-do="maps">${img(p.id)}<span class="eyebrow">${tr('飞行场地')}</span><b>${tr(p.name)}</b><small>${subtitle(p)}</small>${icon('open', 16)}</button>
     ${online ? '' : `<button class="setup conditions" data-do="options"><span class="eyebrow">${tr('飞行设置')}</span><b>${prefs.assist ? tr('自稳') : flightMode(prefs, f) === 'horizon' ? 'HORIZON' : f.kind === 'quad' ? 'ACRO' : tr('手动')} · ${prefs.camera === 'fpv' ? 'FPV' : tr(views[prefs.camera])}</b><small>${prefs.mode === 'free' ? (prefs.air ? tr('空中起飞') : tr('冷启动')) : prefs.mode === 'school' ? tr('冷启动') : tr('空中起飞')}　${!p.indoor && prefs.wind ? prefs.wind + ' m/s' : tr('无风')}</small>${icon('open', 16)}</button>`}`
 }
-export function home(f: Frame, p: Locale) {
+export function home(f: Frame, p: Locale, controls: Inputs) {
   const mode = prefs.mode
   const record = saved<RecordBook | null>(scoreKey(mode, p.id, f.id), null)
   return `<div class="landing">
@@ -71,14 +72,15 @@ export function home(f: Frame, p: Locale) {
           .join('')}</div>
         <div class="mode-desc">${record ? icon('trophy', 16) + tr(' 个人最佳　') + fmtTime(record.best) : tr(modes[mode].desc)}</div>
       </div>
-      <button class="link-room" data-do="online">${icon('users', 17)} ${tr('加入房间')} ${icon('right', 15)}</button>
+      <button class="score-switch" data-do="music" aria-pressed="false"><span class="equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="score-title">${tr('播放音乐')}</span></button>
+      <button class="link-room"  data-do="online">${icon('users', 17)} ${tr('加入房间')} ${icon('right', 15)}</button>
     </section>
     <section class="preflight" aria-label="${tr('本次飞行')}">
       ${setupCards(f, p)}
-      <button class="launch" data-do="go">${icon('navigate', 30)}<b>${tr('开始飞行')}</b><kbd>↵</kbd></button>
+      <button class="launch" data-do="go">${icon('navigate', 30)}<b>${tr('开始飞行')}</b><kbd>${controls.keymap.start === 'Enter' ? '↵' : esc(keyText(controls.keymap.start))}</kbd></button>
     </section>
     <footer class="bottombar">
-      <button data-do="help">${icon('keyboard', 16)} ${tr('操作指南')} <kbd>H</kbd></button>
+      <button data-do="help">${icon('keyboard', 16)} ${tr('操作指南')} <kbd>${esc(keyText(controls.keymap.help))}</kbd></button>
       <button data-do="controls">${icon('sliders', 15)} ${tr('键位与遥控器')}</button>
       <button data-do="tune">${icon('activity', 15)} ${tr('摇杆与角速度')}</button>
       ${import.meta.env.MODE === 'pages' ? `<a class="lab-link" href="${isEnglish() ? '/open-source/' : '/zh/open-source/'}">SOARLAB ${icon('open', 14)}</a>` : ''}
@@ -144,6 +146,10 @@ export function settings(f: Frame, p: Locale, inGame = false) {
     ${choices<string>('flight', flightMode(prefs, f), f.kind === 'quad' ? { angle: tr('自稳'), horizon: 'Horizon', acro: 'Acro' } : { angle: tr('自稳'), acro: tr('手动') })}
     <button class="secondary wide tuning-link" data-do="tune">${icon('activity', 17)} ${tr('摇杆与角速度')}</button>
     ${!inGame && prefs.mode === 'free' ? toggle('air', tr('直接在空中开始'), prefs.air, tr('关闭时从地面完成冷启动')) : ''}
+    <h3>${tr('FPV 镜头')}</h3>
+    ${choices('sensor', prefs.sensor, { clean: '清晰', digital: '数字高清', analog: '模拟图传' })}
+    ${slider('fisheye', tr('鱼眼强度'), prefs.fisheye, 0, 100, '%')}
+    ${prefs.quality === 'high' || !inGame ? slider('shutter', tr('快门拖影 · 极高画质'), prefs.shutter, 0, 100, '%') : ''}
     ${slider('fov', tr('FPV 水平视场角'), prefs.fov, 70, 135, '°')}
     ${slider('tilt', tr('FPV 相机上仰角'), prefs.tilt ?? f.tilt, -12, 55, '°')}
     ${
@@ -154,8 +160,21 @@ export function settings(f: Frame, p: Locale, inGame = false) {
       ${toggle('ghost', tr('个人最佳影子'), prefs.ghost, tr('穿门计时中显示同场地、同机型的最佳航迹'))}`
         : ''
     }
+    <h3>${tr('光影与后期')}</h3>
+    ${slider('exposure', tr('曝光补偿'), prefs.exposure, -1.5, 1.5, ' EV', 0.1)}
+    ${prefs.quality === 'low' && inGame ? '' : slider('glow', tr('高光辉光'), prefs.glow, 0, 100, '%')}
+    ${p.indoor ? '' : slider('flare', tr('太阳眩光'), prefs.flare, 0, 100, '%')}
     ${toggle('fps', tr('显示帧率'), prefs.fps, tr('宽屏同时显示最近 120 帧的间隔曲线和 P95 耗时'))}
-    ${slider('volume', tr('音量'), prefs.volume, 0, 100, '%')}
+    <h3>${tr('声音')}</h3>
+    ${slider('volume', tr('主音量'), prefs.volume, 0, 100, '%')}
+    ${toggle('music', tr('背景音乐'), prefs.music, tr('飞行时降低配乐音量，保留动力和告警声'))}
+    <label class="track-select">${tr('配乐选择')}<select id="soundtrack">${Object.entries({
+      auto: tr('跟随场景'),
+      ...cues,
+    })
+      .map(([key, name]) => `<option value="${key}" ${prefs.track === key ? 'selected' : ''}>${name}</option>`)
+      .join('')}</select></label>
+    ${slider('musicVolume', tr('音乐音量'), prefs.musicVolume, 0, 100, '%')}
   </div>`
 }
 export function manual(input: Inputs) {
@@ -179,7 +198,7 @@ export function manual(input: Inputs) {
     ${key('Esc', tr('暂停 / 菜单'))}
   </div>
   <h3>${tr('手柄与触屏')}</h3>
-  <p>${tr('默认美国手。左杆控制油门和偏航，右杆控制俯仰和横滚。先在系统里连接蓝牙或 USB 设备，按一下按键，再到“手柄标定”选择设备。弹簧回中手柄在解锁前请持续拉低左杆。')}</p>
+  <p>${tr('默认美国手。左杆控制油门和偏航，右杆控制俯仰和横滚。连接蓝牙或 USB 设备后，动一下摇杆或按键，在“控制器与标定”里选中设备。打开“按键与开关”，点“识别”后拨动开关。解锁时把油门拉到底，再把 ARM 从低位拨到高位。')}</p>
   <p>${tr('穿门时，黄绿色是当前门，青色是下一门。打靶和对战沿机头方向发射，准星会根据相机上仰角偏移。线上菜单不会暂停其他人的对局。')}</p>
   </div>`
 }
