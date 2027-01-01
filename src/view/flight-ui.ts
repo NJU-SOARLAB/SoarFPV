@@ -18,8 +18,8 @@ export function flightShell() {
      <button class="viewbtn" data-do="view" aria-label="${tr('切换视角')}">${icon('video')}<span id="cam"></span><kbd id="cam-key"></kbd></button>
      ${button('restart', 'reset', tr('复位'))}${button('help', 'help', tr('操作指南'))}${button('pause', 'pause', tr('暂停与设置'))}
     </div>
-    <div id="startup" class="in-game" aria-live="polite"></div>
     <div id="flight-note" class="in-game"></div>
+    <div id="startup" class="in-game" aria-live="polite"></div>
     <div id="signal" class="in-game"></div>
     <div id="stats" class="in-game"></div>
     <div id="mechanics" class="in-game" hidden></div>
@@ -183,7 +183,7 @@ export function instrumentText(a: Flight, control: Inputs, mission?: Mission, ne
     </div>`
     put(
       '#flight-note',
-      `<div class="training-card"><div class="training-title"><strong>${mission.index + 1}/${mission.total}</strong> ${switchKey} ${tr(mission.hint)}</div>${metrics}</div>`,
+      `<div class="training-card${mission.hoverTarget ? ' hover-target' : ''}"><div class="training-title"><strong>${mission.index + 1}/${mission.total}</strong> ${switchKey} ${tr(mission.hint)}</div>${metrics}</div>`,
     )
     return
   }

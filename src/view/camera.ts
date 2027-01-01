@@ -14,6 +14,7 @@ export class Observer extends T.PerspectiveCamera {
   private elevation = 0
   private bank = 0
   private gimbal = 0
+  private extraBoom = 0
   private offset = new T.Vector3()
   private goal = new T.Vector3()
   private upAxis = new T.Vector3(0, 1, 0)
@@ -46,7 +47,7 @@ export class Observer extends T.PerspectiveCamera {
     this.previous = undefined
     this.freeX = this.freeY = 0
   }
-  follow(flight: Flight, dt: number, config: Prefs, aiming: boolean) {
+  follow(flight: Flight, dt: number, config: Prefs, aiming: boolean, target?: T.Vector3) {
     const { pos, q, f } = flight
     const { camera, fov, tilt } = config
     const rig = f.kind === 'quad' ? f.cameraRig : undefined
@@ -107,17 +108,37 @@ export class Observer extends T.PerspectiveCamera {
         this.freeY = track(this.freeY, 0, dt, 0.15)
       }
       const headingView = this.yaw + this.freeX
-      const dist = size * (this.site.indoor ? 3.58 : 3.01)
+      const boom = size * (this.site.indoor ? 3.58 : 3.01)
+      // During a hover exercise back away just enough to see both the
+      // aircraft and the target. Preserve the pilot's heading and bank,
+      // respect a manual orbit, and keep using the obstacle check below.
+      let extra = 0
+      if (target && !this.holding) {
+        const dx = target.x - pos.x,
+          dz = target.z - pos.z,
+          height = target.y - pos.y
+        const along = dx * Math.sin(headingView) - dz * Math.cos(headingView)
+        const lateral = dx * Math.cos(headingView) + dz * Math.sin(headingView)
+        // At 54° vertical FOV reserve roughly a third of the frame for
+        // vertical error, with room above for the lesson and heading.
+        const fit =
+          Math.max(height * 2.94, -height * 3.6, (Math.abs(lateral) * 2.65) / Math.max(0.55, this.aspect)) -
+          0.46 * Math.max(0, along)
+        const limit = this.site.indoor ? 4.65 : clamp(size * 30, 9, 34.5)
+        extra = Math.max(0, Math.min(limit, fit) - boom)
+      }
+      this.extraBoom = snap ? extra : track(this.extraBoom, extra, dt, 0.29)
+      const dist = boom + this.extraBoom
       const el = 0.236 - this.elevation + this.freeY
       this.offset.set(-Math.sin(headingView) * Math.cos(el), Math.sin(el), Math.cos(headingView) * Math.cos(el))
       this.position.copy(pos).addScaledVector(this.offset, dist)
       this.position.y = Math.max(this.position.y, surfaceHeight(this.site, this.position.x, this.position.z) + 0.11)
       // Pull the camera forward when a post or wall is between it and the craft.
       for (let i = 0; i < 9 && this.site.collision(pos, this.position, 0.035); i++) this.position.lerp(pos, 0.22)
-      this.goal.copy(pos).addScaledVector(this.upAxis, dist * 0.104)
+      this.goal.copy(pos).addScaledVector(this.upAxis, dist * 0.104 + this.extraBoom * 0.031)
       this.lookAt(this.goal)
       this.rotateZ(-this.bank)
-      this.fov = 54
+      this.fov = 54 + (this.aspect < 1 ? (9 * this.extraBoom) / dist : 0)
     } else {
       this.position.copy(this.groundStation)
       this.lookAt(pos)

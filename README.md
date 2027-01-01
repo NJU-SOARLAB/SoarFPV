@@ -101,7 +101,7 @@ Pair Bluetooth devices with the operating system or connect a USB controller. A 
 
 Radio calibration starts with zero deadband and zero expo. With a non-centering throttle the input stage uses only endpoints, centers and axis reversal. Spring gamepads can opt into trim. Per-aircraft curves are separate.
 
-Training shows range, horizontal error and signed vertical error. A drop line connects the target to its ground mark. The cyan winged flight path marker projects ground velocity (GS) or wind-relative velocity (AS). A chevron marks travel outside the frame. AFT indicates motion behind the camera.
+Training shows range, horizontal error and signed vertical error. A plumb line marks the point directly below the blue sphere. Chase view pulls back to frame both the aircraft and the target. A dashed line connects the aircraft to the centre and turns green when the hold timer is running. The cyan winged flight path marker projects ground velocity (GS) or wind-relative velocity (AS). A chevron marks travel outside the frame. AFT indicates motion behind the camera.
 
 ### Aircraft controls
 

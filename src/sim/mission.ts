@@ -201,6 +201,11 @@ export class Mission {
   get task() {
     return this.tasks[this.index]
   }
+  get hoverTarget() {
+    const task = this.task
+    if (this.mode !== 'school' || !task || task.land) return
+    if (this.site.frame.kind !== 'wing' || task.stage === 'rise') return task
+  }
   get guidance() {
     const task = this.task
     if (!task || this.mode !== 'school') return

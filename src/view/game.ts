@@ -1,3 +1,4 @@
+import { hoverBeacon } from './hover'
 import {
   flightMode,
   collectivePosition,
@@ -141,7 +142,7 @@ export class Game {
     if (this.disposed) return
     this.scene.freezeScenery()
     progress?.(tr('编译 WebGPU 着色器'))
-    this.camera.follow(this.ship, 0, prefs, this.aiming)
+    this.camera.follow(this.ship, 0, prefs, this.aiming, this.mission?.hoverTarget?.goal)
     this.scene.update(this.camera, 0)
     this.scene.cull(this.renderer)
     this.lens = opticalPass(this.renderer, this.scene, this.camera, prefs.upscale, prefs.temporal)
@@ -242,6 +243,10 @@ export class Game {
     if (this.mode === 'school' && this.mission.task) {
       const t = this.mission.task,
         r = t.radius
+      if (this.mission.hoverTarget) {
+        this.goals.add(hoverBeacon(t, surfaceHeight(this.site, t.goal.x, t.goal.z) + 0.012))
+        return
+      }
       const ring = new T.Mesh(
         new T.TorusGeometry(r, r * 0.023, 8, 56),
         new T.MeshBasicMaterial({ color: navColour, toneMapped: false }),
@@ -257,35 +262,6 @@ export class Game {
       )
       glow.position.copy(ring.position)
       this.goals.add(ring, glow)
-      if (verticalTarget && !t.land && t.stage !== 'brake') {
-        // Intersecting hoops locate the actual training volume. A plumb
-        // line and concentric floor mark show the target's footprint.
-        const base = surfaceHeight(this.site, t.goal.x, t.goal.z) + 0.009
-        const hoopMaterial = new T.MeshBasicMaterial({
-          color: navColour,
-          transparent: true,
-          opacity: 0.6,
-          depthWrite: false,
-        })
-        const makeHoop = (radius: number, height: number, width: number) => {
-          const item = new T.Mesh(new T.TorusGeometry(radius, width, 6, 64), hoopMaterial)
-          item.position.set(t.goal.x, height, t.goal.z)
-          this.goals.add(item)
-          return item
-        }
-        makeHoop(r, t.goal.y, r * 0.009)
-        makeHoop(r, t.goal.y, r * 0.009).rotation.y = Math.PI / 2
-        makeHoop(r, base, 0.008).rotation.x = Math.PI / 2
-        makeHoop(r * 0.32, base, 0.007).rotation.x = Math.PI / 2
-        const center = new T.Mesh(new T.SphereGeometry(0.068, 16, 8), ring.material)
-        center.position.copy(t.goal)
-        this.goals.add(center)
-        for (let y = base + 0.07; y < t.goal.y - 0.1; y += 0.3) {
-          const stem = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, 0.15, 5), ring.material)
-          stem.position.set(t.goal.x, y, t.goal.z)
-          this.goals.add(stem)
-        }
-      }
     }
   }
   translate() {
@@ -622,7 +598,7 @@ export class Game {
       this.camera.reset()
       this.lastView = prefs.camera
     }
-    this.camera.follow(a, dt, prefs, this.aiming)
+    this.camera.follow(a, dt, prefs, this.aiming, this.mission?.hoverTarget?.goal)
     this.aircraft.position.copy(a.pos)
     this.aircraft.quaternion.copy(a.q)
     this.aircraft.visible = (prefs.camera !== 'fpv' || a.f.kind !== 'quad') && !this.net?.me?.respawn

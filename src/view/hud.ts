@@ -1,3 +1,4 @@
+import { beadRadius } from './hover'
 import { diagonalRadius, sensorPoint, sensorScale, type LensCamera } from './lens'
 import type { FrameQueue } from './frame-queue'
 import { ladder, flightPathRay, toBodyHorizontal } from './navigation'
@@ -298,6 +299,7 @@ export class Instruments {
     colour: string,
     radius: number,
     highlight = true,
+    guide?: Flight,
   ) {
     const g = this.g
     local.copy(pos).applyMatrix4(camera.matrixWorldInverse)
@@ -344,14 +346,43 @@ export class Instruments {
         9,
         68,
       )
+      if (guide && prefs.camera !== 'fpv' && prefs.hud) {
+        // The canvas origin is now the bead. Start just outside its rim
+        // and stop before the projected fuselage. Use the aircraft's real
+        // centre, which moves off the crosshair in chase and ground views.
+        const q = trackPoint.copy(guide.pos).applyMatrix4(camera.matrixWorldInverse)
+        if (q.z < -camera.near) {
+          const size = (guide.f.span * h * camera.projectionMatrix.elements[5]) / (-4 * q.z)
+          q.applyMatrix4(camera.projectionMatrix)
+          const dx = q.x * w * 0.5 - x,
+            dy = -q.y * h * 0.5 - y
+          const span = Math.hypot(dx, dy)
+          const start = px + 4,
+            end = span - clamp(size, 9, 122)
+          if (end > start + 14 && Math.abs(q.x) < 1 && Math.abs(q.y) < 1) {
+            g.save()
+            g.rotate(Math.atan2(dy, dx))
+            g.setLineDash([6, 5])
+            this.line(start, 0, end, 0, '#04111ecc', 3.5)
+            this.line(start, 0, end, 0, colour, 1.55)
+            g.restore()
+          }
+        }
+      }
       if (highlight) {
         this.line(-5, -px - 23, 0, -px - 16, colour, 2.6)
         this.line(5, -px - 23, 0, -px - 16, colour, 2.6)
         const width = label.length * 7.3 + 22
         // Keep the range readout clear of the reticle on final approach.
         const offset = Math.abs(x) < width * 0.58 && Math.abs(y - px - 36) < 30 ? -y - 45 : -px - 36
-        this.rect(-width * 0.5, offset - 10, width, 20, '#081216ce', 4)
-        this.txt(label, 0, offset, 12, colour)
+        // Just after lift-off the target can sit below the lesson panel.
+        // Move its tag to the side instead of hiding it behind the panel.
+        const side = guide && Math.abs(x) < 243 && h * 0.5 + y + offset < 176 && w > 340
+        const leftPanel = h > 480 && h <= 810 && w > 770
+        const tx = side ? (!leftPanel && x - px - width - 12 > -w * 0.44 ? -1 : 1) * (px + width * 0.5 + 12) : 0
+        const ty = side ? 0 : offset
+        this.rect(tx - width * 0.5, ty - 10, width, 20, '#081216ce', 4)
+        this.txt(label, tx, ty, 12, colour)
       } else {
         this.circle(0, 0, px, colour, 1.4)
         this.txt(label, 0, -px - 12, 11, colour)
@@ -607,14 +638,23 @@ export class Instruments {
       s.mission?.objective ?? (net?.state?.mode === 'race' && me ? this.site.gates[me.next]?.center : undefined)
     if (goal) {
       const school = s.mission?.mode === 'school'
+      const hover = s.mission?.hoverTarget
       const n = s.mission?.index ?? me?.next ?? 0
       const dist = school ? p.distanceTo(goal).toFixed(1) : Math.round(p.distanceTo(goal))
       this.tag(
         cam,
         goal,
         (n + 1).toString().padStart(2, '0') + '  ·  ' + dist + ' m',
-        school ? cyan : lime,
-        school ? s.mission!.task.radius : s.mission?.mode === 'target' ? 1 : (this.site.gates[n]?.radius ?? 1),
+        school && !(hover && s.mission!.hold > 0) ? cyan : lime,
+        hover
+          ? beadRadius
+          : school
+            ? s.mission!.task.radius
+            : s.mission?.mode === 'target'
+              ? 1
+              : (this.site.gates[n]?.radius ?? 1),
+        true,
+        hover ? a : undefined,
       )
     }
     for (const player of net?.state?.players ?? []) {
