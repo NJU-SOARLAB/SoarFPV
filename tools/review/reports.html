@@ -1,0 +1,1004 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" href="data:," />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>SoarFPV • Flight reports</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b1317;
+        --panel: #101e23;
+        --edge: #2f444c;
+        --muted: #a3b8bd;
+        --fg: #edf5f7;
+        --a: #c7f97b;
+        --b: #74d5f9;
+        --hot: #ffb47d;
+        --num: ui-monospace, 'Cascadia Code', monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        font-family:
+          Inter,
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          'Microsoft YaHei',
+          sans-serif;
+        color: var(--fg);
+        font-size: 14px;
+        line-height: 1.55;
+        letter-spacing: 0.002em;
+      }
+      main {
+        max-width: 1232px;
+        margin: 0 auto;
+        padding: 0 clamp(14px, 3.3vw, 45px) 36px;
+      }
+      header,
+      .tools,
+      .line,
+      .bar,
+      .switch {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      header,
+      .tools,
+      .line,
+      .bar {
+        justify-content: space-between;
+      }
+      header {
+        border-bottom: 1px solid var(--edge);
+        padding: 17px 0;
+      }
+      .logo {
+        font-size: 19px;
+        font-weight: 780;
+        letter-spacing: -0.04em;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      svg {
+        fill: var(--a);
+        width: 30px;
+      }
+      header small {
+        margin-right: auto;
+      }
+      button,
+      select,
+      .pick {
+        font: inherit;
+        color: inherit;
+        background: #1e3037;
+        border: 1px solid var(--edge);
+        border-radius: 7px;
+        min-height: 38px;
+        cursor: pointer;
+        padding: 7px 13px;
+      }
+      button:hover,
+      .pick:hover,
+      select:hover {
+        background: #28414a;
+      }
+      button:focus-visible,
+      select:focus-visible,
+      .pick:focus-within,
+      input:focus-visible {
+        outline: 2px solid var(--a);
+        outline-offset: 3px;
+      }
+      #lang {
+        padding: 5px 11px;
+        background: none;
+      }
+      small,
+      p,
+      .faint {
+        color: var(--muted);
+      }
+      small {
+        font-size: 12.5px;
+      }
+      p {
+        margin: 7px 0;
+      }
+      h1 {
+        font-size: clamp(23px, 3vw, 32px);
+        font-weight: 690;
+        line-height: 1.2;
+        letter-spacing: -0.035em;
+        margin: 0 0 6px;
+      }
+      .tools {
+        padding: 21px 0 15px;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      h2 {
+        font-size: 16px;
+        letter-spacing: 0.005em;
+        margin: 0;
+      }
+      .switch {
+        flex-wrap: wrap;
+        gap: 8px;
+        color: var(--muted);
+      }
+      select {
+        color: var(--fg);
+        max-width: 196px;
+      }
+      #notes {
+        padding: 13px 16px;
+        border-left: 2px solid var(--b);
+        background: #122128;
+        border-radius: 0 7px 7px 0;
+        color: var(--muted);
+        margin-bottom: 16px;
+      }
+      #sheets {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+      article {
+        min-width: 0;
+        --t: var(--a);
+        background: var(--panel);
+        border: 1px solid var(--edge);
+        border-radius: 14px;
+        padding: 18px;
+        position: relative;
+      }
+      article + article {
+        --t: var(--b);
+      }
+      article.over {
+        border-style: dashed;
+        border-color: var(--t);
+      }
+      article .line {
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .letter {
+        font-family: var(--num);
+        display: inline-block;
+        color: #07212a;
+        background: var(--t);
+        text-align: center;
+        padding: 2px 8px;
+        font-size: 14px;
+        border-radius: 5px;
+      }
+      .name {
+        flex: 1 1 70px;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-right: auto;
+        max-width: calc(100% - 40px);
+        font-size: 13px;
+      }
+      .slots {
+        display: flex;
+        gap: 7px;
+        flex-wrap: wrap;
+      }
+      .pick {
+        position: relative;
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+        gap: 4px;
+        overflow: hidden;
+      }
+      input[type='file'] {
+        width: 1px;
+        height: 1px;
+        position: absolute;
+        opacity: 0;
+        left: -1px;
+      }
+      .empty {
+        margin: 18px 0 0;
+        min-height: 244px;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        border: 1px dashed var(--edge);
+        border-radius: 10px;
+        padding: 12px;
+      }
+      .empty .symbol {
+        width: 64px;
+        margin: 0 auto 12px;
+        color: var(--t);
+      }
+      .empty h2 {
+        margin: 5px;
+      }
+      .empty small {
+        word-break: break-word;
+      }
+      .error {
+        color: var(--hot);
+        margin-top: 7px;
+        word-break: break-word;
+      }
+      .error:empty {
+        margin: 0;
+      }
+      .summary {
+        padding: 13px 0 10px;
+        border-top: 1px solid var(--edge);
+        margin-top: 14px;
+      }
+      .summary h2 {
+        font-size: 19px;
+        margin: 3px 0 2px;
+      }
+      .summary small {
+        display: block;
+        word-break: break-word;
+      }
+      .metrics {
+        display: grid;
+        grid-template-columns: 1.1fr 1fr 1fr;
+        gap: 7px;
+        padding: 12px 0 9px;
+      }
+      .metrics span {
+        display: block;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .metrics b {
+        display: block;
+        font: 610 clamp(19px, 2.55vw, 30px)/1.35 var(--num);
+        letter-spacing: -0.05em;
+      }
+      .metrics div:first-child b {
+        color: var(--t);
+      }
+      .plot {
+        position: relative;
+        margin: 0;
+        min-width: 0;
+      }
+      .plot canvas {
+        display: block;
+        height: 180px;
+        width: 100%;
+      }
+      .plot input {
+        margin: 0;
+        width: 100%;
+        accent-color: var(--t);
+      }
+      .bar {
+        gap: 6px;
+        flex-wrap: wrap;
+        color: var(--muted);
+        font: 12px/1.5 var(--num);
+      }
+      .bar output {
+        color: var(--fg);
+      }
+      dl {
+        display: grid;
+        grid-template-columns: auto auto;
+        gap: 6px 8px;
+        margin: 15px 0 0;
+        border-top: 1px solid var(--edge);
+        padding-top: 12px;
+        font-size: 13px;
+      }
+      dt {
+        color: var(--muted);
+        align-self: start;
+      }
+      dd {
+        margin: 0;
+        text-align: right;
+        font: 13px/1.55 var(--num);
+        overflow-wrap: anywhere;
+      }
+      #difference {
+        margin-top: 17px;
+      }
+      #difference:not(:empty) {
+        padding: 14px;
+        background: #19292e;
+        border-radius: 9px;
+      }
+      #difference b {
+        margin-right: 12px;
+      }
+      footer {
+        margin-top: 22px;
+        border-top: 1px solid var(--edge);
+        padding-top: 16px;
+      }
+      footer p {
+        font-size: 13px;
+      }
+      footer h2 {
+        font-size: 15px;
+      }
+      #explain {
+        margin-top: 14px;
+      }
+      @media (max-width: 860px) {
+        #sheets {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 14px;
+        }
+        article {
+          padding: 15px;
+        }
+        .empty {
+          min-height: 145px;
+        }
+        .empty .symbol {
+          width: 48px;
+          margin: 0 auto 6px;
+        }
+        .tools {
+          display: block;
+        }
+        .switch {
+          margin-top: 10px;
+        }
+        .metrics b {
+          font-size: 25px;
+        }
+        header {
+          padding: 11px 0;
+          gap: 6px;
+        }
+        header small {
+          font-size: 12px;
+        }
+      }
+      @media (max-width: 510px) {
+        .line:has(.slots button) .slots {
+          flex-basis: 100%;
+        }
+        .metrics b {
+          font-size: 22px;
+        }
+        .metrics span {
+          font-size: 11.8px;
+        }
+        .plot canvas {
+          height: 151px;
+        }
+        .summary h2 {
+          font-size: 18px;
+        }
+        body {
+          font-size: 13px;
+        }
+        button,
+        select,
+        .pick {
+          padding: 6px 10px;
+        }
+        header small {
+          display: none;
+        }
+        #notes {
+          padding: 10px 12px;
+        }
+        .tools {
+          padding: 15px 0 12px;
+        }
+        .logo {
+          font-size: 17px;
+        }
+        .empty {
+          min-height: 137px;
+        }
+        .bar {
+          font-size: 11px;
+        }
+      }
+      @media (max-width: 359px) {
+        article {
+          padding: 12px;
+        }
+        #sheets {
+          gap: 10px;
+        }
+        .metrics b {
+          font-size: 19px;
+        }
+        .metrics span {
+          font-size: 11px;
+        }
+        dl,
+        dd {
+          font-size: 12px;
+        }
+        .name {
+          max-width: calc(100% - 40px);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="logo">
+          <svg viewBox="0 0 48 36" aria-hidden="true">
+            <path d="m1 14 45-13-18 34-5-12 13-14-17 11z" />
+            <path d="M3 22l13 1-7 9z" /></svg
+          >SoarFPV
+        </div>
+        <small id="local"></small><button id="lang"></button>
+      </header>
+      <div class="tools">
+        <div>
+          <h1 id="heading"></h1>
+          <small id="line2"></small>
+        </div>
+        <div class="switch">
+          <label for="goal" id="target"></label
+          ><select id="goal"></select
+          ><button id="scale"></button>
+        </div>
+      </div>
+      <div id="notes"></div>
+      <div id="sheets">
+        <article></article>
+        <article></article>
+      </div>
+      <div id="difference" aria-live="polite"></div>
+      <footer>
+        <h2 id="key"></h2>
+        <p id="method"></p>
+        <p id="explain"></p>
+        <p id="privacy"></p>
+      </footer>
+    </main>
+    <script>
+      'use strict'
+      const el = (tag, text, cl) => {
+        const e = document.createElement(tag)
+        if (text != null) e.textContent = text
+        if (cl) e.className = cl
+        return e
+      }
+      const by = (id) => document.getElementById(id),
+        put = (id, t) => (by(id).textContent = t)
+      let full = false,
+        zh = navigator.language.toLowerCase().startsWith('zh')
+      const L = (c, e) => (zh ? c : e),
+        values = [null, null],
+        panels = [...document.querySelectorAll('article')],
+        goal = by('goal')
+      const nameMap = {
+        spark5: 'VOLT 5',
+        whoop3: 'MICA 3',
+        atlas7: 'ATLAS 7',
+        trainer: 'SCOUT 1200',
+        vector: 'VECTOR 80',
+        turbine: 'STRIX T85',
+        pattern: 'PRISM F3A',
+        zen550: 'ZEN 550',
+        zen700: 'ZEN 700',
+        aura3s: 'AURA 3S',
+        omninxt: 'OmniNxt',
+        rift580: 'RIFT 580',
+        zmo: 'ZMO VTOL',
+      }
+      const sceneMap = {
+        hangar: ['零号机库', 'Hangar Zero'],
+        field: ['云溪航校', 'Green Valley'],
+        garage: ['地下三层', 'Neon Circuit'],
+        sierra: ['霜落山谷', 'Sierra Highline'],
+        docks: ['临港日落', 'Port Meridian'],
+        islands: ['离岛风场', 'Tidal Reach'],
+        canyon: ['赤岩峡谷', 'Red Mesa'],
+        metro: ['星港夜航', 'Night Grid'],
+      }
+      const site = (v) => (Object.hasOwn(sceneMap, v) ? L(...sceneMap[v]) : v)
+      const air = (v) => (Object.hasOwn(nameMap, v) ? nameMap[v] : v),
+        good = (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0
+      const label = (s) => typeof s === 'string' && s.length <= 80 && s.length > 0
+      const count = (n) => good(n) && Number.isSafeInteger(n),
+        dim = (p) => p && count(p.width) && count(p.height) && p.width * p.height > 0
+      const validWindow = (w) =>
+        w &&
+        count(w.count) &&
+        w.count > 0 &&
+        w.count <= 3600 &&
+        Array.isArray(w.intervalsMs) &&
+        w.intervalsMs.length === w.count &&
+        w.intervalsMs.every((ms) => good(ms) && ms > 0 && ms < 86400000) &&
+        [w.fps, w.durationMs, w.p50Ms, w.p95Ms, w.maxMs].every(good) &&
+        w.durationMs > 0 &&
+        w.p50Ms <= w.p95Ms &&
+        w.p95Ms <= w.maxMs
+      const valid = (r) =>
+        r &&
+        r.schema === 'soarfpv.performance.v1' &&
+        [r.scene, r.aircraft, r.quality].every(label) &&
+        (r.desktop || r.xr) &&
+        (!r.desktop ||
+          (dim(r.desktop.output) &&
+            validWindow(r.desktop.window) &&
+            count(r.desktop.samples) &&
+            (r.desktop.lastRenderSize == null || label(r.desktop.lastRenderSize)) &&
+            [r.desktop.gpuDrawSmoothedMs, r.desktop.estimatedRendererMiB].every((q) => q === null || good(q)))) &&
+        (!r.xr ||
+          (dim(r.xr.perEye) &&
+            label(r.xr.layer) &&
+            [r.xr.stereoRenders, r.xr.rotationReprojections].every(count) &&
+            [r.xr.activeSeconds, r.xr.fps].every(good) &&
+            (r.xr.nominalHz === null || (good(r.xr.nominalHz) && r.xr.nominalHz >= 1 && r.xr.nominalHz <= 1000)) &&
+            (r.xr.window === null || validWindow(r.xr.window))))
+      const textSize = (p) => p.width + ' × ' + p.height
+      const quality = (q) =>
+        q === 'high'
+          ? L('极高', 'Ultra')
+          : q === 'medium'
+            ? L('均衡', 'Balanced')
+            : q === 'low'
+              ? L('性能', 'Performance')
+              : q
+      const rate = (s) => +goal.value || (s.channel === 'xr' && s.data.xr.nominalHz) || 120
+      const channelName = (k) => (k === 'xr' ? L('双眼重绘', 'Stereo') : L('桌面', 'Desktop'))
+      function metric(box, label, n) {
+        const d = el('div')
+        d.append(el('span', label), el('b', n))
+        box.append(d)
+      }
+      function stats(dd, k, v) {
+        dd.append(el('dt', k), el('dd', v))
+      }
+      function action(title, onclick) {
+        const x = el('button', title)
+        x.onclick = onclick
+        return x
+      }
+      const tickets = [0, 0]
+      async function load(index, file) {
+        if (!file) return
+        const current = ++tickets[index]
+        const error = panels[index].querySelector('.error')
+        try {
+          if (file.size > 1024 * 1024) throw Error('size')
+          const data = JSON.parse(await file.text())
+          if (current !== tickets[index]) return
+          if (!valid(data)) throw Error('shape')
+          const channel = data.xr ? 'xr' : 'desktop'
+          values[index] = { data, channel, name: file.name }
+          render(index)
+          compare()
+        } catch (e) {
+          if (current === tickets[index])
+            error.textContent =
+              e.message === 'size'
+                ? L(
+                    '文件超过 1 MiB。请选择游戏导出的 JSON。',
+                    'Over 1 MiB. Choose a JSON file exported by the game.',
+                  )
+                : L(
+                    '无法读取这份报告。请选择游戏导出的 soarfpv-performance.json。',
+                    'Cannot read this report. Select soarfpv-performance.json exported by the game.',
+                  )
+        }
+      }
+      function render(index) {
+        const s = values[index],
+          p = panels[index],
+          letter = index ? 'B' : 'A'
+        p.replaceChildren()
+        const top = el('div', null, 'line'),
+          file = el('input'),
+          pick = el('label', s ? L('替换', 'Replace') : L('选择 JSON', 'Open JSON'), 'pick')
+        const nm = el('span', s ? s.name : L('飞行记录', 'Flight report') + ' ' + letter, 'name')
+        nm.title = nm.textContent
+        file.type = 'file'
+        file.accept = '.json,application/json'
+        file.setAttribute('aria-label', pick.textContent + ' ' + letter)
+        file.onchange = () => {
+          load(index, file.files[0])
+          file.value = ''
+        }
+        pick.append(file)
+        const buttons = el('div', null, 'slots')
+        buttons.append(pick)
+        top.append(el('b', letter, 'letter'), nm, buttons)
+        const err = el('div', null, 'error')
+        err.setAttribute('role', 'alert')
+        p.append(top, err)
+        if (!s) {
+          const empty = el('div', null, 'empty')
+          empty.innerHTML =
+            '<svg class="symbol" viewBox="0 0 84 50" aria-hidden="true"><path d="M3 31h12l8-11 10 20 11-32 10 27 9-12 7 8h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'
+          empty.append(
+            el(
+              'h2',
+              index ? L('再拖入一份报告', 'Drop a second report') : L('拖放你的飞行报告', 'Drop your flight report'),
+            ),
+            el(
+              'small',
+              index
+                ? L('可比较两台头显或不同画质', 'Compare two headsets or quality settings')
+                : 'soarfpv-performance.json',
+            ),
+          )
+          p.append(empty)
+          return
+        }
+        const r = s.data,
+          isXR = s.channel === 'xr',
+          d = r[s.channel],
+          w = d.window,
+          hz = rate(s),
+          limit = 1000 / hz
+        if (r.desktop && r.xr) {
+          const select = el('select')
+          select.setAttribute('aria-label', L('显示记录', 'Session') + ' ' + letter)
+          for (const key of ['xr', 'desktop']) {
+            const op = el('option', channelName(key))
+            op.value = key
+            select.append(op)
+          }
+          select.value = s.channel
+          select.onchange = () => {
+            s.channel = select.value
+            render(index)
+            compare()
+          }
+          buttons.append(select)
+        }
+        buttons.append(
+          action(L('清除', 'Clear'), () => {
+            values[index] = null
+            tickets[index]++
+            render(index)
+            compare()
+          }),
+        )
+        const summary = el('div', null, 'summary')
+        summary.append(
+          el('small', channelName(s.channel) + '  /  ' + quality(r.quality)),
+          el('h2', air(r.aircraft) + ' · ' + site(r.scene)),
+          el(
+            'small',
+            isXR
+              ? L('单眼 ', 'Per eye ') +
+                  textSize(d.perEye) +
+                  ' · ' +
+                  d.layer +
+                  ' · ' +
+                  (d.nominalHz ? d.nominalHz + ' Hz' : L('刷新率未知', 'Refresh unknown'))
+              : textSize(d.output) +
+                  ' · ' +
+                  d.samples +
+                  '× MSAA' +
+                  (d.lastRenderSize ? ' · ' + d.lastRenderSize : ''),
+          ),
+        )
+        p.append(summary)
+        const details = el('dl')
+        if (w) {
+          const metrics = el('div', null, 'metrics')
+          metric(metrics, L('样本平均 FPS', 'Sample FPS'), w.fps.toFixed(2))
+          metric(metrics, 'P50 · ms', w.p50Ms.toFixed(2))
+          metric(metrics, 'P95 · ms', w.p95Ms.toFixed(2))
+          const plot = el('div', null, 'plot'),
+            canvas = el('canvas'),
+            slider = el('input'),
+            bar = el('div', null, 'bar'),
+            read = el('output')
+          slider.type = 'range'
+          slider.min = 0
+          slider.max = w.count - 1
+          slider.step = 1
+          if (s.focus === undefined || s.focus >= w.count)
+            s.focus = w.intervalsMs.indexOf(Math.max(...w.intervalsMs))
+          slider.value = s.focus
+          slider.setAttribute('aria-label', letter + L(' 帧间隔序号', ' Interval index'))
+          canvas.setAttribute(
+            'aria-label',
+            letter + L(' 最近的帧间隔，毫秒', ' Recent frame intervals in milliseconds'),
+          )
+          canvas.setAttribute('role', 'img')
+          bar.append(
+            el('span', w.count + L(' 段', ' intervals') + ' · ' + (w.durationMs / 1000).toFixed(2) + ' s'),
+            read,
+          )
+          plot.append(canvas, slider, bar)
+          p.append(metrics, plot)
+          const draw = () => {
+            s.focus = +slider.value
+            read.textContent = '#' + (s.focus + 1) + ' · ' + w.intervalsMs[s.focus].toFixed(3) + ' ms'
+            slider.setAttribute('aria-valuetext', read.textContent)
+            chart(canvas, w, s.focus, limit, getComputedStyle(p).getPropertyValue('--t').trim())
+          }
+          slider.oninput = draw
+          const seek = (e) => {
+            const b = canvas.getBoundingClientRect()
+            slider.value = Math.round(((e.clientX - b.left - 38) / (b.width - 46)) * (w.count - 1))
+            draw()
+          }
+          canvas.style.cursor = 'crosshair'
+          canvas.style.touchAction = 'pan-y'
+          canvas.onpointerdown = (e) => {
+            canvas.setPointerCapture(e.pointerId)
+            seek(e)
+          }
+          canvas.onpointermove = (e) => {
+            if (canvas.hasPointerCapture(e.pointerId)) seek(e)
+          }
+          draw()
+          s.draw = draw
+          const slow = w.intervalsMs.filter((t) => t > 1.5 * limit).length
+          stats(details, L('参考间隔', 'Reference interval'), hz + ' Hz · ' + limit.toFixed(2) + ' ms')
+          stats(details, L('最大间隔', 'Longest interval'), w.maxMs.toFixed(2) + ' ms')
+          stats(
+            details,
+            L('超过 1.5 倍参考间隔', 'Above 1.5× reference'),
+            slow + ' / ' + w.count + ' · ' + ((100 * slow) / w.count).toFixed(1) + '%',
+          )
+        } else {
+          s.draw = null
+          p.append(
+            el(
+              'p',
+              L(
+                '此会话没有足够的相邻重绘，暂时无法计算帧间隔。',
+                'This session has too few consecutive renders for an interval chart.',
+              ),
+            ),
+          )
+        }
+        if (isXR) {
+          stats(details, L('全程重绘速率', 'Session redraw rate'), d.fps.toFixed(1) + ' FPS')
+          stats(details, L('活动时间', 'Active time'), d.activeSeconds.toFixed(1) + ' s')
+          stats(details, L('双眼重绘', 'Fresh stereo pairs'), d.stereoRenders)
+          stats(details, L('旋转重投影', 'Rotation reprojections'), d.rotationReprojections)
+          const total = d.stereoRenders + d.rotationReprojections
+          if (total)
+            stats(
+              details,
+              L('重投影占比', 'Reprojection share'),
+              ((100 * d.rotationReprojections) / total).toFixed(2) + '%',
+            )
+        } else {
+          if (d.gpuDrawSmoothedMs)
+            stats(details, L('近期 GPU 绘制平滑值', 'Smoothed GPU draw'), d.gpuDrawSmoothedMs.toFixed(2) + ' ms')
+          if (d.estimatedRendererMiB)
+            stats(
+              details,
+              L('渲染器内存估算', 'Estimated renderer memory'),
+              d.estimatedRendererMiB.toFixed(1) + ' MiB',
+            )
+        }
+        p.append(details)
+      }
+      function chart(c, w, i, budget, tone) {
+        const ratio = Math.min(3, window.devicePixelRatio || 1),
+          width = c.clientWidth,
+          h = c.clientHeight,
+          iw = width - 46
+        if (iw < 1 || !h) return
+        c.width = Math.round(width * ratio)
+        c.height = Math.round(h * ratio)
+        const g = c.getContext('2d')
+        g.scale(ratio, ratio)
+        const n = w.count
+        const hi = Math.max(
+          12,
+          ...values.map((s) => {
+            if (!s) return 0
+            const window = s.data[s.channel].window
+            const ceiling = window ? (full ? window.maxMs : Math.min(window.maxMs, window.p95Ms * 1.2)) : 0
+            return Math.max(ceiling, 1250 / rate(s))
+          }),
+        )
+        const step = hi > 80 ? Math.ceil(hi / 40) * 10 : hi > 28 ? Math.ceil(hi / 8) * 2 : Math.ceil(hi / 4)
+        const top = step * 4
+        const y = (v) => h - 6 - ((h - 17) * Math.min(v, top)) / top
+        const x = (j) => 38 + (n <= 1 ? 0.5 : j / (n - 1)) * iw
+        g.font = '11px monospace'
+        g.textAlign = 'right'
+        g.textBaseline = 'middle'
+        for (let row = 0; row <= 4; row++) {
+          g.fillStyle = '#90a9b1'
+          g.fillText(String(row * step), 32, y(row * step))
+          g.fillStyle = '#2f444c'
+          g.fillRect(38, Math.round(y(row * step)), iw, 1)
+        }
+        g.beginPath()
+        g.setLineDash([4, 3])
+        g.moveTo(38, y(budget))
+        g.lineTo(width - 8, y(budget))
+        g.lineWidth = 1
+        g.strokeStyle = '#fdd392'
+        g.stroke()
+        g.setLineDash([])
+        g.beginPath()
+        g.moveTo(x(0), y(w.intervalsMs[0]))
+        for (let j = 1; j < n; j++) g.lineTo(x(j), y(w.intervalsMs[j]))
+        g.strokeStyle = tone
+        g.lineWidth = 1.45
+        g.stroke()
+        g.lineTo(x(n - 1), y(0))
+        g.lineTo(x(0), y(0))
+        g.closePath()
+        g.fillStyle = tone
+        g.globalAlpha = 0.1
+        g.fill()
+        g.globalAlpha = 1
+        g.fillStyle = '#ffb47d'
+        for (let j = 0; j < n; j++)
+          if (w.intervalsMs[j] > budget * 1.5) g.fillRect(x(j) - 1.5, y(w.intervalsMs[j]) - 1.5, 3, 3)
+        for (let j = 0; j < n; j++)
+          if (w.intervalsMs[j] > top) {
+            g.beginPath()
+            g.moveTo(x(j) - 3, 9)
+            g.lineTo(x(j), 3)
+            g.lineTo(x(j) + 3, 9)
+            g.closePath()
+            g.fill()
+          }
+        g.fillStyle = '#e9f0f5'
+        g.fillRect(x(i) - 0.5, 9, 1, h - 15)
+        g.beginPath()
+        g.arc(x(i), y(w.intervalsMs[i]), 4.5, 0, Math.PI * 2)
+        g.fill()
+        g.strokeStyle = '#10202a'
+        g.stroke()
+      }
+      function compare() {
+        for (const s of values) s?.draw?.()
+        const diff = by('difference')
+        diff.replaceChildren()
+        if (!values.every(Boolean)) return
+        const [s, t] = values,
+          [a, b] = values.map((o) => o.data[o.channel])
+        const same = s.channel === t.channel
+        if (!same) {
+          diff.textContent = L(
+            '两栏采用不同的计时方式。可以各自查看曲线，切到同一类记录后再比较差值。',
+            'The two columns measure different work. Select the same session type for a numerical comparison.',
+          )
+          return
+        }
+        if (!a.window || !b.window) return
+        const size = (d) => textSize(d.output || d.perEye)
+        const matching =
+          ['quality', 'scene', 'aircraft'].every((k) => s.data[k] === t.data[k]) &&
+          size(a) === size(b) &&
+          a.layer === b.layer &&
+          a.samples === b.samples &&
+          a.lastRenderSize === b.lastRenderSize
+        const signed = (n) => (n > 0 ? '+' : '') + n.toFixed(2)
+        diff.append(
+          el('b', L('样本差值 B − A', 'Sample difference B − A')),
+          el(
+            'span',
+            signed(b.window.fps - a.window.fps) +
+              ' FPS   ·   P95 ' +
+              signed(b.window.p95Ms - a.window.p95Ms) +
+              ' ms',
+          ),
+        )
+        diff.append(
+          el(
+            'p',
+            matching
+              ? L(
+                  '请确认两次飞行的航线、镜头与测量时长相近。',
+                  'Use similar routes, cameras and durations for a fair comparison.',
+                )
+              : L(
+                  '两次记录的场景、机型、画质或输出条件有差异，不能只归因于设备。',
+                  'Scene, aircraft, quality or output settings differ. A device comparison would be inconclusive.',
+                ),
+          ),
+        )
+      }
+      function refresh() {
+        const last = goal.value
+        document.documentElement.lang = L('zh-CN', 'en')
+        document.title = L('SoarFPV · 飞行性能对照', 'SoarFPV · Flight reports')
+        put('scale', full ? L('放大常用范围', 'Zoom to P95') : L('显示全幅', 'Show full range'))
+        put('heading', L('飞行性能对照', 'Flight performance'))
+        put('local', L('本地读取 · 无需联网', 'Local files · No connection required'))
+        put('lang', L('English', '简体中文'))
+        put('line2', L('选择一份或两份由 SoarFPV 导出的报告。', 'Open one or two reports exported from SoarFPV.'))
+        put('target', L('参考刷新率', 'Reference refresh'))
+        put(
+          'notes',
+          L(
+            '桌面飞行时先开启「显示帧率」，按 P 后选择「导出性能报告」。头显飞行可在退出 VR 后直接导出。两种记录都在同一个文件时，可以逐栏切换。',
+            'On a monitor, enable Show frame rate, press P and select Export performance report. In VR, export after leaving the headset session. A file with both sessions lets you switch views in each column.',
+          ),
+        )
+        put('key', L('如何读图', 'Reading the plots'))
+        put(
+          'method',
+          L(
+            '横轴为提交顺序，纵轴为相邻两次重绘间隔，单位毫秒。两图共用纵轴刻度。黄色虚线标出参考间隔，橙点标出超过其 1.5 倍的间隔。上边缘三角形表示超出当前刻度的峰值，可切换至全幅。所有原始间隔均计入统计。拖动滑块逐帧查看。自动模式优先采用头显报告的刷新率，其余使用 120 Hz。',
+            'Horizontal position follows submission order. Both vertical scales show milliseconds between renders. The dashed line marks the reference interval. Orange points exceed 1.5× that interval. Triangles flag peaks outside the zoomed range. Use full range to see them. All intervals count. Move the slider to inspect one. Auto uses the headset rate when available, otherwise 120 Hz.',
+          ),
+        )
+        put(
+          'explain',
+          L(
+            '样本只含最近的最多 3,600 个间隔，包含跳帧造成的间隔。P95 为第 95 百分位。VR 全程速率仅计实际重绘的双眼画面，排除菜单时间。重投影另计。此报告不测量显示器扫描时间或头部运动到成像的延迟。',
+            'The window covers up to 3,600 recent intervals, including skips. P95 is the 95th percentile. The VR session rate counts fresh stereo renders, excluding menus. Rotation reprojections are separate. Display scanout and motion-to-photon delay are outside this measurement.',
+          ),
+        )
+        put(
+          'privacy',
+          L(
+            '文件仅在当前浏览器标签页解析。清除记录或关闭标签页即可移除。',
+            'Files are parsed in this tab only. Clear the reports or close the tab to remove them.',
+          ),
+        )
+        goal.replaceChildren()
+        for (const hz of [0, 60, 72, 80, 90, 100, 120, 144, 165, 180, 240]) {
+          const o = el('option', hz ? hz + ' Hz' : L('自动', 'Auto'))
+          o.value = hz
+          goal.append(o)
+        }
+        goal.value = last || '0'
+        panels.forEach((p, i) => render(i))
+        compare()
+      }
+      for (const [i, p] of panels.entries()) {
+        p.ondragover = (e) => {
+          e.preventDefault()
+          p.classList.add('over')
+        }
+        p.ondragleave = (e) => {
+          if (!p.contains(e.relatedTarget)) p.classList.remove('over')
+        }
+        p.ondrop = (e) => {
+          e.preventDefault()
+          p.classList.remove('over')
+          load(i, e.dataTransfer.files[0])
+        }
+      }
+      document.ondragover = (e) => e.preventDefault()
+      document.ondrop = (e) => e.preventDefault()
+      by('lang').onclick = () => {
+        zh = !zh
+        refresh()
+      }
+      by('scale').onclick = () => {
+        full = !full
+        refresh()
+      }
+      goal.onchange = refresh
+      window.addEventListener('resize', () => requestAnimationFrame(compare))
+      refresh()
+    </script>
+  </body>
+</html>

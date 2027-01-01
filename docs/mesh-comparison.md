@@ -1,5 +1,7 @@
 # Meshy 与 Blender 同棚对比 · Asset comparison
 
+[拖动对比 · Interactive comparison](https://www.soar-lab.org/SoarFPV/compare.html)
+
 五组模型均在 Blender Cycles 中渲染。每一组共用相机、灯光、色彩管理与地面，按最长水平边等比缩放，机头对齐。5 寸机均不装桨，便于检查电机。下图是原始模型的离线产品照。游戏通过 WebGPU 实时渲染压缩模型和参数化机体。
 
 Each pair uses the same camera, studio lights, floor, colour management and render settings. The longest horizontal edge sets scale. Both quads have bare shafts for inspection. These are Cycles renders of the source assets. In flight the game draws packed GLB assets and procedural aircraft with WebGPU.

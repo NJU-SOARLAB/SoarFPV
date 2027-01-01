@@ -2,6 +2,7 @@
 // build/ or .git can be reached through the published directory.
 import { copyFile, readFile, writeFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { reviewPages } from './review-pages.mjs'
 
 const output = 'dist/pages'
 const site = 'https://www.soar-lab.org/SoarFPV/'
@@ -32,6 +33,7 @@ await writeFile(
 )
 const sources = 'https://github.com/NJU-SOARLAB/SoarFPV/tree/' + (revision || 'main')
 await Promise.all([
+  reviewPages(output),
   copyFile('LICENSE', join(output, 'LICENSE.txt')),
   writeFile(join(output, 'SOURCE.txt'), 'SoarFPV · GPL-3.0-only\n' + sources + '\nSee LICENSE.txt and NOTICE.txt\n'),
   writeFile(join(output, '.nojekyll'), ''),

@@ -1,4 +1,5 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
+import { FrameHistory } from '../src/view/frame-queue'
 
 // A normal test run uses local signaling only, with real RTCDataChannels.
 // Set LIVE_ROOMS=1 explicitly to include PeerJS Cloud and its ICE settings.
@@ -39,6 +40,7 @@ test('public solo launch loads only from the project path and does not contact s
   page.on('websocket', () => errors.push('Unexpected WebSocket'))
   page.on('request', (r) => {
     const url = new URL(r.url())
+    if (url.pathname.match(/\/(?:reports|compare)\.html$/)) errors.push('Unrequested review page')
     if (
       url.protocol === 'http:' &&
       url.pathname.startsWith('/SoarFPV/') &&
@@ -118,3 +120,101 @@ for (const mode of ['race', 'battle']) {
     }
   })
 }
+
+test('the gallery contains all 14 original pairs and compares both images on touch layouts', async ({ page }) => {
+  const errors: string[] = []
+  observe(page, errors)
+  const requests: string[] = []
+  page.on('request', (r) => {
+    if (r.url().startsWith('http')) requests.push(new URL(r.url()).pathname)
+  })
+  await page.setViewportSize({ width: 390, height: 820 })
+  await page.goto('./compare.html')
+  for (const [id, n, width, height] of [
+    ['scenes', 8, 1600, 900],
+    ['models', 6, 1280, 900],
+  ] as const) {
+    await page.click('#' + id)
+    const tiles = page.locator('#tiles button')
+    await expect(tiles).toHaveCount(n)
+    for (const tile of await tiles.all()) {
+      await tile.click()
+      const dims = await page.locator('img.main').evaluateAll(async (items) =>
+        Promise.all(
+          items.map(async (node) => {
+            const img = node as HTMLImageElement
+            await img.decode()
+            return [img.naturalWidth, img.naturalHeight]
+          }),
+        ),
+      )
+      expect(dims).toEqual([
+        [width, height],
+        [width, height],
+      ])
+    }
+  }
+  await page.click('#four')
+  await page.locator('#split').press('ArrowRight')
+  await expect(page.locator('#split')).toHaveValue('51')
+  await page.click('#language')
+  await expect(page.locator('#title')).toContainText('直升机')
+  await expect(page.locator('#split')).toHaveValue('51')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  expect(requests).toEqual(['/SoarFPV/compare.html'])
+  expect(errors).toEqual([])
+})
+test('performance comparison reads local JSON without contacting any other endpoint', async ({ page }) => {
+  const errors: string[] = []
+  observe(page, errors)
+  await page.goto('./reports.html')
+  page.on('request', (r) => {
+    if (r.url().startsWith('http')) errors.push(new URL(r.url()).pathname)
+  })
+  const history = new FrameHistory()
+  for (const ms of [10, 10, 10, 10, 10, 10, 20]) history.push(ms)
+  const report = {
+    schema: 'soarfpv.performance.v1',
+    scene: 'field',
+    aircraft: 'spark5',
+    quality: 'high',
+    desktop: {
+      window: history.report(),
+      output: { width: 2560, height: 1440 },
+      samples: 4,
+      gpuDrawSmoothedMs: 3,
+      estimatedRendererMiB: null,
+    },
+    xr: {
+      layer: 'XRGPUBinding',
+      perEye: { width: 2160, height: 2160 },
+      nominalHz: 90,
+      activeSeconds: 0.08,
+      stereoRenders: 8,
+      rotationReprojections: 1,
+      fps: 87.5,
+      window: history.report(),
+    },
+  }
+  const input = page.locator('input[type=file]')
+  for (let i = 0; i < 2; i++)
+    await input.nth(i).setInputFiles({
+      name: 'soarfpv-performance.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(report)),
+    })
+  await expect(page.locator('#difference')).toContainText('0.00 FPS')
+  const first = page.locator('article').first()
+  await expect(first).toContainText('Rotation reprojections')
+  await expect(first).toContainText('11.11 ms')
+  await expect(first.locator('.metrics b').first()).toHaveText('87.50')
+  await page.selectOption('#goal', '120')
+  await expect(first).toContainText('8.33 ms')
+  await first.locator('select').selectOption('desktop')
+  await expect(first).toContainText('GPU draw')
+  await expect(page.locator('#difference')).toContainText('different work')
+  await input.first().setInputFiles({ name: 'other.json', mimeType: 'application/json', buffer: Buffer.from('{}') })
+  await expect(first.getByRole('alert')).toContainText('Cannot read')
+  await expect(first.locator('.metrics b').first()).toHaveText('87.50')
+  expect(errors).toEqual([])
+})

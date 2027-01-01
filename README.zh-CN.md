@@ -30,7 +30,9 @@ SoarFPV 是 SOAR Lab 的开源浏览器飞行模拟器。用 3 寸小机穿过�
 
 ### 在本地运行
 
-安装 Node.js 22.14 或更新版本，推荐 Node.js 24。游戏运行无需素材服务的密钥。
+从[预览版发布页](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.1)下载 **SoarFPV-Offline.zip**。解压后进入 SoarFPV 目录，运行 `node play.mjs`，打开[本地大厅](http://127.0.0.1:8787/soarfpv/)。包内包含完整源码、游戏资源和服务端，无需安装 npm 依赖。发布页另有 42 秒双语字幕飞行演示、Blender 机库、声音和测试资料。
+
+离线包和源码都需要 Node.js 22.14 或更新版本，推荐 Node.js 24。游戏运行无需素材服务的密钥。要从源码开发，请运行以下命令。
 
 ```sh
 git clone https://github.com/NJU-SOARLAB/SoarFPV.git
@@ -121,6 +123,8 @@ npm run dev
 
 在支持 WebGPU 和沉浸式 WebXR 的头显浏览器打开大厅，点 **VR 飞行**，或从已开始的架次进入。选择保留遥控器标定或启用 VR 双摇杆。左杆拉到底按 **A** 解锁，**B** 切模式，**X** 切视角，按左摇杆暂停。双握把或 **N** 重新居中。[头显指南](docs/vr.md)涵盖 PICO 4 Ultra 和 Space Pro、画面提交、控制器和退出后的帧时报告。
 
+[VR 启动和持续帧率对照](docs/xr-entry.md)采用桌面浏览器仿真。两台 PICO 的真机表现仍需验证。
+
 ### 动力学试验台
 
 ![RIFT 580 五点螺距曲线、推力和旋翼转速](docs/images/collective.png)
@@ -187,6 +191,8 @@ docker run --rm --read-only --cap-drop ALL -p 127.0.0.1:8787:8787 soarfpv:local
 
 ## 美术与模型
 
+[拖动分界线对照原图](https://www.soar-lab.org/SoarFPV/compare.html)，可在八张地图与 Meshy、自建模型之间切换，支持 2 倍和 4 倍同步放大。
+
 [八张地图的同机位对比](docs/scenery.md)展示了场景变化。[20 份 Meshy 样品](docs/meshy-gallery.md)包括 15 份入库模型和 5 份评估样品。[五组同棚对照](docs/mesh-comparison.md)展示了选型依据。可将[13 架整机导出到 Blender](docs/assets.md#blender)检查舵面、桨叶和起落架。
 
 可下载[素材源包](https://github.com/NJU-SOARLAB/SoarFPV/releases/download/scenery-sources-v1/SoarFPV-Scenery-Sources-v1.zip)，按[制作指南](docs/art-pipeline.md)重新烘焙和打包。游戏使用 glTF 实例化、基于投影误差的细节分级以及 KTX2 贴图分段加载。[素材报告](docs/art-survey.json)列出各模型的面数预算和轮廓校验结果。
@@ -210,9 +216,11 @@ node tools/previews.mjs --maps
 node tools/capture-flight.mjs --stills hangar canopy
 ```
 
-[八图原生 1440p、4K 和双眼测试](docs/webgpu.md)记录了硬件、分辨率、帧时间和显卡队列口径。极高画质默认以设备像素比渲染，只有手动启用 FSR 才会降低内部渲染尺寸。打开「飞行设置 → 显示帧率」，宽屏会额外显示最近 120 帧的间隔曲线和 P95，便于观察卡顿。
+[八图原生 1440p、4K 和双眼测试](docs/webgpu.md)记录了硬件、分辨率、帧时间和显卡队列口径。[最新画布对照](docs/presentation.md)也包含原生和 FSR 的逐像素检查。极高画质默认以设备像素比渲染，只有手动启用 FSR 才会降低内部渲染尺寸。打开「飞行设置 → 显示帧率」，宽屏会额外显示最近 120 帧的间隔曲线和 P95，便于观察卡顿。
 
 打开帧率显示后飞一圈，按 **P → 导出性能报告** 即可在本地下载 JSON。退出 VR 后可直接导出上一段头显记录。报告最多保留 3,600 个间隔，分开统计双眼重绘和旋转重投影，不含飞手身份或头部位姿。复测整套地图可用 `npm run bench:sites`，双眼离屏测试用 `npm run bench:xr`。
+
+把一份或两份报告放入[飞行性能对照](https://www.soar-lab.org/SoarFPV/reports.html)，可以逐帧看卡顿，比较头显双眼重绘和旋转重投影。报告只在浏览器本地解析。完整仓库里的 [tools/review](tools/review) 两页均可直接离线打开，也可运行 `npm run build:review` 生成两个可单独携带的 HTML 文件。
 
 提交飞行模型、关卡或图形改动时，请给出机型、地图、输入模式与复现步骤，并更新相应测试。修改资源时一并更新来源和制作脚本。
 

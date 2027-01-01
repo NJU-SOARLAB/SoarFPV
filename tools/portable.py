@@ -44,6 +44,11 @@ Use PORT for a different port. Ctrl+C stops the local service. No npm install is
 Try MICA 3 → Hangar Zero → Training. With throttle low press E or Enter to arm, W to lift off,
 C to cycle cameras and P for the menu. Pair a controller before opening Controls & calibration.
 
+直接用浏览器打开 source/tools/review/reports.html 可对照本机与头显报告。
+同一文件夹的 compare.html 可以拖动查看场景和模型对照。
+For offline flight and art comparisons open source/tools/review/reports.html
+or source/tools/review/compare.html in your browser.
+
 本地启动器仅监听回环地址。局域网或公网多人部署请看官方仓库。
 The launcher binds only to loopback. See the main repository for HTTPS multiplayer deployment.
 All assets, the Node server and ws are local. This archive omits redundant HTTP compression sidecars.

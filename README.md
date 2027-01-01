@@ -30,7 +30,9 @@ Chinese browser locales start in Simplified Chinese and others in English. You c
 
 ### Run locally
 
-Install Node.js 22.14 or newer. Node.js 24 is recommended. No asset-service credentials are needed.
+For a ready-to-run copy, download **SoarFPV-Offline.zip** from the [preview release](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.1). Extract it, open the SoarFPV folder and run `node play.mjs`. Open [the local lobby](http://127.0.0.1:8787/soarfpv/). The archive includes source, client assets and the local server. The same release has a 42-second flight tour with two subtitle tracks, editable Blender aircraft, audio samples and test data.
+
+Both the archive and the development checkout require Node.js 22.14 or newer. Node.js 24 is recommended. No asset-service keys are required. To work on the source directly, run the following commands.
 
 ```sh
 git clone https://github.com/NJU-SOARLAB/SoarFPV.git
@@ -119,7 +121,7 @@ Training shows range, horizontal error and signed vertical error. A plumb line m
 
 ### Headset flight
 
-Open the game in a WebGPU and immersive WebXR browser. Choose **Fly in VR** in the lobby, or enter from a running flight. Keep your radio and calibration or enable the VR controllers. Pull the left stick down and press **A** to arm. **B** switches flight mode, **X** changes the camera, and pressing the left stick opens the headset menu. Recenter with both grips or **N**. The [VR guide](docs/vr.md) covers PICO 4 Ultra and Space Pro, the display bridge, input modes and on-device frame statistics.
+Open the game in a WebGPU and immersive WebXR browser. Choose **Fly in VR** in the lobby, or enter from a running flight. Keep your radio and calibration or enable the VR controllers. Pull the left stick down and press **A** to arm. **B** switches flight mode, **X** changes the camera, and pressing the left stick opens the headset menu. Recenter with both grips or **N**. The [VR guide](docs/vr.md) covers PICO 4 Ultra and Space Pro, the display bridge, input modes and on-device frame statistics. [Browser tests](docs/xr-entry.md) include the first-frame delay. Performance on both physical headsets still needs verification.
 
 ### Dynamics Lab
 
@@ -161,6 +163,8 @@ Open **P → Flight settings** to adjust the camera and mix in flight. Select a 
 
 ## Models and artwork
 
+[Slide between matched views](https://www.soar-lab.org/SoarFPV/compare.html) of all eight sites or choose **Meshy & studio** for the aircraft and forklifts. Zoom to 2× or 4× to compare small details.
+
 Compare [the eight sites from matched viewpoints](docs/scenery.md). See the [20 Meshy samples](docs/meshy-gallery.md) and [five studio comparisons](docs/mesh-comparison.md) for asset selection and geometry checks. You can [export all 13 airframes to Blender](docs/assets.md#blender) with separate surface, wheel and rotor pivots.
 
 [Rebuild the scenery](docs/art-pipeline.md) from the optional [source archive](https://github.com/NJU-SOARLAB/SoarFPV/releases/download/scenery-sources-v1/SoarFPV-Scenery-Sources-v1.zip). It includes the 15 original scenery masters and the pre-compression inputs. The in-game loader uses instanced glTF meshes, screen-space LODs and streamed KTX2 mip levels. [The asset report](docs/art-survey.json) lists budgets and silhouette checks.
@@ -201,7 +205,9 @@ npm run e2e
 npm run e2e:pages
 ```
 
-For a check on your own hardware, enable **Show frame rate** in flight settings. The wide-screen graph shows the last 120 frame intervals. Fly a lap, then select **P → Export performance report**. After VR, exit to the pause menu and use the same button. The local JSON keeps up to 3,600 intervals, separates headset reprojections from stereo renders and contains no pilot identity or head poses. See [1440p, 4K and stereo results](docs/webgpu.md) for measurement limits.
+For a check on your own hardware, enable **Show frame rate** in flight settings. The wide-screen graph shows the last 120 frame intervals. Fly a lap, then select **P → Export performance report**. After VR, exit to the pause menu and use the same button. The local JSON keeps up to 3,600 intervals, separates headset reprojections from stereo renders and contains no pilot identity or head poses. See [1440p, 4K and stereo results](docs/webgpu.md) for measurement limits. The most recent [canvas comparison](docs/presentation.md) also checks output pixels at native and FSR resolutions.
+
+Drag one or two exports into the [flight report viewer](https://www.soar-lab.org/SoarFPV/reports.html). It works locally, plots slow frames and separates fresh stereo pairs from reprojections. To use both viewers offline, open the HTML files in [tools/review](tools/review) in a complete checkout or run `npm run build:review` to write two self-contained pages under `build/review`.
 
 The browser suite builds and starts its own temporary production server. With a development server running separately, you can also check the sound graph, [measure frame times](docs/performance.md) or regenerate scene previews.
 

@@ -1,14 +1,20 @@
 # WebGPU frame times at 1440p and 4K
 
-[Back to SoarFPV](../README.md) · [Per-pass data](benchmark-studio.json) · [Stereo data](benchmark-stereo.json) · [Image tests](performance.md#edge-tests) · [Scenery production](art-pipeline.md)
+[Back to SoarFPV](../README.md) · [Latest display test](presentation.md) · [Scenery pass data](benchmark-studio.json) · [Stereo data](benchmark-stereo.json) · [Image tests](performance.md#edge-tests) · [Scenery production](art-pipeline.md)
 
-**The target is 120 FPS (8.33 ms).** In the browser canvas test the eight sites completed **48.88–56.26 FPS at 1440p** and **31.84–33.25 FPS at 4K**. The target remains open. Native scene throughput was higher when the presentation path was removed. Headset validation needs separate hardware.
+**The target is 120 FPS (8.33 ms).** The latest [monitor presentation test](presentation.md) recorded **50.76–61.14 FPS at 1440p** and **30.99–35.16 FPS at 4K** at native Ultra. See the [stereo entry report](xr-entry.md) for the measurements with a browser XR compositor. Neither outcome certifies a physical headset.
+
+最新的[桌面画布测试](presentation.md)使用原生极高画质，1440p 为 50.76–61.14 FPS，4K 为 30.99–35.16 FPS。开发机没有稳定达到 120 FPS。[头显显示实测方法与仿真记录](xr-entry.md)单独列出双眼重绘。下文保留场景版本的数据，便于重现实验。
+
+## Scenery release
+
+The eight sites in the scenery release completed **48.88–56.26 FPS at 1440p** and **31.84–33.25 FPS at 4K**. The target remains open. Native scene throughput was higher when the presentation path was removed. Headset validation needs separate hardware.
 
 本次用 NVIDIA RTX5880-Ada-24Q 虚拟显卡测试。测试机上的浏览器画布没有达到 120 FPS。原生极高画质下，1440p 的完成速率为 48.88–56.26 FPS，4K 为 31.84–33.25 FPS。关闭窗口呈现后，4K 离屏每秒完成 126.38–166.31 帧。离屏数据仅用于分析渲染负载。头显还要看实际浏览器、佩戴设备和合成器。[头显实测方法](vr.md)和游戏内的本机性能报告可用于复测。
 
 ## Native Ultra
 
-The numbers below include the final GPU queue drain. The three time columns list **P50 / P95 in milliseconds**. Each row compares the [previous build](https://github.com/NJU-SOARLAB/SoarFPV/tree/12d344a694941f40e7b6ae309c05a0b9cee6405d) to the source tree containing this report. Artwork, lighting and flight code also changed. The differences capture the whole update and cannot be attributed to an individual optimization.
+The numbers below include the final GPU queue drain. The three time columns list **P50 / P95 in milliseconds**. Each row compares the [previous build](https://github.com/NJU-SOARLAB/SoarFPV/tree/12d344a694941f40e7b6ae309c05a0b9cee6405d) to the [scenery release](https://github.com/NJU-SOARLAB/SoarFPV/tree/2705aca7e410e4e70d9b9fdaa1f88e624f378b7c). Artwork, lighting and flight code also changed. The differences capture the whole update and cannot be attributed to an individual optimization.
 
 ### 2560 × 1440
 
@@ -42,6 +48,19 @@ The median per-site change was +3.8% at 1440p and +84.3% at 4K. The 4K ratios ra
 - **Main thread** covers the synchronous game loop, input and HUD work, scene traversal and WebGPU submission. It can include synchronous API waits.
 - **GPU span** uses timestamp queries from the first measured GPU pass to the last. This interval can include command gaps and scheduling. The pass breakdown below helps locate expensive work. CPU and GPU columns overlap.
 - **Renderer MiB** is the peak allocation estimate reported by Three.js. It excludes browser surfaces, driver allocations, some custom GPU resources and the rest of the process. The measured renderer footprint fell by 17.0–45.6% at 1440p and 6.5–37.1% at 4K.
+
+### Repeat runs on the two coastal sites
+
+The first 1440p pass showed a small regression on both sites with animated water. To check that result we ran another **600 frames per site, build and round** at the same settings. The second round reversed both the order of the sites and the order of the builds. [All eight raw runs](benchmark-coast.json) include 150 GPU samples each. The original survey above is unchanged.
+
+| Site | Round | Previous → updated FPS | P95 interval, ms | P95 GPU span, ms |
+| --- | ---: | ---: | ---: | ---: |
+| Port Meridian | 1 | 51.30 → 53.60 | 36.6 → 36.8 | 16.10 → 7.26 |
+| Port Meridian | 2 | 52.25 → 52.61 | 36.8 → 37.0 | 15.85 → 5.38 |
+| Tidal Reach | 1 | 50.84 → 48.93 | 37.2 → 38.3 | 16.80 → 7.40 |
+| Tidal Reach | 2 | 50.74 → 50.99 | 37.4 → 37.4 | 16.25 → 7.58 |
+
+The port improved in both repeat runs. The island results went in opposite directions. The shorter GPU spans did not translate into a consistent reduction in the window's P95 interval. A desktop display with a known refresh rate is still needed to check the 8.33 ms target.
 
 ## Where the time goes
 
@@ -118,6 +137,8 @@ The [texture diagnostic](../tools/benchmark-client.mjs) replaces the last surfac
 These results answer whether rendering can service the requested rate without the presentation path. They do not count displayed frames. P95 intervals above 8.33 ms indicate a long tail even when the average throughput exceeds 120.
 
 ## Stereo rendering
+
+The table below measures rendering without a compositor. The separate [browser session comparison](xr-entry.md) includes XR entry, browser presentation and any rotational reprojections between fresh pairs. It also documents the small native test where sustained throughput decreased.
 
 [The headset workload](../tools/benchmark-xr.mjs) uses a 4,320 × 2,160 HDR target, separate 2,160 × 2,160 output layers, 64 mm eye spacing, a moving head, 90° vertical field of view, 4× MSAA and 2,048² shadows. Each run uses 48 warm-up pairs and 240 measured pairs under queue backpressure. The simulation advances at 120 Hz on a synthetic clock. Its two simulated seconds are independent of wall time. The final image check samples 25,920 scene pixels per eye outside the instrument panel. A displayed stereo pair would also need a headset runtime, presentation and lens warp.
 

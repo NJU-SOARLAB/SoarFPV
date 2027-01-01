@@ -78,6 +78,8 @@ diff -u src/sim/omninxt.json build/omninxt.json
 
 启动开发服务器并安装 Playwright 的 Chromium 后，在仓库根目录执行以下命令。首条命令导出十三架完整停放状态的飞机。第二条命令把它们转成使用米制单位的 Blender 文件，保存贴图和独立的旋翼、轮架、机轮及舵面转轴，再逐个重开校验。原始机架和机场道具仍使用下文中的 Blender 制作脚本。
 
+[Download the hangar](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.1) to edit all thirteen airframes directly. The GLB and Blender pairs share the same object transforms. The packed projects were reopened with Blender 5.3.1. The camera and light rig are in a separate collection. The Shading workspace uses a relative file browser path.
+
 With the development server running, use the [fleet exporter](../tools/export-fleet.mjs) to write full-scale GLBs. The optional [Blender importer](../tools/blender_fleet.py) requires bpy or Blender with its glTF importer. It creates editable metric scenes with packed images and a separate Studio collection for lighting. The parked models retain named control pivots. Controller logic, motor physics and the high-speed shutter effect remain in the game code.
 
 ```sh

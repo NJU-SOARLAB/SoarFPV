@@ -1,0 +1,755 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" href="data:," />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src 'self' data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>SoarFPV · 同机位对照 / Visual comparisons</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        color-scheme: dark;
+        --ink: #ecf1f1;
+        --muted: #a5b4b6;
+        --lime: #d7fa69;
+        --line: #344346;
+        --plate: #1b2628;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: #0d1517;
+        font:
+          14px/1.55 system-ui,
+          'Microsoft Yahei',
+          sans-serif;
+      }
+      main {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 14px clamp(10px, 2.6vw, 44px) 28px;
+      }
+      header,
+      .row,
+      nav,
+      .action,
+      .titlebar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      header,
+      .row,
+      .titlebar {
+        justify-content: space-between;
+      }
+      header {
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 12px;
+      }
+      .logo {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 800;
+        font-size: 18px;
+        letter-spacing: -0.05em;
+      }
+      svg {
+        width: 30px;
+        fill: var(--lime);
+      }
+      nav {
+        gap: 3px;
+        padding: 3px;
+        background: var(--plate);
+        border-radius: 9px;
+      }
+      button {
+        min-height: 36px;
+        background: none;
+        border: 0;
+        border-radius: 6px;
+        color: var(--ink);
+        font: inherit;
+        padding: 5px 11px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      button:hover {
+        background: #ffffff14;
+      }
+      button[aria-pressed='true'] {
+        background: var(--lime);
+        color: #131f12;
+        font-weight: 650;
+      }
+      button:focus-visible,
+      #stage:focus-within {
+        outline: 2px solid var(--lime);
+        outline-offset: 3px;
+      }
+      h1 {
+        font-size: clamp(20px, 2vw, 29px);
+        line-height: 1.18;
+        margin: 0;
+        letter-spacing: -0.025em;
+      }
+      .titlebar {
+        margin: 14px 0;
+        gap: 6px;
+      }
+      .titlebar > div {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+      }
+      #idx,
+      .data,
+      .label,
+      #size {
+        font:
+          12px/1.4 ui-monospace,
+          'Cascadia Code',
+          monospace;
+        font-variant-numeric: tabular-nums;
+      }
+      #idx {
+        color: var(--lime);
+      }
+      #size,
+      .data {
+        color: var(--muted);
+      }
+      #stage {
+        --s: 50%;
+        --clip: 50%;
+        position: relative;
+        isolation: isolate;
+        aspect-ratio: 16/9;
+        overflow: hidden;
+        user-select: none;
+        touch-action: pan-y;
+        cursor: ew-resize;
+        background: #192123;
+        border-radius: 10px;
+        margin: 0 auto;
+        width: min(100%, max(730px, calc((100svh - 285px) * 16 / 9)));
+      }
+      #stage.model {
+        aspect-ratio: 1280/900;
+        width: min(100%, max(614px, calc((100svh - 285px) * 1280 / 900)));
+      }
+      #stage.zoom {
+        touch-action: none;
+      }
+      .cover,
+      img.main {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+      img.main {
+        transform: translate(var(--x, 0%), var(--y, 0%)) scale(var(--k, 1));
+        transform-origin: 50% 50%;
+      }
+      .cover {
+        clip-path: inset(0 var(--clip) 0 0);
+      }
+      .divider {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: var(--s);
+        width: 2px;
+        margin-left: -1px;
+        background: white;
+        box-shadow: 0 0 5px #000a;
+        pointer-events: none;
+      }
+      .divider span {
+        position: absolute;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        top: 50%;
+        left: 50%;
+        color: #172025;
+        background: white;
+        width: 38px;
+        height: 38px;
+        font: 600 20px/1 sans-serif;
+        transform: translate(-50%, -50%);
+        border-radius: 50%;
+        box-shadow: 0 2px 8px #0005;
+      }
+      .label {
+        position: absolute;
+        top: 12px;
+        left: 12px;
+        pointer-events: none;
+        font-weight: 650;
+        background: #081315dd;
+        color: #fff;
+        border-radius: 6px;
+        padding: 6px 10px;
+        letter-spacing: 0.015em;
+      }
+      .right {
+        left: auto;
+        right: 12px;
+        color: var(--lime);
+      }
+      #split {
+        pointer-events: none;
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        inset: 0;
+        opacity: 0;
+        margin: 0;
+        cursor: ew-resize;
+        touch-action: inherit;
+      }
+      #stage.zoom {
+        cursor: move;
+      }
+      .editor {
+        max-width: 1110px;
+        margin: 12px auto 16px;
+      }
+      .action {
+        gap: 2px;
+      }
+      .action button {
+        border: 1px solid var(--line);
+        min-height: 34px;
+        background: var(--plate);
+        font-size: 13px;
+        color: var(--ink);
+        padding: 4px 12px;
+      }
+      .action button[aria-pressed='true'] {
+        color: var(--lime);
+        border-color: var(--lime);
+        background: #29331d;
+      }
+      .tip {
+        color: var(--muted);
+        font-size: 13px;
+        text-align: right;
+      }
+      #explain {
+        margin: 11px 0;
+        font-size: 15px;
+        color: #e2e9e9;
+        line-height: 1.58;
+      }
+      #tiles {
+        display: grid;
+        grid-template-columns: repeat(var(--n, 8), minmax(0, 1fr));
+        gap: 7px;
+      }
+      #tiles button {
+        display: flex;
+        gap: 6px;
+        min-width: 0;
+        flex-direction: column;
+        padding: 4px 4px 7px;
+        font-size: 13px;
+        font-weight: 500;
+        align-items: center;
+        color: var(--muted);
+        background: #162123;
+        border: 1px solid transparent;
+        white-space: normal;
+      }
+      #tiles button[aria-pressed='true'] {
+        color: var(--lime);
+        border-color: var(--lime);
+        background: #1d2925;
+      }
+      #tiles button:hover {
+        border-color: #8b9d9c;
+      }
+      #tiles img {
+        width: 100%;
+        aspect-ratio: 16/9;
+        object-fit: cover;
+        border-radius: 3px;
+      }
+      #tiles.models img {
+        aspect-ratio: 128/90;
+      }
+      footer {
+        margin-top: 14px;
+        color: var(--muted);
+        font-size: 13px;
+        display: flex;
+        gap: 15px;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        padding-top: 12px;
+        border-top: 1px solid var(--line);
+      }
+      a {
+        color: var(--lime);
+        text-underline-offset: 3px;
+      }
+      @media (max-width: 910px) {
+        .tip {
+          font-size: 12px;
+        }
+        #tiles {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+        #tiles.models {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .row {
+          gap: 7px;
+          flex-wrap: wrap;
+        }
+        .titlebar > div {
+          gap: 9px;
+        }
+        #size {
+          font-size: 11px;
+        }
+      }
+      @media (max-width: 640px) {
+        main {
+          padding-top: 10px;
+        }
+        header {
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        nav {
+          width: 100%;
+          order: 3;
+        }
+        nav button {
+          flex: 1;
+        }
+        .logo {
+          font-size: 17px;
+        }
+        h1 {
+          font-size: 21px;
+        }
+        .titlebar {
+          flex-wrap: wrap;
+        }
+        .titlebar > div {
+          gap: 8px;
+        }
+        .titlebar .data {
+          display: none;
+        }
+        #stage .label {
+          font-size: 10px;
+          top: 5px;
+          padding: 3px 6px;
+          left: 5px;
+        }
+        #stage .label.right {
+          left: auto;
+          right: 5px;
+        }
+        #stage .divider span {
+          width: 28px;
+          height: 28px;
+          font-size: 17px;
+        }
+        .action button {
+          font-size: 12px;
+          padding: 5px 10px;
+          min-height: 38px;
+        }
+        #tiles {
+          gap: 4px;
+        }
+        #tiles button {
+          font-size: 12px;
+          padding: 3px 3px 5px;
+        }
+        #explain {
+          font-size: 14px;
+        }
+        .tip {
+          text-align: left;
+        }
+        footer {
+          gap: 6px;
+        }
+        .editor {
+          margin-bottom: 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="logo">
+          <svg viewBox="0 0 48 36" aria-hidden="true">
+            <path d="m1 14 45-13-18 34-5-12 13-14-17 11z" />
+            <path d="M3 22l13 1-7 9z" /></svg
+          >SoarFPV
+        </div>
+        <nav><button id="scenes"></button><button id="models"></button></nav>
+        <button id="language"></button>
+      </header>
+      <div class="titlebar">
+        <div>
+          <span id="idx"></span>
+          <h1 id="title"></h1>
+          <span class="data" id="sub"></span>
+        </div>
+        <span id="size"></span>
+      </div>
+      <div id="stage">
+        <img id="b" class="main" alt="" />
+        <div class="cover"><img id="a" class="main" alt="" /></div>
+        <span class="label" id="left"></span><span class="label right" id="right"></span>
+        <div class="divider"><span>‹ ›</span></div>
+        <input type="range" min="0" max="100" value="50" id="split" step="0.1" />
+      </div>
+      <section class="editor">
+        <div class="row">
+          <div class="action">
+            <button id="first"></button><button id="both"></button><button id="last"></button>
+          </div>
+          <div class="action">
+            <button id="one">1×</button><button id="two">2×</button><button id="four">4×</button>
+          </div>
+          <span class="tip" id="tip"></span>
+        </div>
+        <p id="explain" aria-live="polite"></p>
+      </section>
+      <div id="tiles"></div>
+      <footer><span id="capt"></span><a id="source" rel="noreferrer" target="_blank"></a></footer>
+    </main>
+    <script>
+      const groups = [
+        [
+          [
+            '零号机库',
+            'Hangar Zero',
+            '推到窗边，观察光带穿过桅杆的位置。再看车轮下的接触阴影、货叉边缘和墙面压纹。',
+            'Follow the window light behind the mast, then inspect tyre contact, the edges of the forks and the pressed metal wall.',
+            '../../docs/scenery/hangar-before.webp',
+            '../../docs/scenery/hangar-after.webp',
+          ],
+          [
+            '临港日落',
+            'Port Meridian',
+            '沿主吊臂移动分界线，检查夕阳透过桁架时的高光、钢索轮廓与港池反射。',
+            'Sweep across the main crane. Look at highlights behind the truss, the cable silhouette and the reflected quay.',
+            '../../docs/scenery/docks-before.webp',
+            '../../docs/scenery/docks-after.webp',
+          ],
+          [
+            '霜落山谷',
+            'Sierra Highline',
+            '从左侧峭壁扫向林线和远处的鞍部，观察岩层、树冠和雾随距离的变化。',
+            'Compare the cliff face, treetops and distant saddle to see how detail falls away into haze.',
+            '../../docs/scenery/sierra-before.webp',
+            '../../docs/scenery/sierra-after.webp',
+          ],
+          [
+            '云溪航校',
+            'Green Valley',
+            '对照跑道边缘标线、机库阴影和后排树冠。',
+            'Check the runway edge markings, the shade under the hangar roof and the trees beyond the airport.',
+            '../../docs/scenery/field-before.webp',
+            '../../docs/scenery/field-after.webp',
+          ],
+          [
+            '地下三层',
+            'Neon Circuit',
+            '看灯管在地面的映像，留意暗处相邻立柱之间的亮度变化。',
+            'Look at strip-light reflections on the floor and the light that reaches the far sides of the columns.',
+            '../../docs/scenery/garage-before.webp',
+            '../../docs/scenery/garage-after.webp',
+          ],
+          [
+            '星港夜航',
+            'Night Grid',
+            '在街道正中对照窗格、局部光晕和远处雾中的亮部。',
+            'Compare window detail and pools of light along the street, then check how distant lights pass through haze.',
+            '../../docs/scenery/metro-before.webp',
+            '../../docs/scenery/metro-after.webp',
+          ],
+          [
+            '离岛风场',
+            'Tidal Reach',
+            '沿水线查看船壳、岸边倒影与近处礁石。',
+            'Inspect the waterline, the edge of the hull, reflections near the shore and nearby reefs.',
+            '../../docs/scenery/islands-before.webp',
+            '../../docs/scenery/islands-after.webp',
+          ],
+          [
+            '赤岩峡谷',
+            'Red Mesa',
+            '对照机场近处的阴影、沙丘的起伏和远处砂岩岩层。',
+            'Look from the apron shadows to the dunes and the sandstone strata in the distance.',
+            '../../docs/scenery/canyon-before.webp',
+            '../../docs/scenery/canyon-after.webp',
+          ],
+        ],
+        [
+          [
+            '叉车',
+            'S 25 E',
+            '生成样品的铸件与旧漆很自然。手工版做出了独立链节、油缸、胎块和货叉。两种车都放进了机库。',
+            'The generated casting and worn paint read well. The authored truck has individual links, cylinders, tread blocks and tines. Both are in the hangar.',
+            '../../docs/images/meshy-lift.webp',
+            '../../docs/images/blender-lift.webp',
+          ],
+          [
+            '五寸花飞',
+            'VOLT 5',
+            '生成样品的碳板与线束很细致。飞行版保留独立电机座、桨轴和机臂，以便让动力学和动画共用安装尺寸。',
+            'The generated carbon and wiring are detailed. Separate motor mounts, shafts and arms let the game share dimensions with the flight solver.',
+            '../../docs/images/meshy-quad.webp',
+            '../../docs/images/blender-quad.webp',
+          ],
+          [
+            '五寸俯视',
+            'VOLT 5 · Top',
+            '以 236 mm 为平均轴距，生成样品的两条对角线约为 216 和 256 mm。俯视可见电机位置偏差，因此飞行版采用手工几何。',
+            'Normalised to a mean of 236 mm, the generated motor diagonals measure about 216 and 256 mm. The flying version uses the authored geometry.',
+            '../../docs/images/meshy-top.webp',
+            '../../docs/images/blender-top.webp',
+          ],
+          [
+            '高翼练习机',
+            'SCOUT 1200',
+            '两架都拆掉了桨。对照翼座、轮架和座舱。飞行版有可单独驱动的舵面。',
+            'Both props are removed. Inspect the wing seat, wheels and canopy. The flight model has individually driven control surfaces.',
+            '../../docs/images/meshy-trainer.webp',
+            '../../docs/images/soar-trainer.webp',
+          ],
+          [
+            '涡喷运动机',
+            'STRIX T85',
+            '收起轮架，比较进气道和座舱过渡。生成样品只有一个节点，飞行版的舵面与起落架均有独立转轴。',
+            'Compare the inlets and canopy with gear retracted. The generated sample is one node. The game animates controls and retracts on their own pivots.',
+            '../../docs/images/meshy-jet.webp',
+            '../../docs/images/soar-turbine.webp',
+          ],
+          [
+            'F3C 直升机',
+            'ZEN 700',
+            '拆掉主尾桨来检查桨毂和尾撑。飞行版保留旋翼驱动与自由旋转需要的独立结构。',
+            'The main and tail blades are removed to reveal the rotor head and tail stays. The authored assembly supports powered and freewheeling rotation.',
+            '../../docs/images/meshy-heli.webp',
+            '../../docs/images/soar-zen700.webp',
+          ],
+        ],
+      ]
+      const el = (id) => document.getElementById(id),
+        stage = el('stage'),
+        slider = el('split'),
+        tiles = el('tiles')
+      let zh = /^zh/i.test(navigator.language),
+        mode = 0,
+        place = [0, 0],
+        zoom = 1,
+        x = 0,
+        y = 0,
+        drag = null,
+        split = 50
+      const L = (z, e) => (zh ? z : e)
+      const pressed = (id, flag) => el(id).setAttribute('aria-pressed', String(flag))
+      const set = (id, s) => (el(id).textContent = s)
+      const two = (n) => String(n).padStart(2, '0')
+      function position(f) {
+        split = Math.max(0, Math.min(100, f))
+        slider.value = split
+        slider.setAttribute(
+          'aria-valuetext',
+          el('left').textContent +
+            ' ' +
+            Math.round(split) +
+            '% · ' +
+            el('right').textContent +
+            ' ' +
+            Math.round(100 - split) +
+            '%',
+        )
+        stage.style.setProperty('--s', split + '%')
+        stage.style.setProperty('--clip', 100 - split + '%')
+        el('left').hidden = split < 29
+        el('right').hidden = split > 71
+        stage.querySelector('.divider').hidden = split === 0 || split === 100
+        pressed('first', split === 100)
+        pressed('last', split === 0)
+        pressed('both', split === 50)
+      }
+      function shift(dx, dy) {
+        const bound = (v) => Math.min(50 * (zoom - 1), Math.max(-50 * (zoom - 1), v))
+        x = bound(dx)
+        y = bound(dy)
+        stage.style.setProperty('--x', x + '%')
+        stage.style.setProperty('--y', y + '%')
+      }
+      function magnify(n) {
+        zoom = n
+        for (const [id, v] of [
+          ['one', 1],
+          ['two', 2],
+          ['four', 4],
+        ])
+          pressed(id, n === v)
+        stage.style.setProperty('--k', n)
+        stage.classList.toggle('zoom', n > 1)
+        shift(0, 0)
+        set(
+          'tip',
+          zoom === 1
+            ? L('左右拖动比较，可用方向键微调', 'Drag across the image or use the arrow keys')
+            : L('在图上拖动平移，拖动白线比较', 'Drag to pan. Drag the line to compare.'),
+        )
+      }
+      function choose(idx, reset = true) {
+        place[mode] = idx
+        const [cn, en, c, e, a, b] = groups[mode][idx]
+        const na = mode ? 'Meshy 7.5' : L('更新前', 'Previous')
+        const nb = mode ? (idx < 3 ? 'Blender' : 'SoarFPV') : L('更新后', 'Current')
+        set('idx', two(idx + 1) + ' / ' + two(groups[mode].length))
+        set('title', L(cn, en))
+        set('sub', L(en, cn))
+        set('size', mode ? 'Cycles · 1280 × 900' : 'WebGPU · 1600 × 900')
+        set('explain', L(c, e))
+        set('left', na)
+        set('right', nb)
+        set('first', na)
+        set('both', L('对照', 'Split'))
+        set('last', nb)
+        slider.setAttribute('aria-label', L('移动分界线', 'Move comparison divider'))
+        for (const [id, url, label] of [
+          ['a', a, na],
+          ['b', b, nb],
+        ]) {
+          const target = el(id)
+          target.alt = L(cn, en) + ' · ' + label
+          if (target.getAttribute('src') !== url) target.src = url
+        }
+        Array.from(tiles.children).forEach((b, i) => b.setAttribute('aria-pressed', String(i === idx)))
+        if (reset) {
+          magnify(1)
+          position(50)
+        } else {
+          const offset = [x, y]
+          magnify(zoom)
+          shift(...offset)
+          position(split)
+        }
+        el('source').href =
+          'https://github.com/NJU-SOARLAB/SoarFPV/blob/2705aca7e410e4e70d9b9fdaa1f88e624f378b7c/docs/' +
+          (mode ? 'mesh-comparison' : 'scenery') +
+          '.md'
+      }
+      function show(group, reset = true) {
+        mode = group
+        document.documentElement.lang = L('zh-CN', 'en')
+        document.title = L('SoarFPV · 同机位对照', 'SoarFPV · Visual comparisons')
+        set('language', L('English', '简体中文'))
+        set('scenes', L('八张地图', '8 locations'))
+        set('models', L('Meshy 与自建模型', 'Meshy & studio'))
+        set('source', L('原始对照与方法 ↗', 'Images and method ↗'))
+        set(
+          'capt',
+          mode
+            ? L(
+                '同一影棚与相机。左侧为生成样品，右侧为手工或参数化模型。',
+                'Same studio and camera. Generated assets on the left, authored or parametric models on the right.',
+              )
+            : L(
+                '12d344a 与 2705aca 同机位，原生极高画质，4× MSAA 与 TAA。场景静止，隐藏飞机和仪表。',
+                '12d344a and 2705aca at native Ultra, 4× MSAA and TAA. Fixed camera, paused world and hidden instruments and aircraft.',
+              ),
+        )
+        pressed('scenes', !mode)
+        pressed('models', mode === 1)
+        stage.classList.toggle('model', !!mode)
+        tiles.classList.toggle('models', !!mode)
+        tiles.replaceChildren()
+        tiles.style.setProperty('--n', groups[mode].length)
+        groups[mode].forEach(([cn, en, , , a, b], i) => {
+          const item = document.createElement('button'),
+            img = document.createElement('img')
+          img.alt = ''
+          img.src = b
+          item.append(img, document.createTextNode(L(cn, en)))
+          item.onclick = () => choose(i)
+          tiles.append(item)
+        })
+        choose(place[mode], reset)
+      }
+      slider.oninput = () => position(+slider.value)
+      function act(e) {
+        const r = stage.getBoundingClientRect()
+        if (drag.pan)
+          shift(drag.x + (100 * (e.clientX - drag.cx)) / r.width, drag.y + (100 * (e.clientY - drag.cy)) / r.height)
+        else position((100 * (e.clientX - r.left)) / r.width)
+      }
+      stage.onpointerdown = (e) => {
+        if (!e.isPrimary || e.button !== 0) return
+        e.preventDefault()
+        slider.focus({ preventScroll: true })
+        stage.setPointerCapture(e.pointerId)
+        const r = stage.getBoundingClientRect()
+        const pan = zoom > 1 && Math.abs(e.clientX - r.left - (split * r.width) / 100) > 22
+        drag = { pan, x, y, cx: e.clientX, cy: e.clientY, id: e.pointerId }
+        act(e)
+      }
+      stage.onpointermove = (e) => {
+        if (drag && e.pointerId === drag.id) act(e)
+      }
+      stage.onpointerup =
+        stage.onlostpointercapture =
+        stage.onpointercancel =
+          (e) => {
+            if (drag && drag.id === e.pointerId) drag = null
+          }
+      slider.onkeydown = (e) => {
+        if (['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
+          e.preventDefault()
+          position(split + (e.shiftKey ? 10 : 1) * (['ArrowLeft', 'ArrowDown'].includes(e.key) ? -1 : 1))
+        }
+      }
+      el('language').onclick = () => {
+        zh = !zh
+        show(mode, false)
+      }
+      el('scenes').onclick = () => show(0)
+      el('models').onclick = () => show(1)
+      for (const [id, n] of [
+        ['first', 100],
+        ['both', 50],
+        ['last', 0],
+      ])
+        el(id).onclick = () => position(n)
+      for (const [id, n] of [
+        ['one', 1],
+        ['two', 2],
+        ['four', 4],
+      ])
+        el(id).onclick = () => magnify(n)
+      show(0)
+    </script>
+  </body>
+</html>

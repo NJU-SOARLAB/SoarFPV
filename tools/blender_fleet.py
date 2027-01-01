@@ -83,6 +83,14 @@ def convert(source):
     scene.camera = mount(camera, (-1.38, 1.95, 1.05))
     for screen in bpy.data.screens:
         for area in screen.areas:
+            # The Shading workspace saves its file browser directory in the
+            # project. Keep this portable across artists and build machines.
+            for space in area.spaces:
+                if space.type == "FILE_BROWSER" and space.params is not None:
+                    # Blender serializes its entire fixed-size string buffer,
+                    # including the trailing bytes after a shorter path.
+                    space.params.directory = b"/" * len(space.params.directory)
+                    space.params.directory = b"//"
             if area.type != "VIEW_3D":
                 continue
             view = area.spaces.active
