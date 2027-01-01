@@ -10,6 +10,8 @@ import shutil
 from subprocess import run
 import sys
 
+from build_quads import QUADS, author_quads
+
 # Starting triangles, square texture side and Cycles ambient occlusion samples.
 # bake-machinery can spend additional triangles until the worst silhouette
 # passes. pack-geometry checks the category ceiling on the actual result.
@@ -81,7 +83,16 @@ def main():
     run(['node', 'tools/rock-lods.mjs', models, rock_indices], check=True)
     if rock_indices.read_bytes() != (models / 'rock-indices.json').read_bytes():
         raise ValueError('Rock indices differ from the reference. Check the pinned meshoptimizer package.')
-    run(['node', 'tools/pack-geometry.mjs', models, bakes, destination, scratch / 'mesh-report.json'], check=True)
+    # The original scenery archive predates the moving motor assemblies.
+    # Keep the verified sources immutable and always regenerate the aircraft.
+    staging = scratch / 'source-models'
+    staging.mkdir(exist_ok=True, parents=True)
+    for source in models.glob('*.glb'):
+        if source.stem not in QUADS:
+            shutil.copyfile(source, staging / source.name)
+    shutil.copyfile(rock_indices, staging / 'rock-indices.json')
+    author_quads(scratch / 'quads', staging)
+    run(['node', 'tools/pack-geometry.mjs', staging, bakes, destination, scratch / 'mesh-report.json'], check=True)
     output = destination / 'textures'
     output.mkdir(exist_ok=True, parents=True)
     for image in textures.glob('*.ktx2'):

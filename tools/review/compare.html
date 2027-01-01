@@ -340,6 +340,8 @@
         }
         nav button {
           flex: 1;
+          padding: 5px 6px;
+          font-size: 13px;
         }
         .logo {
           font-size: 17px;
@@ -396,6 +398,12 @@
           margin-bottom: 10px;
         }
       }
+      @media (max-width: 374px) {
+        nav button {
+          font-size: 12px;
+          padding: 5px 3px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -407,7 +415,7 @@
             <path d="M3 22l13 1-7 9z" /></svg
           >SoarFPV
         </div>
-        <nav><button id="scenes"></button><button id="models"></button></nav>
+        <nav><button id="scenes"></button><button id="models"></button><button id="motors"></button></nav>
         <button id="language"></button>
       </header>
       <div class="titlebar">
@@ -558,6 +566,56 @@
             '../../docs/images/soar-zen700.webp',
           ],
         ],
+        [
+          [
+            'VOLT 5 · 外转子',
+            'VOLT 5 · Bell',
+            '原来的竖筋之间露出了绕组。新钟罩侧壁完整，边缘有两道车削亮边，桨根嵌入桨座。',
+            'The old ribs left the stator exposed. The new barrel has continuous sidewalls, machined edges and a hub that captures the blade roots.',
+            '../../docs/images/motor-spark5-before.webp',
+            '../../docs/images/motor-spark5-after.webp',
+          ],
+          [
+            'VOLT 5 · 顶盖',
+            'VOLT 5 · Vents',
+            '从斜上方透过六个散热孔，可以看到罩内的绕组。转动时，定子留在机臂上。',
+            'Six swept openings reveal the recessed end turns. The winding packs stay fixed to the arm as the cap turns.',
+            '../../docs/images/motor-crown-before.webp',
+            '../../docs/images/motor-crown-after.webp',
+          ],
+          [
+            'MICA 3 · 室内机',
+            'MICA 3 · Duct',
+            '镜头在桨保内侧。小桨座用两颗螺钉固定，收窄的相机侧板和天线座避开了桨尖。',
+            'The camera is inside the guard. Two screws secure the hub. Narrower camera plates and antenna mounts clear the blade tips.',
+            '../../docs/images/motor-whoop3-before.webp',
+            '../../docs/images/motor-whoop3-after.webp',
+          ],
+          [
+            'ATLAS 7 · 长航时',
+            'ATLAS 7 · Endurance',
+            '七寸机使用直径 34 毫米的钟罩和七孔顶盖。沿侧壁向下看，供电线从固定座下方引入。',
+            'The seven-inch motor has a 34 mm bell and seven cooling vents. Wires enter through the fixed base, below the moving lip.',
+            '../../docs/images/motor-atlas7-before.webp',
+            '../../docs/images/motor-atlas7-after.webp',
+          ],
+          [
+            'AURA 3S · 航拍机',
+            'AURA 3S · Camera',
+            '降低了白色电机底座，矮钟罩和两叶桨座一起旋转。橙色饰条属于固定机臂。',
+            'The white pod sits below the shorter bell. The two-blade hub turns with the cap. The orange stripe stays on the arm.',
+            '../../docs/images/motor-aura3s-before.webp',
+            '../../docs/images/motor-aura3s-after.webp',
+          ],
+          [
+            'OmniNxt · 下置桨',
+            'OmniNxt · Pusher',
+            '下置电机的开孔朝下。脚垫改在保护圈上，桨轴可以自由转动。',
+            'The vents face down on the inverted assembly. Landing pads sit on the guard, leaving the spinning shaft clear.',
+            '../../docs/images/motor-omninxt-before.webp',
+            '../../docs/images/motor-omninxt-after.webp',
+          ],
+        ],
       ]
       const el = (id) => document.getElementById(id),
         stage = el('stage'),
@@ -565,7 +623,7 @@
         tiles = el('tiles')
       let zh = /^zh/i.test(navigator.language),
         mode = 0,
-        place = [0, 0],
+        place = [0, 0, 0],
         zoom = 1,
         x = 0,
         y = 0,
@@ -626,12 +684,12 @@
       function choose(idx, reset = true) {
         place[mode] = idx
         const [cn, en, c, e, a, b] = groups[mode][idx]
-        const na = mode ? 'Meshy 7.5' : L('更新前', 'Previous')
-        const nb = mode ? (idx < 3 ? 'Blender' : 'SoarFPV') : L('更新后', 'Current')
+        const na = mode === 1 ? 'Meshy 7.5' : L('更新前', 'Previous')
+        const nb = mode === 1 ? (idx < 3 ? 'Blender' : 'SoarFPV') : L('更新后', 'Current')
         set('idx', two(idx + 1) + ' / ' + two(groups[mode].length))
         set('title', L(cn, en))
         set('sub', L(en, cn))
-        set('size', mode ? 'Cycles · 1280 × 900' : 'WebGPU · 1600 × 900')
+        set('size', ['WebGPU · 1600 × 900', 'Cycles · 1280 × 900', 'WebGPU · 1280 × 900'][mode])
         set('explain', L(c, e))
         set('left', na)
         set('right', nb)
@@ -658,8 +716,8 @@
           position(split)
         }
         el('source').href =
-          'https://github.com/NJU-SOARLAB/SoarFPV/blob/2705aca7e410e4e70d9b9fdaa1f88e624f378b7c/docs/' +
-          (mode ? 'mesh-comparison' : 'scenery') +
+          'https://github.com/NJU-SOARLAB/SoarFPV/blob/main/docs/' +
+          ['scenery', 'mesh-comparison', 'motors'][mode] +
           '.md'
       }
       function show(group, reset = true) {
@@ -668,22 +726,29 @@
         document.title = L('SoarFPV · 同机位对照', 'SoarFPV · Visual comparisons')
         set('language', L('English', '简体中文'))
         set('scenes', L('八张地图', '8 locations'))
-        set('models', L('Meshy 与自建模型', 'Meshy & studio'))
+        set('models', L('Meshy 与自建', 'Meshy & studio'))
+        set('motors', L('电机特写', 'Motors'))
         set('source', L('原始对照与方法 ↗', 'Images and method ↗'))
         set(
           'capt',
-          mode
+          mode === 2
             ? L(
-                '同一影棚与相机。左侧为生成样品，右侧为手工或参数化模型。',
-                'Same studio and camera. Generated assets on the left, authored or parametric models on the right.',
+                '两版使用相同的机库灯光、机位和停桨角度。照片来自游戏内的 WebGPU 模型。',
+                'WebGPU hangar captures with the same lighting, camera and propeller angle in both builds.',
               )
-            : L(
-                '12d344a 与 2705aca 同机位，原生极高画质，4× MSAA 与 TAA。场景静止，隐藏飞机和仪表。',
-                '12d344a and 2705aca at native Ultra, 4× MSAA and TAA. Fixed camera, paused world and hidden instruments and aircraft.',
-              ),
+            : mode === 1
+              ? L(
+                  '同一影棚与相机。左侧为生成样品，右侧为手工或参数化模型。',
+                  'Same studio and camera. Generated assets on the left, authored or parametric models on the right.',
+                )
+              : L(
+                  '12d344a 与 2705aca 同机位，原生极高画质，4× MSAA 与 TAA。场景静止，隐藏飞机和仪表。',
+                  '12d344a and 2705aca at native Ultra, 4× MSAA and TAA. Fixed camera, paused world and hidden instruments and aircraft.',
+                ),
         )
         pressed('scenes', !mode)
         pressed('models', mode === 1)
+        pressed('motors', mode === 2)
         stage.classList.toggle('model', !!mode)
         tiles.classList.toggle('models', !!mode)
         tiles.replaceChildren()
@@ -735,8 +800,15 @@
         zh = !zh
         show(mode, false)
       }
-      el('scenes').onclick = () => show(0)
-      el('models').onclick = () => show(1)
+      const sections = ['scenes', 'models', 'motors']
+      const fromLink = () => show(Math.max(0, sections.indexOf(location.hash.slice(1))))
+      sections.forEach((id, index) => {
+        el(id).onclick = () => {
+          if (location.hash === '#' + id) show(index)
+          else location.hash = id
+        }
+      })
+      window.addEventListener('hashchange', fromLink)
       for (const [id, n] of [
         ['first', 100],
         ['both', 50],
@@ -749,7 +821,7 @@
         ['four', 4],
       ])
         el(id).onclick = () => magnify(n)
-      show(0)
+      fromLink()
     </script>
   </body>
 </html>

@@ -30,7 +30,7 @@ SoarFPV 是 SOAR Lab 的开源浏览器飞行模拟器。用 3 寸小机穿过�
 
 ### 在本地运行
 
-从[预览版发布页](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.1)下载 **SoarFPV-Offline.zip**。解压后进入 SoarFPV 目录，运行 `node play.mjs`，打开[本地大厅](http://127.0.0.1:8787/soarfpv/)。包内包含完整源码、游戏资源和服务端，无需安装 npm 依赖。发布页另有 42 秒双语字幕飞行演示、Blender 机库、声音和测试资料。
+从[预览版发布页](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.2)下载 **SoarFPV-Offline.zip**。解压后进入 SoarFPV 目录，运行 `node play.mjs`，打开[本地大厅](http://127.0.0.1:8787/soarfpv/)。包内包含完整源码、游戏资源和服务端，无需安装 npm 依赖。发布页另有可编辑的 Blender 机库和独立对照页。[首个预览版](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.1)保留了 42 秒双语字幕飞行演示、声音和测试资料。
 
 离线包和源码都需要 Node.js 22.14 或更新版本，推荐 Node.js 24。游戏运行无需素材服务的密钥。要从源码开发，请运行以下命令。
 
@@ -44,6 +44,8 @@ npm run dev
 打开 [本地飞行大厅](http://127.0.0.1:8787/soarfpv/)。跨设备访问需使用 HTTPS。渲染器要求 WebGPU，无法建立设备时会给出诊断提示。
 
 ## 机库
+
+[五款四旋翼电机特写对照](https://www.soar-lab.org/SoarFPV/compare.html#motors) · [钟罩、绕组与桨叶间隙检查](docs/motors.md)
 
 | 机型 | 构型 | 适合练习 |
 | --- | --- | --- |

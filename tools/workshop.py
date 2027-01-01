@@ -16,6 +16,11 @@ import bpy
 import bmesh
 from mathutils import Vector, Euler, Quaternion, Matrix
 
+# Blender's --python launcher need not include the script directory.
+if __name__ == "__main__" and str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from outrunner import outrunner
+
 ZERO = (0, 0, 0)
 UP = (0, 0, 1)
 RX = (pi / 2, 0, 0)
@@ -32,7 +37,11 @@ surfaces = {
     "Nylon": ("30353a", 0.04, 0.83),
     "Lime": ("cefb14", 0.045, 0.37),
     "Gold": ("ffb749", 0.8, 0.25),
-    "Copper": ("e37639", 0.83, 0.23),
+    "Copper": ("6a341e", 0.57, 0.42),
+    "Anodized": ("353f4e", 0.69, 0.29),
+    "Lathe cut": ("adb6c1", 0.79, 0.23),
+    "Etched": ("abb6c5", 0.55, 0.37),
+    "Hub": ("252b34", 0.08, 0.37),
     "Steel": ("c4d0de", 0.88, 0.20),
     "Red": ("db2820", 0.08, 0.36),
     "White": ("e9ecec", 0.22, 0.43),
@@ -144,6 +153,7 @@ def prism(outline, height, radius=0, smooth=2):
 class Model:
     def __init__(self):
         self.group = "Frame"
+        self.bells = {}
         self.parts = defaultdict(lambda: ([], [], []))
 
     def add(self, mat, mesh, at=ZERO, rot=ZERO):
@@ -154,7 +164,11 @@ class Model:
         offset = len(vs)
         vs.extend((q @ v + center) for v in verts)
         fs.extend(tuple(i + offset for i in face) for face in faces)
-        ms.extend([mat] * len(faces))
+        if isinstance(mat, list):
+            assert len(mat) == len(faces)
+            ms.extend(mat)
+        else:
+            ms.extend([mat] * len(faces))
 
     def panel(self, m, p, outline, h, r=0, rot=ZERO, segments=2):
         self.add(m, prism(outline, h, r, segments), p, rot)
@@ -265,6 +279,7 @@ class Model:
         self.add(m, mesh, p, rot)
 
     def save(self, folder, name):
+        fixed = []
         for group, (vs, fs, ms) in self.parts.items():
             mesh = bpy.data.meshes.new(group)
             mesh.from_pydata([tuple(v * 0.001) for v in vs], [], fs)
@@ -286,12 +301,33 @@ class Model:
                     for i in poly.loop_indices:
                         v = vs[mesh.loops[i].vertex_index]
                         layer.data[i].uv = (v[(k + 1) % 3] / period, v[(k + 2) % 3] / period)
-            obj = bpy.data.objects.new(group, mesh)
-            bpy.context.collection.objects.link(obj)
+            if group == "Bell":
+                # One shared moving mesh. Pivots lie in the propeller plane.
+                assert len(self.bells) == 4
+                for key, (center, reverse, flange) in sorted(self.bells.items()):
+                    obj = bpy.data.objects.new(key, mesh)
+                    obj.location = Vector(center) * 0.001
+                    obj["soarHubRadius"] = flange * 0.001
+                    obj.rotation_euler.x = pi if reverse else 0
+                    bpy.context.collection.objects.link(obj)
+            else:
+                obj = bpy.data.objects.new(group, mesh)
+                bpy.context.collection.objects.link(obj)
+                fixed.append(obj)
         bpy.context.scene.unit_settings.system = "METRIC"
         bpy.context.scene.unit_settings.length_unit = "MILLIMETERS"
         bpy.context.view_layer.update()
         bpy.ops.wm.save_as_mainfile(filepath=str(folder / (name + ".blend")), compress=True)
+        if self.bells:
+            # Preserve the editable groups in .blend. Only the glTF joins
+            # the rigid parts, so -kn can retain just the four rotor pivots.
+            bpy.ops.object.select_all(action="DESELECT")
+            for obj in fixed:
+                obj.select_set(True)
+            bpy.context.view_layer.objects.active = fixed[0]
+            bpy.ops.object.join()
+            fixed[0].name = "Chassis"
+            fixed[0].data.name = "Chassis"
         bpy.ops.export_scene.gltf(
             filepath=str(folder / (name + ".glb")),
             export_format="GLB",
@@ -299,7 +335,7 @@ class Model:
             export_lights=False,
             export_yup=True,
             export_apply=True,
-            export_extras=False,
+            export_extras=bool(self.bells),
         )
 
 
@@ -354,8 +390,8 @@ def racing_quad(d, prop=5):
                         local(k * 2.8, 16, 2),
                         local(k * 2.8, 36, -1.9),
                         local(k * 2.9, L - 21, -1.7),
-                        local(k * 3.2, L - 13, 0),
-                        local(k * 2, L - 7, 1.4),
+                        local(k * 3.2, L - radius - 2, -1.42),
+                        local(k * 2, L - radius * 0.66, -1.36),
                     ],
                     1.27,
                     7,
@@ -365,45 +401,7 @@ def racing_quad(d, prop=5):
                 box("Nylon", local(0, L * y, -4.5), (w * 1.99, 5.4, 11), 1.3, q)
                 box("Graphite", local(0, L * y, 1.15), (w * 1.67, 3, 0.83), 0.36, q)
             cyl(color, (mx, my, -9.9), radius + 1.85, 3.4, 24, bevel=0.91)
-            cyl("Graphite", (mx, my, -1.4), radius * 0.91, 4.1, 24, bevel=0.71)
-            # A ventilated motor bell with windings, rotor flange, and shaft.
-            cyl("Copper", (mx, my, 4), radius * 0.81, 8, 20)
-            for i in range(12):
-                b = tau * i / 12
-                u, v = cos(b), sin(b)
-                box(
-                    "Copper",
-                    (mx + 0.855 * radius * u, my + 0.855 * radius * v, 4.54),
-                    (radius * 0.28, radius * 0.331, 8),
-                    0.62,
-                    (0, 0, b),
-                )
-                box(
-                    "Graphite",
-                    (mx + 0.982 * radius * u, my + 0.982 * radius * v, 4.3),
-                    (1.05, radius * 0.096, 10),
-                    0.27,
-                    (0, 0, b + 0.20),
-                )
-            for z, h, r in [(1, 1.75, 1), (9.2, 3.2, 1.02), (11, 1.52, 0.945)]:
-                d.tube("Graphite", (mx, my, z), radius * r, 1.27, h, 28)
-            d.torus("Gold", (mx, my, 9.85), radius * 1.012, 0.34, 24)
-            for k in range(6):
-                b = tau * k / 6 + 0.2
-                box(
-                    "Graphite",
-                    (mx + cos(b) * radius * 0.54, my + sin(b) * radius * 0.54, 11.1),
-                    (radius * 0.96, radius * 0.24, 2.6),
-                    0.51,
-                    (0, -0.16, b + 0.22),
-                )
-            d.lathe("Graphite", (mx, my, 0), [(6.4, 8), (6.4, 11), (5.9, 12.6), (4.4, 13.9), (4.4, 14.4)], 22)
-            cyl("Steel", (mx, my, 16.9), 2.51, 12.4, 16)
-            for j in range(4):
-                d.torus("Titanium", (mx, my, 14.7 + 0.73 * j), 2.51, 0.22, 12, segments=4)
-            cyl("Titanium", (mx, my, 19), 5.22, 2, 16, bevel=0.46)
-            cyl("Graphite", (mx, my, 20.8), 4.42, 4.13, 6, bevel=0.71)
-            d.screw((mx, my, 23.3), 2.5)
+            outrunner(d, mx, my, 16, motor_radius, "micro" if mini else "long" if large else "race")
             for k in range(4):
                 b = tau * (k + 0.5) / 4
                 d.screw((mx + cos(b) * radius * 0.67, my + sin(b) * radius * 0.67, -11.88), 1.75, RX)
@@ -415,7 +413,7 @@ def racing_quad(d, prop=5):
                 d.tube(color, (mx, my, 21.3), duct + 0.77, 2.24, 3.6, 48)
                 for k in range(5):
                     b = k * tau / 5 + a
-                    d.bar("Carbon", (mx, my, -4), (mx + cos(b) * duct, my + sin(b) * duct, 6.8), 3, 2, 0.45)
+                    d.bar("Carbon", (mx, my, -5.6), (mx + cos(b) * duct, my + sin(b) * duct, 6.8), 3, 2, 0.45)
                 cyl("Rubber", (mx, my, -14), 9.8, 6, 20, bevel=1.28)
             else:
                 d.lathe(
@@ -516,7 +514,9 @@ def racing_quad(d, prop=5):
             1.41,
         )
     d.group = "FPV camera"
-    lens = 8.32 if mini else 10.83
+    # A narrow camera cage must fit between the two moulded duct lips.
+    # The full-size side plates and outward screw bosses cross a 3" disc.
+    lens = 7.19 if mini else 10.83
     rot = Euler((radians(tilt) - pi / 2, 0, 0)).to_quaternion()
     base = Vector((0, b - 0.4, roof * 0.512))
 
@@ -525,7 +525,7 @@ def racing_quad(d, prop=5):
 
     box("Graphite", base, (lens * 2.21, lens * 2.18, lens * 1.86), 2.65, rot)
     for s in BOTH:
-        x = s * lens * 1.433
+        x = s * (8.74 if mini else lens * 1.433)
         h = roof
         cheek = [
             (-17, -h * 0.48),
@@ -539,13 +539,18 @@ def racing_quad(d, prop=5):
             (-10, -h * 0.18),
             (-18, -h * 0.38),
         ]
-        d.panel(color, (x, b - 3, h * 0.5), cheek, 5.7, 1.29, YZ)
+        plate = 1.56 if mini else 5.7
+        d.panel(color, (x, b - 3, h * 0.5), cheek, plate, .34 if mini else 1.29, YZ)
         d.panel(
-            "Carbon", (x + s * 3, b - 3, h * 0.5), [(-5, -5), (4, -7), (9, 0), (4, 7), (-6, 5)], 1.1, 0.36, YZ
+            "Carbon", (x + s * (0.92 if mini else 3), b - 3, h * 0.5),
+            [(-5, -5), (4, -7), (9, 0), (4, 7), (-6, 5)],
+            .49 if mini else 1.1, .18 if mini else .36, YZ,
         )
-        d.screw((x + s * 4.26, b, h * 0.5), 3.0, (0, pi * s / 2, 0), m="Titanium")
+        d.screw((x + s * (1.35 if mini else 4.26), b, h * 0.5),
+                1.68 if mini else 3.0, (0, pi * s / 2, 0), m="Titanium")
         for t in BOTH:
-            d.screw((x + s * 3.3, b - 10, h * 0.5 + t * h * 0.343), 1.7, (0, pi * s / 2, 0))
+            d.screw((x + s * (1.06 if mini else 3.3), b - 10, h * 0.5 + t * h * 0.343),
+                    1.25 if mini else 1.7, (0, pi * s / 2, 0))
     d.lathe(
         "Black",
         base,
@@ -586,16 +591,16 @@ def racing_quad(d, prop=5):
         box("Graphite", (k * 6, b + 5, -6), (3.9, 1.1, 3), 0.5)
     d.group = "Receiver antennas"
     for k in BOTH:
-        x = k * (w - 5)
+        x = k * (7 if mini else w - 5)
         A = (x, -b + 6, roof * 0.6)
         B = (x * 1.38, -b - 10, roof + 10)
         C = (x * 1.86, -b - 22, roof + (28 if mini else 38))
         D = (x * 2.08, -b - 28, roof + (39 if mini else 54))
-        rod("Gold", A, B, 3.3)
+        rod("Gold", A, B, 2.14 if mini else 3.3)
         rod("Black", B, D, 1.73)
         rod(color, C, D, 4.2, 16)
         rod("Graphite", D, Vector(D) + (Vector(D) - Vector(C)) * 0.12, 4.3, 16)
-        d.box(color, (x, -b, roof * 0.58), (9.8, 11, roof * 0.67), 2.74)
+        d.box(color, (x, -b, roof * 0.58), (6.46 if mini else 9.8, 11, roof * 0.67), 2.74)
     box("Graphite", (0, -b - 3, 9), (w * 1.55, 6, 8), 1.2)
     for k in range(5):
         box("Red" if k != 2 else "Signal", ((k - 2) * 4.62, -b - 6.3, 10), (3.92, 2.6, 2.6), 0.63)

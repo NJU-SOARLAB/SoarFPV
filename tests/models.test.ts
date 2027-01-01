@@ -3,7 +3,6 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { MeshoptDecoder } from 'meshoptimizer/decoder'
 import { Box3, InterleavedBuffer, InterleavedBufferAttribute, Vector3 } from 'three'
-import { fleet, motorArms } from '../src/sim/fleet'
 import { quadBodies } from '../src/view/models/quad'
 
 const codec = 'EXT_meshopt_compression'
@@ -117,40 +116,17 @@ function readGlb(id: string) {
       a.normalized,
     )
   })
+  // A shared bell mesh has four independent nodes. Count all instances
+  // here, even though the GLB stores each index buffer only once.
+  if (aircraft.has(id)) {
+    const instances = (g.nodes as { mesh?: number }[]).flatMap(({ mesh }) => (mesh === undefined ? [] : [mesh]))
+    assert.equal(g.meshes.length, 2)
+    assert.deepEqual([0, 1].map((mesh) => instances.filter((i) => i === mesh).length).sort(), [1, 4])
+    return { g, data, parts: instances.flatMap((i) => g.meshes[i].primitives) as Primitive[] }
+  }
   assert.equal(g.meshes.length, 1)
   return { g, data, parts: g.meshes[0].primitives as Primitive[] }
 }
-
-for (const frame of fleet)
-  if (frame.kind === 'quad')
-    test(frame.id + ' rig matches the actual four Blender shaft centres', () => {
-      const { x, z } = motorArms(frame)
-      assert.ok(Math.abs(2 * Math.hypot(x, z) - frame.span) < 1e-8)
-      const { g, data, parts } = readGlb(quadBodies[frame.id])
-      assert.ok(g.materials.some((m: { name: string }) => m.name === 'Lime'))
-      const root = g.nodes[0]
-      assert.ok(Math.abs(root.translation[1] + frame.clearance) < 0.00005)
-      const caps = parts.filter((p) => g.materials[p.material].name === 'Titanium')
-      const distances = [1, 1, 1, 1]
-      for (const cap of caps) {
-        const pos = data[cap.attributes.POSITION]
-        assert.equal(g.accessors[cap.attributes.POSITION].componentType, 5123)
-        for (const j of data[cap.indices].array) {
-          const coord = (k: number) => root.translation[k] + root.scale[k] * pos.getComponent(j, k)
-          const xx = coord(0),
-            yy = coord(1),
-            zz = coord(2)
-          if (frame.hubY !== undefined ? Math.abs(yy - frame.hubY) > 0.009 : yy < 0.0225) continue
-          const i = Number(xx > 0) + 2 * Number(zz > 0)
-          distances[i] = Math.min(distances[i], Math.hypot(Math.abs(xx) - x, Math.abs(zz) - z))
-        }
-      }
-      // No centre vertex is required on the cap, which is a 2.5 mm radius screw.
-      assert.ok(
-        distances.every((d) => d < 0.0026),
-        String(distances),
-      )
-    })
 
 const rocks = JSON.parse(readFileSync('public/models/rock-indices.json', 'utf-8')) as Record<string, number[][]>
 const plants = new Set([

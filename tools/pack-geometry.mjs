@@ -239,7 +239,13 @@ for (const file of (await readdir(input)).filter((f) => f.endsWith('.glb')).sort
   const material = full ? await restorePBR(doc, id, folder) : undefined
   const counts = [0, 0, 0],
     deviation = [0, 0]
-  for (const mesh of g.meshes)
+  // An aircraft has one chassis and four instances of the same bell.
+  // Budget the submitted triangles, including repeated mesh references.
+  const uses = g.meshes.map((_, i) => g.nodes.filter((node) => node.mesh === i).length)
+  if (actors.includes(id)) {
+    assert.deepEqual(uses.slice().sort(), [1, 4], id + ' needs a chassis and four separate rotors')
+  }
+  for (const [meshIndex, mesh] of g.meshes.entries())
     for (const primitive of mesh.primitives) {
       const first = g.accessors[primitive.indices].count / 3
       if (survey[id]) {
@@ -247,7 +253,7 @@ for (const file of (await readdir(input)).filter((f) => f.endsWith('.glb')).sort
         counts[1] = survey[id][0].length / 3
         counts[2] = survey[id][1].length / 3
       } else if (actors.includes(id)) {
-        for (let i = 0; i < 3; i++) counts[i] += first
+        for (let i = 0; i < 3; i++) counts[i] += first * uses[meshIndex]
       } else {
         const l = levels(doc, primitive, plant.includes(id))
         for (let i = 0; i < 3; i++) counts[i] += l.counts[i]

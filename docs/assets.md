@@ -13,6 +13,7 @@ The project is distributed under [GPL-3.0-only](../LICENSE) with the third-party
 - [Blender workshop](../tools/workshop.py) builds MICA 3, VOLT 5, ATLAS 7 and the yellow S 25 E forklift in millimetres. [Structures](../tools/structures.py) builds the airport hangar and pallet racks. [Village and maintenance](../tools/village.py) builds the alpine lodge, red barn and tooling bench. Exported GLBs use metres, right-handed axes and +Y up.
 - [Camera drones](../tools/camera_drones.py) builds the two additional Blender hulls. AURA 3S is an original camera quad in the [Air 3S](https://www.dji.com/air-3s/specs) mass and lens class. RIFT 580 uses original geometry and controls for the 580 mm blade class. Its reference for rotor size is the [RAW 580 manual](https://helidigital.com/manuals/raw580.pdf#page=3). The ZMO model is built in code with articulated forward rotors, rear lift motor and a mixed V-tail. See the [public airframe overview](https://docs.px4.io/main/en/frames_vtol/vtol_tiltrotor_omp_hobby_zmo_fpv). Brand names identify references and do not imply endorsement.
 - OmniNxt is a reconstruction of the [open HKUST platform](https://github.com/HKUST-Aerial-Robotics/OmniNxt/tree/79ce1d4b69a5a8c861417716adaac00c2bc6f594) from the upstream parts list, system photos and the [research paper](https://arxiv.org/abs/2403.20085). Credit goes to the OmniNxt authors and contributors. The frame, guards, motor stations, compute unit and camera assembly were modelled here in Blender. The game distributes its own meshes. The upstream CAD, code, illustrations and firmware are not bundled.
+- [Motor bells](motors.md) share one mesh per aircraft. [Blender geometry](../tools/outrunner.py) keeps the windings in the stationary chassis. [The simulator](../src/view/models/quad.ts) drives each bell from the corresponding propeller shaft.
 - [Moving models](../src/view/models) provide the propellers, rotors, control surfaces, fixed wings and helicopters. [Gates](../src/view/gates.ts), the [built environment](../src/view/airfield.ts), [city facades](../src/view/facades.ts) and [water](../src/view/landscape.ts) use original geometry, materials and shaders.
 - [EngineSound](../src/view/sound.ts) builds the live audio graph from oscillators, filtered noise, stereo panning and short reflections. All motor sounds are synthesized in real time.
 
@@ -78,7 +79,7 @@ diff -u src/sim/omninxt.json build/omninxt.json
 
 启动开发服务器并安装 Playwright 的 Chromium 后，在仓库根目录执行以下命令。首条命令导出十三架完整停放状态的飞机。第二条命令把它们转成使用米制单位的 Blender 文件，保存贴图和独立的旋翼、轮架、机轮及舵面转轴，再逐个重开校验。原始机架和机场道具仍使用下文中的 Blender 制作脚本。
 
-[Download the hangar](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.1) to edit all thirteen airframes directly. The GLB and Blender pairs share the same object transforms. The packed projects were reopened with Blender 5.3.1. The camera and light rig are in a separate collection. The Shading workspace uses a relative file browser path.
+[Download the hangar](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.2) to edit all thirteen airframes directly. The GLB and Blender pairs share the same object transforms. The packed projects were reopened with Blender 5.3.1. The camera and light rig are in a separate collection. The Shading workspace uses a relative file browser path.
 
 With the development server running, use the [fleet exporter](../tools/export-fleet.mjs) to write full-scale GLBs. The optional [Blender importer](../tools/blender_fleet.py) requires bpy or Blender with its glTF importer. It creates editable metric scenes with packed images and a separate Studio collection for lighting. The parked models retain named control pivots. Controller logic, motor physics and the high-speed shutter effect remain in the game code.
 
@@ -193,7 +194,10 @@ python tools/workshop.py build/art
 python tools/camera_drones.py build/art
 python tools/structures.py build/art
 python tools/village.py build/art
-for name in aura omninxt shed racking barn bench lodge; do
+for name in mica volt atlas aura omninxt; do
+  gltfpack -i "build/art/$name.glb" -o "build/source-models/$name.glb" -kn -km -ke -vp 16
+done
+for name in shed racking barn bench lodge; do
   gltfpack -i "build/art/$name.glb" -o "build/source-models/$name.glb" -km
 done
 

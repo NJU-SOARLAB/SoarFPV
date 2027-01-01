@@ -3,7 +3,7 @@ import { MeshoptDecoder } from 'meshoptimizer/decoder'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { Aircraft } from '../src/view/models/index.ts'
-import { quadBodies } from '../src/view/models/quad.ts'
+import { quadBodies, separateBells } from '../src/view/models/quad.ts'
 import { fleet } from '../src/sim/fleet.ts'
 
 export async function exportFleet(ids, comparisons) {
@@ -21,10 +21,13 @@ export async function exportFleet(ids, comparisons) {
       const asset = quadBodies[frame.id]
       const body = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('./models/' + asset + '.glb'))
         .scene
-      body.name = 'Chassis'
-      body.traverse((mesh) => {
-        if (mesh.material?.name === 'Lime') mesh.material.color.set(frame.paint)
-      })
+      body.name = 'Airframe'
+      const bells = separateBells(body)
+      for (const [i, bell] of bells.entries()) model.spins[i].hub.add(bell)
+      for (const group of [body, ...bells])
+        group.traverse((mesh) => {
+          if (mesh.material?.name === 'Lime') mesh.material.color.set(frame.paint)
+        })
       if (model.children.length !== 5) throw Error('Unexpected motor layout')
       model.remove(model.children[4])
       model.add(body)

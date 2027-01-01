@@ -23,9 +23,9 @@ python tools/compare-scenery.py
 
 The [driver](../tools/rebuild-scenery.py) verifies the inputs, writes intermediate data under `build/prepared/` and leaves the runtime untouched. Keep the verified reference tree intact. To change an individual source, use the individual tools on a working copy. Pass `--resume` to the driver only to continue the same build. Delete a changed asset's intermediate directory to invalidate its bake. Different versions of Blender, the packer or the transcoder can change meshes or encoded blocks.
 
-[The comparison tool](../tools/compare-scenery.py) checks the file list, computes byte identity and compares every mip of changed KTX2 textures after decoding to RGBA8. Add `--exact` to fail on any byte difference. In [a clean CPU rebuild](art-rebuild.json) with three threads, the 65 GLBs, rock index, 37 standalone textures and 40 of the 42 regional maps were byte-identical. The forklift tangent texture differed at 18 texels and the freighter at 13 across two mips. The largest channel difference was 2/255 and the largest normal deviation was 0.90°. The results describe one rebuild. A GPU-specific block transcode can add a separate error.
+[The comparison tool](../tools/compare-scenery.py) checks the file list, computes byte identity and compares every mip of changed KTX2 textures after decoding to RGBA8. Add `--exact` to fail on any byte difference. In [a clean CPU rebuild](art-rebuild.json) with three threads, the 65 GLBs, rock index, 37 standalone textures and 40 of the 42 regional maps were byte-identical. The forklift tangent texture differed at 18 texels and the freighter at 13 across two mips. The largest channel difference was 2/255 and the largest normal deviation was 0.90°. After the motor update, a second run regenerated all five aircraft, reused the original comparison bakes and produced the same match counts. A GPU-specific block transcode can add a separate error.
 
-Review the candidate images, silhouette scores and counts before copying files. The filenames in the source archive match [the pre-compression revision](https://github.com/NJU-SOARLAB/SoarFPV/tree/6a99595b7bfd5169b670de82011b47f19f03fd28/public). Its earlier models and textures are also obtainable via `git archive` if only the 51 unchanged source models or the images are needed.
+Review the candidate images, silhouette scores and counts before copying files. The filenames in the source archive match [the pre-compression revision](https://github.com/NJU-SOARLAB/SoarFPV/tree/6a99595b7bfd5169b670de82011b47f19f03fd28/public). The old GLBs for the five quadcopters have static motors. The driver replaces them in its staging directory using [the parametric aircraft sources](motors.md). These five models can also be built independently of the scenery pack.
 
 ```sh
 cp -R build/prepared/public/. public/
@@ -44,7 +44,7 @@ The decoder is bundled and does not load JavaScript from a CDN. For a decoder re
 
 | Category | GLBs | Near cap per model | Largest model | All near | All medium | All far |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Aircraft | 5 | 90,000 | 88,015 | 352,199 | 352,199 | 352,199 |
+| Aircraft | 5 | 90,000 | 87,463 | 351,767 | 351,767 | 351,767 |
 | Landmark | 2 | 70,000 | 62,736 | 124,936 | 44,144 | 14,790 |
 | Equipment | 13 | 64,000 | 58,144 | 442,810 | 179,033 | 123,881 |
 | Vegetation | 10 | 24,000 | 23,477 | 96,083 | 40,321 | 12,662 |
@@ -52,9 +52,9 @@ The decoder is bundled and does not load JavaScript from a CDN. For a decoder re
 | Outcrop | 8 | 6,500 | 6,054 | 26,082 | 3,322 | 722 |
 | Prop | 22 | 7,000 | 6,500 | 72,684 | 33,310 | 9,069 |
 
-The totals count each asset once, excluding instances and runtime geometry. The aircraft row contains the five imported quad bodies. Wings, helicopters and moving parts use [separate geometry and pivots](../src/view/models/). Flight dynamics and collision surfaces do not depend on the render LOD.
+The totals count each GLB once. The five aircraft include all four placements of the shared motor bell in each GLB. Terrain placements and procedural propeller blades are excluded. Wings, helicopters and moving parts use [separate geometry and pivots](../src/view/models/). Flight dynamics and collision surfaces do not depend on the render LOD.
 
-[The packer](../tools/pack-geometry.mjs) encodes shared vertex buffers and separate index levels with [Meshoptimizer](../tools/geometry-codec.mjs). Fifty-two props, structures and plant assets select index levels from estimated screen-space error. The eight rock meshes use their own reduced index sets. The near, middle and far totals are 1,169,058, 676,473 and 520,397 triangles. The encoded mesh views total 14,914,871 bytes for 32,789,324 decoded bytes. Texture payloads are excluded from that comparison.
+[The packer](../tools/pack-geometry.mjs) encodes shared vertex buffers and separate index levels with [Meshoptimizer](../tools/geometry-codec.mjs). Fifty-two props, structures and plant assets select index levels from estimated screen-space error. The eight rock meshes use their own reduced index sets. The near, middle and far totals are 1,168,626, 676,041 and 519,965 triangles. The encoded mesh views total 14,754,481 bytes for 31,966,916 decoded bytes. Texture payloads are excluded from that comparison.
 
 The terrain preserves the same height samples, winding and diagonal with eight-cell strips for vertex reuse. Nearer tile bounds are submitted first when a new quadtree is selected. Opaque props precede terrain, so the depth test can reject covered fragments before sampling the rock and soil layers. In an immersive session the same indirect rock draws move to an ordinary group. The per-eye viewport commands require a render pass encoder. The cached bundle is rebuilt on return to a single view.
 

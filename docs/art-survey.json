@@ -2,31 +2,32 @@
   "source": "https://github.com/NJU-SOARLAB/SoarFPV/releases/download/scenery-sources-v1/SoarFPV-Scenery-Sources-v1.zip",
   "sourceSHA256": "4ebc0e4700d7ffb9ddef5db54d07fe0c5d24377d1083bde9bef6da90c44acf75",
   "notes": {
-    "triangles": "Three index levels per GLB. Aircraft bodies keep their full index count.",
+    "triangles": "Three index levels per GLB. Aircraft include all four placements of the common motor bell at every level. Procedural propeller blades are separate.",
     "length": "GLB bytes including embedded textures",
     "payload": "Encoded mesh buffer bytes",
     "decoded": "Decoded mesh buffer bytes",
     "deviation": "Relative simplification errors for the secondary levels",
     "detailBytes": "Optional full-resolution base, tangent and ORM chains together",
     "IoU": "Worst intersection over union over eight 768 px views after packing, compared with the 70k source",
-    "psnr": "Mip zero UASTC to RGBA8 reconstruction in dB. Normal maps are normalized during encoding. Angular errors are in degrees."
+    "psnr": "Mip zero UASTC to RGBA8 reconstruction in dB. Normal maps are normalized during encoding. Angular errors are in degrees.",
+    "aircraft": "Regenerated with tools/build_quads.py and gltfpack 1.3. Current parametric aircraft replace the archived static hulls."
   },
   "models": {
     "atlas": {
       "kind": "aircraft",
       "budget": 90000,
-      "triangles": [63918, 63918, 63918],
-      "length": 452016,
-      "payload": 437375,
-      "decoded": 1134020
+      "triangles": [65366, 65366, 65366],
+      "length": 430844,
+      "payload": 395817,
+      "decoded": 945992
     },
     "aura": {
       "kind": "aircraft",
       "budget": 90000,
-      "triangles": [69431, 69431, 69431],
-      "length": 455748,
-      "payload": 445832,
-      "decoded": 1191308
+      "triangles": [71639, 71639, 71639],
+      "length": 446104,
+      "payload": 432367,
+      "decoded": 1065332
     },
     "barn": {
       "kind": "architecture",
@@ -573,18 +574,18 @@
     "mica": {
       "kind": "aircraft",
       "budget": 90000,
-      "triangles": [66901, 66901, 66901],
-      "length": 488264,
-      "payload": 473605,
-      "decoded": 1199652
+      "triangles": [63517, 63517, 63517],
+      "length": 456268,
+      "payload": 422229,
+      "decoded": 1003272
     },
     "omninxt": {
       "kind": "aircraft",
       "budget": 90000,
-      "triangles": [88015, 88015, 88015],
-      "length": 645064,
-      "payload": 613112,
-      "decoded": 1551432
+      "triangles": [87463, 87463, 87463],
+      "length": 645688,
+      "payload": 609008,
+      "decoded": 1428972
     },
     "pendant": {
       "kind": "prop",
@@ -747,10 +748,10 @@
     "volt": {
       "kind": "aircraft",
       "budget": 90000,
-      "triangles": [63934, 63934, 63934],
-      "length": 465732,
-      "payload": 451087,
-      "decoded": 1131092
+      "triangles": [63782, 63782, 63782],
+      "length": 436164,
+      "payload": 401200,
+      "decoded": 941528
     }
   },
   "textures": {

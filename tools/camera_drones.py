@@ -7,7 +7,10 @@ from pathlib import Path
 import sys
 import json
 from math import cos, sin, pi, sqrt, tau, atan2, copysign
+if __name__ == '__main__' and str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 from workshop import Model, material, surfaces, solid, axis, orient, BOTH, RX, RY, ZERO
+from outrunner import outrunner
 import bpy
 from mathutils import Vector, Euler, Quaternion
 
@@ -53,22 +56,6 @@ def lens(d,point,direction,r,bubble=False):
         d.cyl('Black',at(.231),r*.28,.023*r,32,a)
     d.cyl('Lens AR',at(.32 if not bubble else .6)+orient(a)@Vector((-.27*r,.25*r,0)),r*.079,.012*r,12,a)
 
-def motor(d,x,y,z,r,reverse=False):
-    up=-1 if reverse else 1
-    def pos(h):return (x,y,z+h*up)
-    q=(pi,0,0) if reverse else ZERO
-    d.lathe('Graphite',pos(0),[(r*.75,-19),(r,-17),(r,-13),(r*.89,-12),(r*.888,-8),(r,-7),(r,-3),(r*.84,-1),(r*.4,-.67)],28,q)
-    d.torus('Titanium',pos(-6.6),r,.35,28)
-    d.torus('Copper',pos(-10),r*.89,1.14,28)
-    for j in range(12):
-        a=j*tau/12
-        q0=Euler((0,0,a))
-        d.box('Graphite',(x+r*.94*cos(a),y+r*.94*sin(a),z-up*9.9),(1,1.4,6),.26,q0)
-        d.box('Black',(x+r*.63*cos(a),y+r*.63*sin(a),z-up*1.3),(r*.37,1.43,1.14),.4,q0)
-    d.cyl('Black',pos(0),5.2,3.3,24,bevel=.35)
-    d.cyl('Titanium',pos(3),2.1,3,12,bevel=.39)
-    d.screw(pos(5),1.81,q)
-
 def aura(d):
     d.group='Flight deck'
     # Sculpted two-piece folded shell, battery pod, side sensors and cooling fins.
@@ -94,15 +81,14 @@ def aura(d):
             mx=365*.36*sx
             my=sqrt(182.5**2-(365*.36)**2)*sy
             root=(sx*38,sy*59,7 if sy>0 else -8)
-            end=(mx,my,19)
+            end=(mx,my,14.6)
             d.cyl('Basalt',root,14.8,26,24,bevel=2)
             d.cyl('Pearl',root,14.4,21,28,bevel=2)
             d.bar('Pearl',root,end,21,16,4.7)
-            d.bar('Lid',(root[0],root[1],root[2]+6),(mx,my,24),19.7,8.3,3)
-            d.cyl('Pearl',end,16.2,25,32,bevel=4.6)
-            d.cyl('Lime',(mx,my,14),16.35,2,36,bevel=.5)
-            d.cyl('Rubber',(mx,my,29),14.3,5.5,32,bevel=1)
-            motor(d,mx,my,36,13.5)
+            d.bar('Lid',(root[0],root[1],root[2]+6),(mx,my,19.4),19.7,8.3,3)
+            d.cyl('Pearl',end,16.2,18.7,40,bevel=3.45)
+            d.cyl('Lime',(mx,my,14),16.35,1.35,40,bevel=.3)
+            outrunner(d,mx,my,36,13.5,'camera')
             lamp=(mx+sx*10,my+sy*4,8)
             d.box('Signal' if sy>0 else 'Ruby',lamp,(9,13,6),2)
             d.bar('Pearl',(mx,my,11),(mx+sx*7,my+sy*6,-52),11,12,3)
@@ -151,14 +137,13 @@ def omni(d):
             d.group=f'Duct {sx:+} {sy:+}'
             d.bar('Carbon',(sx*19,sy*18,-24),(mx,my,-23),13,4.45,.9)
             d.cyl('Carbon',(mx,my,-22.4),12.4,4,30,bevel=1)
-            motor(d,mx,my,z,10.9,True)
+            outrunner(d,mx,my,z,10.9,'pusher')
             d.tube('Graphite',(mx,my,-43.5),guard-.6,1.55,11,88)
             d.tube('Lime',(mx,my,-44.3),guard-.3,.7,6,88)
             d.torus('Signal',(mx,my,-46.3),guard-.7,.7,88)
             for t in (sx*1.15,sx*2.37):
                 v=(mx+sx*(guard-1)*cos(t),my+sy*(guard-1)*sin(t),-39)
-                d.bar('Black',(mx,my,-25.8),v,3.8,3.1,.45)
-            d.cyl('Rubber',(mx,my,rig['ground']+1.7),6.3,3.4,20,bevel=.6)
+                d.bar('Black',(mx+sx*7.8*cos(t),my+sy*7.8*sin(t),-23.9),v,3.8,3.1,.45)
             for th in (0,.75,1.5,2.25,3.14,4.71):
                 px,py=mx+(guard-1.1)*cos(th),my+(guard-1.1)*sin(th)
                 d.box('Black',(px,py,-43.5),(3.05,5.3,11.4),.7,(0,0,th))
@@ -166,10 +151,10 @@ def omni(d):
             for t in (.27,.54,.81,1.08,1.35):
                 th=atan2(sy*sin(t),sx*cos(t))
                 pad=Vector((mx+cos(th)*(guard-.9),my+sin(th)*(guard-.9),-47.5))
-                d.box('Rubber',pad,(2.7,8.7,5.7),1.,(0,0,th))
+                d.box('Rubber',pad,(2.7,8.7,2*(pad.z-rig['ground'])),1.,(0,0,th))
                 d.box('White',pad+Vector((cos(th)*.6,sin(th)*.6,3.5)),(1.45,6.6,.57),.22,(0,0,th))
             for i in range(3):
-                d.wire('Nylon',[(mx+s*2,my+i,-28) for s in [1,2]]+[(sx*37,sy*(36+i),-25),(sx*10,sy*(10+i),-22)],.85)
+                d.wire('Nylon',[(mx-sx*s*2,my+i,-25.8) for s in [1,2]]+[(sx*37,sy*(36+i),-25),(sx*10,sy*(10+i),-22)],.85)
             for i,j in ((sx,0),(0,sy)):
                 d.bar('Graphite',(mx-51*i,my-51*j,-44), (mx*(0 if i else 1),my*(0 if j else 1),-43),5,8,1)
             d.group='Deck hardware'

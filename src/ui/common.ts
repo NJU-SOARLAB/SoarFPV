@@ -78,7 +78,7 @@ import {
   Route,
   type IconNode,
 } from 'lucide'
-import type { Frame } from '../sim/fleet'
+import { frameById, type Frame } from '../sim/fleet'
 import type { Quality } from '../view/landscape'
 import { saved, save } from '../sim/mission'
 import type { Device } from '../sim/input'
@@ -276,7 +276,8 @@ export function resetPrefs() {
   savePrefs()
 }
 export const planeLabel = (f: Frame) => (isEnglish() ? tr(f.role) : f.title + ' · ' + f.role)
-export const preview = (id: string) => './previews/' + id + '.webp'
+export const preview = (id: string) =>
+  './previews/' + id + '.webp' + (frameById(id)?.kind === 'quad' ? '?bell=1' : '')
 export const img = (id: string, css = '') => `<img draggable="false" class="${css}" alt="" src="${preview(id)}">`
 export function choices<T extends string>(key: string, selected: T, values: Record<T, string>) {
   return `<div class="choices" data-options="${key}">${Object.keys(values)

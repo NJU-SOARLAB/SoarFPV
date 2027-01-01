@@ -230,16 +230,30 @@ export function foil(g: T.Object3D, m: T.Material, p: WingPlan, side: number, u0
     m,
   )
 }
-export function blade(g: T.Object3D, m: T.Material, r: number, chord: number, start = 0.12, end = 1, twist = 0.47) {
+export function blade(
+  g: T.Object3D,
+  m: T.Material,
+  r: number,
+  chord: number,
+  start = 0.12,
+  end = 1,
+  twist = 0.47,
+  hubRadius = 0,
+) {
   return part(
     g,
     skin(16, 12, (u, v) => {
       const s = mix(start, end, u)
       const sweep = chord * s ** 3 * 0.46
-      const c = chord * (0.73 + 0.27 * Math.sin(Math.PI * s)) * Math.min(1, Math.sqrt((1 - s) * 9))
+      const width = chord * (0.73 + 0.27 * Math.sin(Math.PI * s)) * Math.min(1, Math.sqrt((1 - s) * 9))
+      // A quad blade grows out of the moulded boss. Narrow and flatten
+      // the root until it clears the bell, especially on the 9.4" prop.
+      const blend = hubRadius ? clamp((s * r - hubRadius) / (r * 0.21)) : 1
+      const c = mix(hubRadius * 1.02, width, blend)
       const t = Math.cos(2 * Math.PI * v) * c * 0.5
-      const angle = twist * (1.19 - s * 0.68)
-      return [s * r, Math.sin(angle) * t + Math.sin(v * 2 * Math.PI) * chord * 0.048, Math.cos(angle) * t + sweep]
+      const angle = twist * (1.19 - s * 0.68) * mix(0.18, 1, blend)
+      const section = hubRadius ? mix(hubRadius * 2, chord, blend) : chord
+      return [s * r, Math.sin(angle) * t + Math.sin(v * 2 * Math.PI) * section * 0.048, Math.cos(angle) * t + sweep]
     }),
     m,
   )
@@ -261,6 +275,7 @@ export function rotor(
   sign: number,
   ratio = 1,
   twist = 0.47,
+  hubRadius = 0,
 ): Spin {
   const hub = group(g),
     blades = group(hub)
@@ -271,7 +286,8 @@ export function rotor(
     radial.rotation.y = (i * 2 * Math.PI) / n
     const bearing = pitchGrips ? group(radial) : radial
     pitchGrips?.push(bearing)
-    blade(bearing, m, r, chord, n === 2 ? 0.063 : 0.098, 1, twist * sign)
+    const start = hubRadius ? (0.65 * hubRadius) / r : n === 2 ? 0.063 : 0.098
+    blade(bearing, m, r, chord, start, 1, twist * sign, hubRadius)
   }
   // Shutter integration leaves high-RPM blades visible as a translucent
   // swept area. Tip and root taper keep the disc from looking solid.
@@ -315,7 +331,7 @@ export function rotor(
     side: T.DoubleSide,
     depthWrite: false,
   })
-  const disc = new T.Mesh(new T.RingGeometry(0.075 * r, r, 72), mat)
+  const disc = new T.Mesh(new T.RingGeometry(hubRadius || 0.075 * r, r, 72), mat)
   disc.rotation.x = Math.PI / 2
   disc.visible = false
   g.add(disc)

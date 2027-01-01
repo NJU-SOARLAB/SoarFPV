@@ -2,11 +2,11 @@ import * as T from 'three/webgpu'
 import { attribute } from 'three/tsl'
 import { mergeModelIndices, type ModelIndices } from '../model-lod'
 
-// gltfpack emits a single rigid node with multiple indexed paint groups.
+// Each rigid assembly has multiple indexed paint groups.
 // Put their PBR constants into vertex attributes once. This keeps the
 // original triangles, hard edges and highlights without one draw per colour.
 // Textured materials (e.g. twill) remain separate.
-export function batchPaint(model: T.Group, levels?: ModelIndices) {
+export function batchPaint(model: T.Object3D, levels?: ModelIndices) {
   const groups = new Map<T.Object3D, T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[]>()
   model.traverse((m) => {
     if (!(m instanceof T.Mesh) || !(m.material instanceof T.MeshStandardMaterial) || !m.parent) return

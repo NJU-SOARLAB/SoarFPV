@@ -2,13 +2,14 @@ import * as T from 'three'
 import { materials, type Spin } from './parts'
 import { tiltWing, airplane, type Wheel, type Surface } from './wing'
 import { helicopter } from './heli'
-import { quad } from './quad'
+import { quad, spinBells } from './quad'
 import type { Frame } from '../../sim/fleet'
 
 export class Aircraft extends T.Group {
   readonly ready: Promise<void>
   private nacelles: T.Group[] = []
   private spins: Spin[] = []
+  private bells?: T.InstancedMesh
   private surfaces: Surface[] = []
   private wheels: Wheel[] = []
   constructor(
@@ -17,8 +18,11 @@ export class Aircraft extends T.Group {
     ghost = false,
   ) {
     super()
-    if (frame.kind === 'quad') this.ready = quad(frame, this, color, this.spins)
-    else {
+    if (frame.kind === 'quad') {
+      this.ready = quad(frame, this, color, this.spins).then((bells) => {
+        this.bells = bells
+      })
+    } else {
       const m = materials(color)
       if (frame.kind === 'heli') helicopter(frame, this, m, this.spins)
       else if (frame.tiltrotor) tiltWing(frame, this, m, this.spins, this.surfaces, this.nacelles)
@@ -78,6 +82,7 @@ export class Aircraft extends T.Group {
         spin.hub.parent.rotation.z = -controls.z
       }
     })
+    if (this.bells) spinBells(this.bells, this.spins)
     if (controls)
       for (const { pivot, control, sign, rudderMix } of this.surfaces) {
         if (rudderMix) {

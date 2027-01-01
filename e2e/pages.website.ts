@@ -121,7 +121,7 @@ for (const mode of ['race', 'battle']) {
   })
 }
 
-test('the gallery contains all 14 original pairs and compares both images on touch layouts', async ({ page }) => {
+test('the gallery contains all 20 original pairs and compares both images on touch layouts', async ({ page }) => {
   const errors: string[] = []
   observe(page, errors)
   const requests: string[] = []
@@ -129,12 +129,17 @@ test('the gallery contains all 14 original pairs and compares both images on tou
     if (r.url().startsWith('http')) requests.push(new URL(r.url()).pathname)
   })
   await page.setViewportSize({ width: 390, height: 820 })
-  await page.goto('./compare.html')
+  await page.goto('./compare.html#motors')
+  await expect(page.locator('#motors')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#title')).toContainText('VOLT 5')
+  await expect(page.locator('#size')).toContainText('WebGPU')
   for (const [id, n, width, height] of [
+    ['motors', 6, 1280, 900],
     ['scenes', 8, 1600, 900],
     ['models', 6, 1280, 900],
   ] as const) {
     await page.click('#' + id)
+    await expect(page.locator('#' + id)).toHaveAttribute('aria-pressed', 'true')
     const tiles = page.locator('#tiles button')
     await expect(tiles).toHaveCount(n)
     for (const tile of await tiles.all()) {

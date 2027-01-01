@@ -30,7 +30,7 @@ Chinese browser locales start in Simplified Chinese and others in English. You c
 
 ### Run locally
 
-For a ready-to-run copy, download **SoarFPV-Offline.zip** from the [preview release](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.1). Extract it, open the SoarFPV folder and run `node play.mjs`. Open [the local lobby](http://127.0.0.1:8787/soarfpv/). The archive includes source, client assets and the local server. The same release has a 42-second flight tour with two subtitle tracks, editable Blender aircraft, audio samples and test data.
+For a ready-to-run copy, download **SoarFPV-Offline.zip** from the [preview release](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.2). Extract it, open the SoarFPV folder and run `node play.mjs`. Open [the local lobby](http://127.0.0.1:8787/soarfpv/). The archive includes source, client assets and the local server. The release includes the editable Blender hangar and a standalone comparison viewer. The [first preview](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.1) also archives a 42-second bilingual flight tour, audio examples and benchmark data.
 
 Both the archive and the development checkout require Node.js 22.14 or newer. Node.js 24 is recommended. No asset-service keys are required. To work on the source directly, run the following commands.
 
@@ -44,6 +44,8 @@ npm run dev
 Open the [local lobby](http://127.0.0.1:8787/soarfpv/). Use HTTPS for remote access. The renderer requires WebGPU.
 
 ## Aircraft
+
+[Compare all five quad motors](https://www.soar-lab.org/SoarFPV/compare.html#motors) · [Assembly and clearance checks](docs/motors.md)
 
 | Airframe | Configuration | Practice |
 | --- | --- | --- |

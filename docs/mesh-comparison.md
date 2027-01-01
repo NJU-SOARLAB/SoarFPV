@@ -19,12 +19,12 @@ Each pair uses the same camera, studio lights, floor, colour management and rend
 - **Aircraft**. The generated carbon finish and wiring read well, but the two diagonal wheelbases differ by about 17% of their mean. The simulated ESCs, motor torque arms and animated props use dimensions from the authored hulls. The stretched seven-inch geometry and the guarded three-inch version share that tooling.
 - **Forklifts**. Meshy supplies convincing paint wear and rounded castings. The authored truck has explicit tines, cylinders, chain links, tread blocks and controls. Both appear in Hangar Zero.
 
-This table records the original studio comparison. The current WebGPU build uses a new [quantized, silhouette-tested bake](art-pipeline.md) for the yellow Meshy forklift. Its near mesh has 58,144 triangles, its base GLB is 1.78 MiB and its higher-resolution maps stream separately.
+The VOLT 5 pictures and figures use the [ventilated motor bells](motors.md). Its size is the intermediate GLB before mesh compression. The remaining rows record the original studio comparison. The current WebGPU build uses a new [quantized, silhouette-tested bake](art-pipeline.md) for the yellow Meshy forklift. Its near mesh has 58,144 triangles, its base GLB is 1.78 MiB and its higher-resolution maps stream separately.
 
-| Original studio candidate | Triangles | GLB, MiB | Material groups |
+| Studio candidate | Triangles | GLB, MiB | Named materials |
 | --- | ---: | ---: | ---: |
 | Meshy quad, evaluation only | 50,000 | 2.61 | 1 |
-| VOLT 5, Blender | 63,934 | 1.09 | 17 |
+| VOLT 5, Blender | 63,782 | 0.93 | 21 |
 | Meshy forklift | 37,800 | 2.68 | 1 |
 | S 25 E, Blender | 62,736 | 1.02 | 14 |
 
@@ -65,10 +65,7 @@ python tools/workshop.py build/art
 python tools/product_shot.py build/art/volt.glb build/art/volt.png 0 hero
 python tools/product_shot.py build/art/volt.glb build/art/top.png 0 top
 python tools/product_shot.py build/art/lift.glb build/art/lift.png 0 hero
-for name in mica volt atlas; do
-  gltfpack -i "build/art/$name.glb" -o "public/models/$name.glb" -tw -tq 10 -km
-done
-gltfpack -i build/art/lift.glb -o public/models/lift.glb -tw -tq 9 -km
+python tools/build_quads.py build/quads
 ```
 
-The model names must survive export so the flight client can set each pilot's livery. See [asset sources](assets.md) for credits and processing details.
+The motor pivots and material names survive export so the flight client can animate each bell and apply each pilot's livery. See [asset sources](assets.md) for credits and processing details.
