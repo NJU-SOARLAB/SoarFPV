@@ -1,5 +1,13 @@
 import * as T from 'three/webgpu'
-import { attribute, cameraPosition, normalWorldGeometry, positionGeometry, positionWorld, wgslFn } from 'three/tsl'
+import {
+  attribute,
+  cameraPosition,
+  normalWorldGeometry,
+  positionGeometry,
+  positionWorld,
+  varying,
+  wgslFn,
+} from 'three/tsl'
 import type { Prop } from '../world/objects'
 
 // World-anchored windows. Floor height, mullions, blinds, illuminated offices,
@@ -127,7 +135,12 @@ export function facades(props: Prop[], night: boolean) {
     positionWorld,
     normalWorldGeometry,
     cameraPosition,
-    attribute('tower', 'vec4'),
+    // One descriptor per instance. Perspective interpolation can flip floor()
+    // across an integer boundary and produce two lighting patterns in one pane.
+    varying(attribute('tower', 'vec4')).setInterpolation(
+      T.InterpolationSamplingType.FLAT,
+      T.InterpolationSamplingMode.EITHER,
+    ),
   ) as T.Node<'vec3'>
   const mesh = new T.InstancedMesh(geometry, material, blocks.length)
   const m = new T.Matrix4()
