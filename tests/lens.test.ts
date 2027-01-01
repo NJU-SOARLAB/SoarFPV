@@ -28,6 +28,7 @@ test('the FPV sensor and render pass agree over the full sensor including a port
         assert.equal(sourceScale(1, a), 1)
         assert.ok(Number.isFinite(cam.fov) && cam.fov < 155)
         const x = Math.tan((renderFov(fov, aspect, 0) * DEG) / 2) * aspect
+        if (aspect >= 1.18) assert.ok(Math.abs((2 * Math.atan(x)) / DEG - fov) < 1e-6)
         const position = new Vector3(x, 0, -1).project(cam)
         assert.ok(Math.abs(sensorPoint(position, cam).x - 1) < 1e-7)
       }

@@ -1,6 +1,6 @@
 import type { TrackMode } from '../view/navigation'
 import type { Cue } from '../view/music'
-import type { Sensor } from '../view/lens'
+import { reconstruction, type Sensor, type Upscale } from '../view/lens'
 import { loadTune, type Tune } from '../sim/rates'
 import { tr, isEnglish } from './i18n'
 import {
@@ -195,6 +195,8 @@ export type Prefs = {
   horizon: boolean
   air: boolean
   camera: CameraMode
+  temporal: boolean
+  upscale: Upscale
   shutter: number
   fisheye: number
   vector: TrackMode
@@ -229,6 +231,8 @@ const defaults: Prefs = {
   horizon: false,
   air: false,
   camera: 'fpv',
+  temporal: true,
+  upscale: 'native',
   shutter: 18,
   fisheye: 60,
   vector: 'ground',
@@ -256,6 +260,7 @@ const defaults: Prefs = {
   fps: false,
 }
 export const prefs: Prefs = { ...defaults, ...saved<Partial<Prefs>>('prefs', {}) }
+prefs.upscale = reconstruction(prefs.upscale)
 const profiles = new Map<string, Tune>()
 export function tuneFor(f: Frame) {
   if (!profiles.has(f.id)) profiles.set(f.id, loadTune(f, prefs.rates))
@@ -279,8 +284,17 @@ export function choices<T extends string>(key: string, selected: T, values: Reco
     )
     .join('')}</div>`
 }
-export function slider(id: string, label: string, value: number, lo: number, hi: number, suffix: string, step = 1) {
-  return `<label class="slider"><span>${label}<output data-value="${id}">${value}${suffix}</output></span><input type="range" data-range="${id}" data-suffix="${suffix}" min="${lo}" max="${hi}" step="${step}" value="${value}"></label>`
+export function slider(
+  id: string,
+  label: string,
+  value: number,
+  lo: number,
+  hi: number,
+  suffix: string,
+  step = 1,
+  readout = value + suffix,
+) {
+  return `<label class="slider"><span>${label}<output data-value="${id}">${readout}</output></span><input type="range" data-range="${id}" data-suffix="${suffix}" min="${lo}" max="${hi}" step="${step}" value="${value}"></label>`
 }
 export function toggle(id: string, label: string, value: boolean, desc = '') {
   return `<label class="toggle"><span>${label}${desc ? `<small>${desc}</small>` : ''}</span><input type="checkbox" data-toggle="${id}" ${value ? 'checked' : ''}><i></i></label>`

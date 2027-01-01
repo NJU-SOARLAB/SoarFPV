@@ -154,3 +154,58 @@ for (const frame of ['aura3s', 'omninxt']) {
     expect(bad).toEqual([])
   })
 }
+
+test('touch ZMO training leaves room for the transition switch, range card, cold start and brake', async ({
+  browser,
+}) => {
+  const page = await browser.newPage({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true })
+  try {
+    const bad = await setup(page, 'zmo', { mode: 'school', air: false, camera: 'chase', quality: 'low' })
+    await fly(page)
+    const start = page.locator('#startup [data-do=start]')
+    const transition = page.locator('#mechanics [data-do=transition]')
+    await expect(page.locator('#virtual')).toBeVisible()
+    await expect(start).toHaveText('Quick start')
+    for (const [width, height] of [
+      [320, 568],
+      [390, 844],
+      [568, 320],
+      [640, 360],
+      [844, 390],
+    ]) {
+      await page.setViewportSize({ width, height })
+      const overlaps = await page.evaluate(() => {
+        const selectors = [
+          '.training-card',
+          '#mechanics',
+          '#startup',
+          '[data-hold=brake]',
+          '[data-stick=left]',
+          '[data-stick=right]',
+        ]
+        const boxes = selectors.map((q) => document.querySelector(q)!.getBoundingClientRect())
+        const failures: string[] = []
+        boxes.forEach((a, i) => {
+          if (!a.width || !a.height || a.left < 0 || a.top < 0 || a.bottom > innerHeight || a.right > innerWidth)
+            failures.push(selectors[i])
+          for (let j = 0; j < i; j++) {
+            const b = boxes[j]
+            if (a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom)
+              failures.push(selectors[i] + ' overlaps ' + selectors[j])
+          }
+        })
+        return failures
+      })
+      expect(overlaps, width + ' × ' + height).toEqual([])
+    }
+    await shot(page, 'zmo-touch')
+    await transition.tap()
+    await expect(page.locator('body > #toast')).toContainText('2.1 m')
+    await expect(transition).toHaveAttribute('aria-pressed', 'false')
+    await start.tap()
+    await expect(page.locator('#startup')).toContainText(/armed/i)
+    expect(bad).toEqual([])
+  } finally {
+    await page.close()
+  }
+})

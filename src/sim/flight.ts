@@ -1,6 +1,6 @@
 import { Euler, Quaternion, Vector3 } from 'three'
 import { attitude, Dynamics, G, SEA_LEVEL } from './aero'
-import { retractable, type Frame } from './fleet'
+import { idleRotor, retractable, type Frame } from './fleet'
 import type { Pose, Ship, Sticks } from './arena'
 import { clamp, DEG, mix, track } from './math'
 
@@ -205,7 +205,7 @@ export class Flight implements Ship {
     const t = clamp(this.elapsed / f.startTime)
     if (f.kind === 'heli') d.rotor = t * t * (3 - 2 * t)
     if (f.kind === 'wing' && f.engine === 'jet') d.rotor = t < 0.34 ? 0.19 * t : mix(0.0646, 0.29, (t - 0.34) / 0.66)
-    if (f.kind === 'quad') d.motors.fill((d.rotor = t * 0.076))
+    if (f.kind === 'quad') d.motors.fill((d.rotor = t * idleRotor(f)))
     if (t >= 1) this.enter('live')
   }
 

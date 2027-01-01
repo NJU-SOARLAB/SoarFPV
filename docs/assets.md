@@ -56,6 +56,22 @@ We used the [Meshy v2 API](https://docs.meshy.ai/en/api/v2) offline with origina
 - The quad, trainer, jet, helicopter and tree samples were evaluated without shipping their meshes. The [sample sheet](meshy-gallery.md) covers all 20 originals. The [studio comparison](mesh-comparison.md) covers the quad, forklift, trainer, jet and helicopter. Generation is stochastic. The packed models and original prompts in this repository can be used without another paid generation.
 - gltfpack applies simplification with locked seams where supported, vertex quantization and embedded WebP texture limits from 1024 to 2048. No model requires a remote decoder.
 
+### OmniNxt geometry
+
+The checked-in [rig measurements](../src/sim/omninxt.json) come from [UAV-Swarm/tools-OmniNxtSimulator](https://github.com/UAV-Swarm/tools-OmniNxtSimulator/tree/0af68935b129308064a628fa9aa504fc35aca81e) at revision `0af68935`. The [vehicle definition](https://github.com/UAV-Swarm/tools-OmniNxtSimulator/blob/0af68935b129308064a628fa9aa504fc35aca81e/apps/vehicles/omninxt.py) describes camera extrinsics and motor speed bounds. For the shafts, use the four actual revolute joint anchors in the USD, relative to the body centre of mass. The model and the flight mixer read the same 151.32 mm diagonal. The Blender file adds the battery and leads. The USD and its visual assets are not redistributed.
+
+从已下载完整 LFS 文件的本地研究项目复测时，安装 `usd-core`，运行下列命令。脚本读取关节和数值常量，按机体前、左、上转换到游戏的右、上、后坐标。运行和构建游戏均可直接使用已提交的数据。
+
+```sh
+mkdir -p build
+python tools/omni_rig.py /path/to/tools-OmniNxtSimulator > build/omninxt.json
+diff -u src/sim/omninxt.json build/omninxt.json
+```
+
+### Image reconstruction
+
+[Spatial upscaling](../src/view/spatial.ts) adapts [FidelityFX Super Resolution 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR) and the [Three.js FSR1 node](https://threejs.org/docs/pages/FSR1Node.html) for WebGPU. Edge-adaptive upsampling runs once into a display-sized texture. The final pass performs contrast-adaptive sharpening. The project carries the [MIT notices](../public/NOTICE.txt) for both references.
+
 ## Blender
 
 启动开发服务器并安装 Playwright 的 Chromium 后，在仓库根目录执行以下命令。首条命令导出十三架完整停放状态的飞机。第二条命令把它们转成使用米制单位的 Blender 文件，保存贴图和独立的旋翼、轮架、机轮及舵面转轴，再逐个重开校验。原始机架和机场道具仍使用下文中的 Blender 制作脚本。

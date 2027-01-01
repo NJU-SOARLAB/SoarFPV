@@ -1,3 +1,4 @@
+import { shutterReadout } from './view/exposure'
 import { Music, cues, soundtrack } from './view/music'
 import { keyFor, keyText } from './sim/keys'
 import { tr, language, setLanguage, preferredLanguage, languageKey, type Language } from './ui/i18n'
@@ -9,7 +10,7 @@ import { ArenaClient, type Mode, type RoomState } from './net/client'
 import { fleet, frameById, supported, type Frame } from './sim/fleet'
 import { deviceKey, Inputs, pads, type Action, type Device } from './sim/input'
 import { fmtTime, modes, saved } from './sim/mission'
-import { $, button, esc, fullscreen, icon, img, logo, notify, prefs, savePrefs } from './ui/common'
+import { $, button, esc, fullscreen, icon, logo, notify, prefs, savePrefs } from './ui/common'
 import { ControlsPanel } from './ui/controls'
 import { hangar, header, home, manual, maps, online, settings, waiting, type Page } from './ui/lobby'
 import type { Game, Menu } from './view/game'
@@ -126,9 +127,8 @@ function disposeStudio() {
 async function setupStudio(id: number) {
   const canvas = $<HTMLCanvasElement>('#studio')
   try {
-    const { Studio } = await import('./view/studio')
+    const [{ Studio }, { requestGpu }] = await Promise.all([import('./view/studio'), import('./view/gpu')])
     if (id !== epoch || page !== 'fleet') return
-    const { requestGpu } = await import('./view/gpu')
     const device = await requestGpu()
     if (id !== epoch) {
       device.destroy()
@@ -138,17 +138,15 @@ async function setupStudio(id: number) {
     view.renderer.onDeviceLost = () => {
       if (id !== epoch || studio !== view) return
       disposeStudio()
-      canvas.outerHTML = img(current.id, 'fallback')
+      canvas.remove()
       notify(tr('显卡连接已断开，请返回大厅重试。'))
     }
-    await view.prepare()
-    if (id !== epoch || view !== studio) return
-    await view.select(current)
+    await Promise.all([view.prepare(), view.select(current)])
     if (id === epoch && studio === view) view.start()
   } catch {
     if (id === epoch) {
       disposeStudio()
-      canvas.outerHTML = img(current.id, 'fallback')
+      canvas.remove()
     }
   }
 }
@@ -382,7 +380,8 @@ async function start(action: 'go' | 'create' | 'join') {
       false,
     )
     progress(tr('连接 WebGPU 设备'))
-    const { requestGpu } = await import('./view/gpu')
+    const [{ requestGpu }, { Game }] = await Promise.all([import('./view/gpu'), import('./view/game')])
+    if (id !== epoch) return
     device = await requestGpu()
     if (id !== epoch) return
     let frame = f,
@@ -401,7 +400,7 @@ async function start(action: 'go' | 'create' | 'join') {
       mode = room.mode
     }
     progress(loc.dem ? tr('读取地形高程') : tr('准备飞行场地'))
-    const [{ Game }] = await Promise.all([import('./view/game'), loadTerrain(loc)])
+    await loadTerrain(loc)
     if (id !== epoch) return
     const site = new Site(loc, frame)
     site.windSpeed = multi ? 0 : prefs.wind
@@ -556,11 +555,13 @@ document.addEventListener('click', (ev) => {
   if (d.plane || d.choice === 'type') {
     current = d.plane ? frameById(d.plane)! : fleet.find((a) => a.kind === d.val)!
     const previous = $('#studio')
-    if (studio && previous) {
-      const old = $('.hangar')
-      old.outerHTML = hangar(current)
+    // Keep the original canvas even while requestAdapter/requestDevice
+    // is pending. A selection must not start another GPU initialization.
+    if (previous) {
+      $('.hangar').outerHTML = hangar(current)
+      previous.removeAttribute('data-model')
       $('#studio').replaceWith(previous)
-      void studio.select(current).catch(() => notify(tr('载入失败')))
+      if (studio) void studio.select(current).catch(() => notify(tr('载入失败')))
     } else render()
   }
   if (d.map) {
@@ -585,7 +586,13 @@ document.addEventListener('click', (ev) => {
       .forEach((b) => b.setAttribute('aria-pressed', String(b === target)))
     savePrefs()
   }
-  if (d.choice === 'quality' || d.choice === 'camera' || d.choice === 'sensor' || d.choice === 'vector') {
+  if (
+    d.choice === 'quality' ||
+    d.choice === 'upscale' ||
+    d.choice === 'camera' ||
+    d.choice === 'sensor' ||
+    d.choice === 'vector'
+  ) {
     Object.assign(prefs, { [d.choice]: d.val })
     target
       .closest('.choices')!
@@ -612,7 +619,8 @@ document.addEventListener('input', (ev) => {
       prefs.music = true
       $<HTMLInputElement>('[data-toggle=music]').checked = true
     }
-    $('[data-value="' + range + '"]').textContent = el.value + suffix
+    $('[data-value="' + range + '"]').textContent =
+      range === 'shutter' ? shutterReadout(prefs.shutter) : el.value + suffix
   }
   if (toggle === 'music' && prefs.music) prefs.muted = false
   if (

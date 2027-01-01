@@ -49,7 +49,23 @@ test('unsupported WebGPU gives an actionable message without allocating a WebGL 
 })
 
 test('both languages, all aircraft, indoor compatibility and maps', async ({ browser }) => {
+  test.setTimeout(140000)
   const page = await browser.newPage({ locale: 'zh-HK', viewport: { width: 1320, height: 812 } })
+  // Stress the whole selection path before the first WebGPU adapter
+  // arrives. The final model must be the one selected while it was pending.
+  await page.addInitScript(() => {
+    const state = { calls: 0, release: () => {} }
+    const wait = new Promise<void>((resolve) => {
+      state.release = resolve
+    })
+    const request = GPU.prototype.requestAdapter
+    GPU.prototype.requestAdapter = async function (...args) {
+      state.calls++
+      await wait
+      return request.apply(this, args)
+    }
+    Object.assign(window, { hangarProbe: state })
+  })
   const errors = report(page)
   try {
     await home(page, { place: 'field', frame: 'spark5' })
@@ -73,7 +89,16 @@ test('both languages, all aircraft, indoor compatibility and maps', async ({ bro
         await expect(page.locator('.hangar')).not.toContainText(/[一-龥]/u)
       }
     }
-    await expect(page.locator('#studio')).toHaveAttribute('data-engine', /webgpu/i)
+    await expect(page.locator('.studio-preview')).toBeVisible()
+    await expect(page.locator('.studio-preview')).toHaveAttribute('src', /rift580\.webp$/)
+    const calls = () =>
+      page.evaluate(() => (window as unknown as { hangarProbe: { calls: number } }).hangarProbe.calls)
+    await expect.poll(calls, { timeout: 32000 }).toBe(1)
+    await page.evaluate(() => (window as unknown as { hangarProbe: { release: () => void } }).hangarProbe.release())
+    await expect(page.locator('#studio')).toHaveAttribute('data-engine', /webgpu/i, { timeout: 48000 })
+    await expect(page.locator('#studio')).toHaveAttribute('data-model', 'rift580', { timeout: 48000 })
+    await expect(page.locator('.studio-preview')).toBeHidden()
+    expect(await calls()).toBe(1)
     await page.click('[data-do=select]')
     await page.click('.location')
     await expect(page.locator('[data-map]')).toHaveCount(8)
@@ -121,8 +146,13 @@ test('cold-start, throttle interlock, flight cameras, live language, reset and e
   await expect(page.locator('button[data-do=arm]')).toBeVisible()
   await page.keyboard.press('e')
   await expect(page.locator('#startup')).toContainText(/armed/i)
-  await page.keyboard.press('w', { delay: 890 })
-  await expect(page.locator('#startup')).toBeHidden()
+  await page.keyboard.down('w')
+  try {
+    await expect(page.locator('[data-armed]')).toHaveAttribute('data-airborne', 'true')
+    await expect(page.locator('#startup')).toBeHidden()
+  } finally {
+    await page.keyboard.up('w')
+  }
   await page.keyboard.press('c')
   await expect(page.locator('#cam')).toHaveText('Chase')
   await page.keyboard.press('p')

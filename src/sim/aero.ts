@@ -1,7 +1,7 @@
 import { tiltrotor } from './tiltrotor'
 import { Quaternion, Vector3 } from 'three'
 import { clamp, DEG, mix, smooth, track } from './math'
-import { retractable, motorArms, wingspeed, type Frame, type Heli, type Quad, type Wing } from './fleet'
+import { idleRotor, retractable, motorArms, wingspeed, type Frame, type Heli, type Quad, type Wing } from './fleet'
 import type { Sticks } from './arena'
 
 export const G = 9.80665
@@ -143,7 +143,8 @@ export class Dynamics {
     const arm = this.arms!
     const ground = 1 + 0.105 * Math.exp(-this.clearance / (radius * 1.4))
     const lift = limit * ground
-    const mean = s.assist ? assisted / lift : (0.076 + 0.924 * s.throttle) ** 2
+    const idle = idleRotor(f)
+    const mean = s.assist ? assisted / lift : (idle + (1 - idle) * s.throttle) ** 2
     const tx = this.torque.x / arm.z,
       ty = this.torque.y / f.yawArm,
       tz = this.torque.z / arm.x
@@ -154,7 +155,7 @@ export class Dynamics {
         z = i < 2 ? -1 : 1,
         spin = x * z
       const mixForce = (-z * tx + spin * ty + x * tz) / lift
-      const command = this.running ? Math.sqrt(clamp(mean + mixForce, 0.0058, 1)) : 0
+      const command = this.running ? Math.sqrt(clamp(mean + mixForce, idle * idle, 1)) : 0
       const rpm = (this.motors[i] = track(this.motors[i], command, dt, f.spool))
       const thrust = lift * 0.25 * rpm * rpm
       this.torque.x -= arm.z * z * thrust

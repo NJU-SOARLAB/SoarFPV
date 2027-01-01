@@ -5,6 +5,9 @@ import { writeFile } from 'node:fs/promises'
 const url = process.env.URL || 'http://127.0.0.1:8787/soarfpv/'
 const width = Number(process.env.WIDTH || 1920),
   height = Number(process.env.HEIGHT || 1080)
+const upscale = process.env.UPSCALE ?? 'native'
+const shutter = Number(process.env.SHUTTER ?? 18)
+if (!Number.isFinite(shutter) || shutter < 0 || shutter > 100) throw Error('Invalid shutter')
 const fpv = process.env.CAMERA === 'fpv'
 const rollDps = Number(process.env.ROLL_DPS ?? 0)
 if (!Number.isFinite(rollDps) || Math.abs(rollDps) > 1450) throw Error('Invalid roll rate')
@@ -39,6 +42,9 @@ try {
         siteId,
         fpv,
         rollDps,
+        upscale,
+        shutter,
+        temporal: process.env.TEMPORAL !== '0',
         cycles,
         width,
         height,

@@ -96,13 +96,13 @@ export class Studio {
     this.scene.add(m)
     this.angle = f.kind === 'quad' ? -0.47 : f.kind === 'wing' ? -0.86 : -1.14
     this.tilt = f.kind === 'quad' ? 0.5 : f.kind === 'wing' ? 0.43 : 0.26
-    this.zoom = f.id === 'omninxt' ? 1.19 : f.id === 'aura3s' ? 0.95 : 1
+    this.zoom = f.id === 'omninxt' ? 1.24 : f.id === 'aura3s' ? 0.95 : 1
     m.move(0.034, 0.006)
     if (f.kind === 'wing') m.move(0.14, 0.01)
     this.last = performance.now()
   }
   render(w: number, h: number) {
-    if (!this.model || !w || !h) return
+    if (this.model?.parent !== this.scene || !w || !h) return
     const { frame: f } = this.model
     const ratio = this.renderer.getPixelRatio()
     if (this.canvas.width !== Math.floor(w * ratio) || this.canvas.height !== Math.floor(h * ratio))
@@ -131,10 +131,11 @@ export class Studio {
     )
     this.cam.lookAt(
       0,
-      f.id === 'omninxt' ? -0.009 : f.kind === 'quad' ? 0.014 : f.kind === 'heli' ? 0.042 : 0,
+      f.id === 'omninxt' ? -0.021 : f.kind === 'quad' ? 0.014 : f.kind === 'heli' ? 0.042 : 0,
       offset,
     )
     this.renderer.render(this.scene, this.cam)
+    if (this.canvas.dataset.model !== f.id) this.canvas.dataset.model = f.id
   }
   start() {
     let last = performance.now()

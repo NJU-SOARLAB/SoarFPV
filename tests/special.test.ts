@@ -148,3 +148,42 @@ test('aerial camera drone brakes across a steady wind and OmniNxt fits the indoo
   assert.equal(omni.frame.mass, 0.66)
   assert.equal(omni.cold().fault, '')
 })
+
+test('ZMO converts in both directions in steady wind, sea level and at 1950 m', () => {
+  const f = frameById('zmo')!
+  for (const elevation of [0, 1950])
+    for (const speed of [0, 3, 6, 10]) {
+      for (const bearing of speed ? [0, 45, 90, 135, 180] : [0]) {
+        const angle = (bearing * Math.PI) / 180
+        const world = {
+          ...flat,
+          elevation,
+          windAt: ((_p, _t, out) => {
+            out.set(speed * Math.sin(angle), 0, -speed * Math.cos(angle))
+          }) as Airspace['windAt'],
+        }
+        const a = new Flight(f, world)
+        a.arm(0)
+        let low = Infinity,
+          high = -Infinity,
+          complete = false
+        const stick = neutral(f)
+        for (let i = 0; i < 38 * 120; i++) {
+          const t = i / 120
+          stick.throttle = t < 4 ? 0 : t < 9 ? 0.85 : 0.5
+          stick.cruise = t >= 12 && t < 23
+          a.step(stick)
+          if (t >= 12) {
+            low = Math.min(low, a.pos.y)
+            high = Math.max(high, a.pos.y)
+            if (t < 18 && a.dyn.nacelle >= 0.99) complete = true
+          }
+        }
+        const label = elevation + ' m, wind ' + speed + ' m/s at ' + bearing + '°'
+        assert.equal(a.fault, '', label)
+        assert.ok(complete && a.dyn.nacelle === 0, label)
+        assert.ok(low > 15 && high - low < 1.2, label)
+        assert.ok(a.vel.length() < 1.2, label)
+      }
+    }
+})

@@ -1,8 +1,43 @@
 # WebGPU 性能与复测 · Measuring performance
 
-渲染器直接创建 WebGPU 后端。极高档使用完整设备像素比、4× MSAA、2048² 太阳阴影、环境反射、近景模型、地表细节、环境光遮蔽和辉光。分辨率不会因为掉帧自动降低。视锥裁剪作用于可见实例和投影物两套列表，镜头外的物体仍能向镜头内投影。地形网格重复使用索引，高度和法线常驻存储缓冲区，切换层级时只更新变化的区块。
+渲染器直接创建 WebGPU 后端。极高档默认使用完整设备像素比、4× MSAA、时域抗锯齿、2048² 太阳阴影、环境反射、近景模型、地表细节、环境光遮蔽和辉光。分辨率不会因为掉帧自动降低。视锥裁剪作用于可见实例和投影物两套列表，镜头外的物体仍能向镜头内投影。地形网格重复使用索引，高度和法线常驻存储缓冲区，切换层级时只更新变化的区块。
 
-The renderer directly uses WebGPU. Ultra maintains native device pixel ratio, anti-aliasing and all visual passes. Terrain topology is shared, with one instanced draw per active grid resolution. PBR material constants are packed into vertex attributes on authored machinery. Static file compression runs at build time. The [frame queue](../src/view/frame-queue.ts) allows up to two outstanding frames. The optional wide-screen readout plots the latest 120 frame intervals and recomputes their P95 twice per second. Pausing or resetting clears the sample window.
+The renderer directly uses WebGPU. Ultra defaults to native device pixel ratio, 4× MSAA, temporal anti-aliasing and all visual passes. Spatial upscaling is opt-in. Terrain topology is shared, with one instanced draw per active grid resolution. PBR material constants are packed into vertex attributes on authored machinery. Static file compression runs at build time. The [frame queue](../src/view/frame-queue.ts) allows up to two outstanding frames. The optional wide-screen readout plots the latest 120 frame intervals and recomputes their P95 twice per second. Pausing or resetting clears the sample window.
+
+## 镜头与超分辨率 · Camera and FSR 1
+
+飞行时按 **P → 飞行设置** 可直接切换分辨率和时域抗锯齿。观察同一机位右上角的 FPS、P95 和 GPU 毫秒数。GPU 数值取绘制阶段的低频异步计时，设备不提供时间戳时自动隐藏。若超分降低了 GPU 绘制时间，整帧仍可能受物理、浏览器合成或显示刷新限制。默认原生，用户选择的档位会保存。
+
+- **Temporal resolve.** [Projection history](../src/view/reprojection.ts) offsets the scene camera over eight paired sub-pixel locations and restores its exact matrices before drawing instruments. [History rejection](../src/view/temporal.ts) reprojects camera motion using reversed depth, clips old colour to a 3×3 neighbourhood and gives less weight to inconsistent depth, rapid turns and disocclusions. Switching camera station, a cut, reset or a size change restarts history. The reprojector estimates scene motion from the camera. It has no per-object motion vectors for other pilots or moving propellers. Turn it off for direct 4× MSAA. The Performance tier uses spatial FXAA.
+- **FSR 1.** The [WGSL implementation](../src/view/spatial.ts) uses [edge-adaptive spatial upsampling and contrast-adaptive sharpening](https://gpuopen.com/manuals/fidelityfx_sdk/techniques/super-resolution-spatial/). Lighting, shadows, bloom, AO and exposure stay in the selected quality tier. The scale applies to both dimensions. The 77%, 67% and 50% buttons correspond to 1/1.3, 1/1.5 and 1/2. A 3840 × 2160 display with 67% selected uses a 2560 × 1440 scene. ACES and the display transform run once before EASU. RCAS is the presentation shader. The OSD and UI do not go through the upscaler. The scene retains its MSAA and the fullscreen triangles use one sample. Reconstructed detail can be softer, especially on thin distant geometry. There is no frame generation.
+- **Shutter.** The display-independent [60 Hz sensor model](flight-model.md) samples along each pixel's rotational arc and range-dependent translation. The camera turn, position and depth determine the spread. The effect is independent of TAA and only runs in the Balanced and Ultra FPV views.
+- **Timing.** [Raw results](benchmark-imaging.json) use Chromium 156.0.8078.4, an NVIDIA RTX5880-Ada-24Q virtual GPU on a shared Linux host, the Ultra tier, 4× MSAA, temporal AA, the OSD and an 18% shutter. Each run warms up 60 frames then measures 140 at a scripted 540°/s roll. Every fourth frame uses GPU timestamps. Each row below is one run per setting, first native then 67%. The JSON includes the 50% trials at 4K. CPU scheduling and browser presentation make small differences unreliable.
+
+| Output | Site | Native GPU draw p50 | FSR 67% GPU draw p50 | Native completed FPS | FSR 67% completed FPS |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 2560 × 1440 | Green Valley | 5.85 ms | 5.22 ms | 37.36 | 36.72 |
+| 2560 × 1440 | Hangar Zero | 5.64 ms | 5.01 ms | 39.26 | 38.53 |
+| 2560 × 1440 | Port Meridian | 5.51 ms | 5.06 ms | 39.56 | 42.49 |
+| 3840 × 2160 | Green Valley | 10.50 ms | 8.37 ms | 12.22 | 15.88 |
+| 3840 × 2160 | Hangar Zero | 10.17 ms | 7.39 ms | 12.68 | 14.51 |
+| 3840 × 2160 | Port Meridian | 8.98 ms | 5.74 ms | 12.25 | 15.11 |
+
+The GPU drawing interval excludes visibility preparation. Completed FPS includes JavaScript, queue backpressure, browser pacing and a final GPU drain. At 1440p the measured draw interval fell on all three maps, while end-to-end throughput fell slightly on two. At 4K all three maps completed more frames with 67%. These are test-host measurements. Choose settings by timing a representative route on the target device.
+
+### 边缘稳定性 · Edge stability
+
+[Image readback test](../tools/alias-check.mjs) · [Measurements and crop coordinates](benchmark-aliasing.json). The camera observes Green Valley from 9 m at 1280 × 720. Exposure time is zero and the HUD is excluded. After 19 warmup frames the test measures 19 static frames and 28 frames of slow roll at 0.04° per step. Each pair of numbers in the JSON is the RMS of the first and second frame differences in 8-bit display luma. The second difference is a proxy for high-frequency temporal change. It includes true motion and does not measure optical resolution.
+
+| Slow roll, RMS second difference ↓ | 4× MSAA | 4× MSAA + temporal |
+| --- | ---: | ---: |
+| Full image | 6.829 | 2.210 |
+| Hangar roofs | 13.486 | 3.670 |
+| Treetops | 6.980 | 2.664 |
+| Runway | 6.870 | 2.024 |
+
+The slow-roll image has less high-frequency change with accumulation. At complete rest the temporal subpixel pattern leaves some residual variation. The full-screen first difference was 0.867 luma levels with accumulation and 0.001 without. Select direct MSAA for a static capture. No readback runs during normal play.
+
+The [projection check](../tools/marker-check.mjs) runs after the image test. With temporal AA and FSR 67% enabled it renders a magenta sphere 14 m down a known velocity ray. The tool compares the centroid of the actual sphere in the reconstructed 1280 × 720 image against the OSD projection. Across two GS and two wind-relative AS cases including a fully inverted view, errors were 0.126, 0.090, 0.540 and 0.032 pixels. This checks camera projection and composition. It does not establish the accuracy of the aerodynamic model.
 
 ## Reproduce
 
@@ -18,12 +53,16 @@ Run the benchmark in another terminal.
 SITES="hangar field sierra docks garage canyon islands metro"
 FRAMES=240 VERIFY=1 TRACE=1 OUTPUT=bench.json npm run bench -- $SITES
 UNPACED=1 FRAMES=300 VERIFY=1 TRACE=1 OUTPUT=unpaced.json npm run bench -- $SITES
+for mode in native fsr67 fsr50; do
+  UPSCALE=$mode TEMPORAL=1 SHUTTER=18 CAMERA=fpv ROLL_DPS=540 WIDTH=3840 HEIGHT=2160 UNPACED=1 SAMPLE_EVERY=4 FRAMES=140 OUTPUT=flight-$mode.json npm run bench -- field hangar docks
+done
+OUTPUT=alias.json node tools/alias-check.mjs
 CAMERA=fpv ROLL_DPS=540 WIDTH=1600 HEIGHT=900 UNPACED=1 SAMPLE_EVERY=4 FRAMES=220 OUTPUT=roll.json npm run bench -- hangar field docks
 ```
 
 - The default viewport is 1920 × 1080 at DPR 1. Use `WIDTH`, `HEIGHT`, `FRAMES`, `URL` and `CHROME` to override the profile. The URL must point to the development server so the harness can import the same TypeScript modules.
 - On a controlled Linux test host with a working hardware Vulkan ICD, `SOAR_GPU=vulkan` enables the headless test configuration. These are test process flags. The application does not set browser flags. Check the recorded vendor and `isFallbackAdapter` before comparing runs. GPU timestamps require adapter support.
-- The optional FPV replay rotates the aircraft at the requested degrees per second and passes the corresponding body velocity to the shutter model. The regular benchmark defaults to the chase view with no added roll. Use the same camera, resolution and speed for a comparison.
+- The optional FPV replay rotates the aircraft at the requested degrees per second. The shutter measures the resulting camera motion. Set `SHUTTER` between 0 and 100, `TEMPORAL=0` for MSAA alone and `UPSCALE` to native, fsr77, fsr67 or fsr50. The regular benchmark defaults to the chase view with no added roll. Use the same camera, resolution and speed for a comparison.
 - The first 60 frames warm pipelines and textures. A deterministic trajectory overrides the test pose each frame. The normal simulation, chase camera, OSD and WebGPU passes still run. This benchmark measures rendering and UI with local simulation, excluding initial load, sound, human input and multiplayer latency.
 - `fps` counts render callbacks per elapsed second. **completedFps** includes the final wait for the GPU queue. Neither is a physical monitor counter. `frameMs` reports intervals, `cpuMs` the synchronous game loop and `gpuMs` the sampled GPU pass span. These overlap. Never add them or turn a single subsystem's rate into display FPS. The default GPU sample interval is six frames, adjustable with `SAMPLE_EVERY`. Zero disables timestamp queries.
 - `UNPACED=1` asks the Chromium test process to disable its frame-rate limiter and GPU vsync. The compositor, driver or virtual GPU can still pace frames. The tool still waits for work to finish. `TRACE=1` retains individual samples. The fixed 120 Hz physics clock has no bearing on monitor refresh.

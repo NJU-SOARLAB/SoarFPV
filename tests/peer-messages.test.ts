@@ -118,3 +118,54 @@ test('cancelling a peer launch closes its transport and late replies cannot ente
   client.leave()
   assert.equal(closed, 2)
 })
+
+// Use the same room and validation path as the static site's WebRTC worker.
+for (const airframe of ['zmo', 'rift580', 'aura3s', 'omninxt']) {
+  test('public match carries independent aircraft actuators · ' + airframe, () => {
+    const map = airframe === 'omninxt' ? 'hangar' : 'field'
+    const r = new ArenaRoom(code, { map, mode: 'race', airframe }, makeArena(map, airframe)!)
+    r.add('1', 'One')
+    r.add('2', 'Two')
+    assert.equal(r.start('1'), undefined)
+    const receive = peerReceiver(code)
+    assert.ok(receive(welcome))
+    for (let i = 0; i < 360; i++) r.advance()
+    const stick = { throttle: 0.5, pitch: 0, roll: 0, yaw: 0, assist: true }
+    let blended = false
+    const ticks = airframe === 'zmo' ? 365 : 32
+    for (let i = 0; i < ticks; i++) {
+      for (const id of ['1', '2']) {
+        r.input(
+          id,
+          airframe === 'zmo'
+            ? { ...stick, cruise: id === '1' }
+            : airframe === 'rift580'
+              ? { ...stick, assist: false, collective: id === '1' ? 0.32 : -0.32 }
+              : { ...stick, roll: id === '1' ? 0.32 : -0.32 },
+          false,
+        )
+      }
+      if (r.advance()) {
+        const state = r.snapshot()
+        assert.ok(receive(JSON.stringify({ type: 'state', state, events: r.takeEvents() })))
+        const tilt = state.players.find((p) => p.id === '2')!.pose.nacelle
+        if (tilt !== undefined && tilt > 0 && tilt < 1) blended = true
+      }
+    }
+    const [a, b] = ['1', '2'].map((id) => r.snapshot().players.find((p) => p.id === id)!.pose)
+    assert.ok(!a.crashed && !b.crashed)
+    if (airframe === 'zmo') {
+      assert.ok(blended)
+      assert.equal(a.nacelle, 1)
+      assert.equal(a.cruise, true)
+      assert.equal(b.nacelle, 0)
+      assert.equal(b.cruise, false)
+      assert.ok(a.motors![2] < 0.01 && b.motors![2] > 0.1)
+    } else if (airframe === 'rift580') {
+      assert.ok(a.collective! > 0.3 && b.collective! < -0.3)
+    } else {
+      assert.ok(a.motors!.length === 4 && b.motors!.length === 4)
+      assert.ok(a.q[2] * b.q[2] < 0)
+    }
+  })
+}

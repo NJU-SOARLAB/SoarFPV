@@ -2,6 +2,11 @@ import type { PerspectiveCamera } from 'three'
 import { clamp, DEG } from '../sim/math'
 
 export type Sensor = 'clean' | 'digital' | 'analog'
+export const renderScales = { native: 1, fsr77: 1 / 1.3, fsr67: 1 / 1.5, fsr50: 0.5 } as const
+export type Upscale = keyof typeof renderScales
+export function reconstruction(mode: unknown): Upscale {
+  return typeof mode === 'string' && Object.hasOwn(renderScales, mode) ? (mode as Upscale) : 'native'
+}
 export type LensCamera = PerspectiveCamera & { lensAngle?: number }
 
 // The radius is in units of half the physical display diagonal. This keeps
@@ -24,9 +29,11 @@ export function sensorScale(radius: number, angle: number) {
   return radius < 1e-7 ? Math.tan(angle) / angle : Math.atan(radius * Math.tan(angle)) / (radius * angle)
 }
 export function renderFov(horizontal: number, aspect: number, angle: number) {
-  const vertical = clamp((2 * Math.atan(Math.tan(horizontal * 0.5 * DEG) / Math.max(1.18, aspect))) / DEG, 39, 99)
+  // Preserve the selected horizontal angle on landscape displays, even
+  // for the 135° corner cameras. On phones limit the vertical overscan.
+  const half = Math.tan(horizontal * 0.5 * DEG) / Math.max(1.18, aspect)
   const widthScale = sourceScale(diagonalRadius(1, 0, aspect), angle)
-  return (2 * Math.atan(Math.tan(vertical * 0.5 * DEG) / widthScale)) / DEG
+  return (2 * Math.atan(half / widthScale)) / DEG
 }
 export function sensorPoint<P extends { x: number; y: number }>(point: P, cam: LensCamera) {
   if (cam.lensAngle) {

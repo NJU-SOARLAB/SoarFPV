@@ -1,3 +1,4 @@
+import { shutterReadout } from '../view/exposure'
 import { cues } from '../view/music'
 import { flightMode } from '../sim/rates'
 import { keyActions, keyLabels, keyText } from '../sim/keys'
@@ -100,6 +101,7 @@ export function hangar(f: Frame) {
         <div class="instrument-lines"></div>
         <div class="model-name"><span class="eyebrow">${tr(types[f.kind])}　 /　${tr(f.role)}</span><h2>${f.name}</h2></div>
         <canvas id="studio" aria-label="${tr('拖动旋转，滚轮缩放')}"></canvas>
+        ${img(f.id, 'fallback studio-preview')}
         <div class="rotate-note">${icon('orbit', 16)} ${tr('拖动旋转 · 滚轮缩放')}</div>
         <div class="specs">
           <div><span>${tr('起飞重量')}</span><strong>${Math.round(f.mass * 1000)} <small>g</small></strong></div>
@@ -143,8 +145,8 @@ export function settings(f: Frame, p: Locale, inGame = false) {
     ${!inGame && prefs.mode === 'free' ? toggle('air', tr('直接在空中开始'), prefs.air, tr('关闭时从地面完成冷启动')) : ''}
     <h3>${tr('FPV 镜头')}</h3>
     ${choices('sensor', prefs.sensor, { clean: '清晰', digital: '数字高清', analog: '模拟图传' })}
-    ${f.id === 'aura3s' ? '' : f.id === 'omninxt' && prefs.rig ? '<p class="muted">' + tr('四角镜头为 135° 鱼眼，切回虚拟前视可自调镜头。') + '</p>' : slider('fisheye', tr('鱼眼强度'), prefs.fisheye, 0, 100, '%')}
-    ${prefs.quality === 'high' || !inGame ? slider('shutter', tr('快门拖影 · 极高画质'), prefs.shutter, 0, 100, '%') : ''}
+    ${f.id === 'aura3s' ? '' : f.id === 'omninxt' && prefs.rig ? '<p class="muted">' + tr('四角镜头采用 135° 鱼眼裁切。切回虚拟前视可自调镜头。') + '</p>' : slider('fisheye', tr('鱼眼强度'), prefs.fisheye, 0, 100, '%')}
+    ${prefs.quality !== 'low' || !inGame ? slider('shutter', tr('FPV 快门角 · 均衡 / 极高'), prefs.shutter, 0, 100, '%', 1, shutterReadout(prefs.shutter)) : ''}
     ${f.id === 'aura3s' ? slider('gimbalFov', tr('云台广角水平视场'), prefs.gimbalFov, 55, 105, '°') : f.id === 'omninxt' && prefs.rig ? '' : slider('fov', tr('FPV 水平视场角'), prefs.fov, 70, 135, '°')}
     ${slider('tilt', tr('FPV 相机上仰角'), prefs.tilt ?? f.tilt, f.id === 'aura3s' ? -90 : -12, f.id === 'aura3s' ? 45 : 55, '°')}
     ${
@@ -155,11 +157,15 @@ export function settings(f: Frame, p: Locale, inGame = false) {
       ${toggle('ghost', tr('个人最佳影子'), prefs.ghost, tr('穿门计时中显示同场地、同机型的最佳航迹'))}`
         : ''
     }
+    ${!inGame || prefs.quality !== 'low' ? toggle('temporal', tr('时域抗锯齿'), prefs.temporal, tr('均衡与极高画质下，结合多帧画面减轻远处细线、树叶和屋顶的闪烁。')) : ''}
+    <h3>${tr('超分辨率')} · AMD FSR 1</h3>
+      ${choices('upscale', prefs.upscale, { native: '原生', fsr77: '77%', fsr67: '67%', fsr50: '50%' })}
+      <p class="muted graphics-hint">${tr('百分比是内部渲染边长。77% 偏重细节，50% 偏重帧率。仪表始终按输出分辨率绘制。')}</p>
     <h3>${tr('光影与后期')}</h3>
     ${slider('exposure', tr('曝光补偿'), prefs.exposure, -1.5, 1.5, ' EV', 0.1)}
     ${prefs.quality === 'low' && inGame ? '' : slider('glow', tr('高光辉光'), prefs.glow, 0, 100, '%')}
     ${p.indoor ? '' : slider('flare', tr('太阳眩光'), prefs.flare, 0, 100, '%')}
-    ${toggle('fps', tr('显示帧率'), prefs.fps, tr('宽屏同时显示最近 120 帧的间隔曲线和 P95 耗时'))}
+    ${toggle('fps', tr('显示帧率'), prefs.fps, tr('宽屏显示最近 120 帧的间隔、P95、内部分辨率和设备支持的 GPU 计时'))}
     <h3>${tr('声音')}</h3>
     ${slider('volume', tr('主音量'), prefs.volume, 0, 100, '%')}
     ${slider('engineVolume', tr('动力与风声'), prefs.engineVolume, 0, 100, '%')}

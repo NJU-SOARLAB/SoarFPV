@@ -31,6 +31,7 @@ export type Quality = 'low' | 'medium' | 'high'
 export class Resources {
   private files = new Map<string, T.Texture>()
   private loading: Promise<void>[] = []
+  private radiance: Promise<void>[] = []
   private terrainShade?: Uint8Array
   terrainLight(site: Site) {
     this.terrainShade = horizon(site.place)
@@ -43,19 +44,22 @@ export class Resources {
     const j = Math.max(0, Math.min(n - 1, Math.floor((0.5 + z / 5120) * n)))
     return this.terrainShade[j * n + i] / 255
   }
-  private track() {
+  skyReady() {
+    return Promise.all(this.radiance)
+  }
+  private track(sky = false) {
     let loaded!: () => void, failed!: (reason: unknown) => void
-    this.loading.push(
-      new Promise<void>((resolve, reject) => {
-        loaded = () => resolve()
-        failed = (error) => reject(new AssetError(error))
-      }),
-    )
+    const job = new Promise<void>((resolve, reject) => {
+      loaded = resolve
+      failed = (error) => reject(new AssetError(error))
+    })
+    this.loading.push(job)
+    if (sky) this.radiance.push(job)
     return { loaded, failed }
   }
   sky(id: string) {
     if (this.files.has(id)) return this.files.get(id)!
-    const { loaded, failed } = this.track()
+    const { loaded, failed } = this.track(true)
     const t = new HDRLoader().load('./sky/' + id + '.hdr', loaded, undefined, failed)
     t.wrapS = T.RepeatWrapping
     this.files.set(id, t)

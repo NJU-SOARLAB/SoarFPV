@@ -25,6 +25,9 @@ export async function benchmark({
   siteId,
   fpv = false,
   rollDps = 0,
+  upscale = 'native',
+  shutter = 18,
+  temporal = true,
   cycles,
   width,
   height,
@@ -33,10 +36,15 @@ export async function benchmark({
   verify = false,
   bundlePairs = 0,
 }) {
+  const { reconstruction, renderScales } = await import('../src/view/lens.ts')
+  if (reconstruction(upscale) !== upscale) throw Error('Invalid reconstruction mode')
   const place = placeById(siteId)
   const frame = frameById(place.indoor ? 'whoop3' : 'spark5')
   Object.assign(prefs, {
     quality: 'high',
+    upscale,
+    shutter,
+    temporal,
     air: true,
     assist: true,
     camera: fpv ? 'fpv' : 'chase',
@@ -55,7 +63,7 @@ export async function benchmark({
   const built = performance.now()
   let assetsReady
   await game.launch((_, done, total) => {
-    if (total && done === total) assetsReady = performance.now()
+    if (assetsReady === undefined && total && done === total) assetsReady = performance.now()
   })
   cancelAnimationFrame(game.frameHandle)
   const launched = performance.now()
@@ -72,13 +80,19 @@ export async function benchmark({
   const pipeline = {
     backend: renderer.backend.isWebGPUBackend ? 'webgpu' : 'unknown',
     reversedDepth: renderer.reversedDepthBuffer,
-    samples: renderer.samples,
+    samples: game.lens.resolution.samples,
+    outputSamples: renderer.samples,
+    internal: game.lens.resolution,
+    shutter,
     postProcessing: !!game.lens,
     hud: prefs.hud,
     shadowSize: game.scene.sun.shadow.mapSize.width,
     pixelRatio: renderer.getPixelRatio(),
   }
   if (
+    pipeline.internal.width !== Math.floor(width * renderScales[upscale]) ||
+    pipeline.internal.height !== Math.floor(height * renderScales[upscale]) ||
+    pipeline.internal.temporal !== temporal ||
     pipeline.backend !== 'webgpu' ||
     !pipeline.reversedDepth ||
     !pipeline.postProcessing ||

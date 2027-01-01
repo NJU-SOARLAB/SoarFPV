@@ -1,3 +1,4 @@
+import { omniRig } from '../sim/fleet'
 import { lensAngle, renderFov } from './lens'
 import * as T from 'three'
 import { clamp, DEG, track, wrap } from '../sim/math'
@@ -12,6 +13,7 @@ export class Observer extends T.PerspectiveCamera {
   private yaw = 0
   private elevation = 0
   private bank = 0
+  private gimbal = 0
   private offset = new T.Vector3()
   private goal = new T.Vector3()
   private upAxis = new T.Vector3(0, 1, 0)
@@ -56,14 +58,21 @@ export class Observer extends T.PerspectiveCamera {
     this.previous = camera
     const size = f.kind === 'quad' ? f.span + f.prop * 0.0254 : f.span
     if (camera === 'fpv') {
-      const angle = (tilt ?? (aiming ? 0 : f.tilt)) * DEG
+      let angle = (tilt ?? (aiming ? 0 : f.tilt)) * DEG
+      if (rig === 'gimbal') {
+        // The bracket keys set a target. Move towards it continuously with
+        // a bounded pitch speed instead of stepping the image by five degrees.
+        if (snap || dt === 0) this.gimbal = angle
+        else this.gimbal += clamp((angle - this.gimbal) * (1 - Math.exp(-dt / 0.097)), -dt * 1.55, dt * 1.55)
+        angle = this.gimbal
+      }
       this.tilt.setFromAxisAngle(this.offset.set(1, 0, 0), angle)
       // FPV lens offsets match the model stations. Fixed wings retain their
       // own cowl and spinner in the lower frame, like an onboard camera.
       if (rig === 'gimbal') this.offset.set(0, -0.028, -0.137)
-      else if (sensor) {
-        const phi = (sensor - 0.5) * Math.PI * 0.5
-        this.offset.set(Math.sin(phi) * 0.079, 0.02, -Math.cos(phi) * 0.079)
+      else if (rig === 'array') {
+        const mount = omniRig.mounts[sensor]
+        this.offset.set(mount.right, mount.up, mount.back).multiplyScalar(0.001)
       } else if (f.kind === 'wing' && f.tiltrotor) this.offset.set(0, 0.006, -0.233)
       else if (f.kind === 'wing')
         this.offset.set(
@@ -80,7 +89,7 @@ export class Observer extends T.PerspectiveCamera {
         this.yaw = snap ? heading : this.yaw + wrap(heading - this.yaw) * (1 - Math.exp(-dt / 0.081))
         this.quaternion.setFromAxisAngle(this.upAxis, -this.yaw)
       } else if (sensor) {
-        this.rotateY(-(sensor - 0.5) * Math.PI * 0.5)
+        this.rotateY(-omniRig.mounts[sensor].yaw * DEG)
       }
       this.quaternion.multiply(this.tilt)
       // Keep horizontal FOV on wide FPV goggles without exploding vertical

@@ -469,11 +469,49 @@
     display: none;
   }
 }
+/* Leave the cold-start actions clear of the two sticks, brake and the
+   airframe controls even on small phones. */
+@media (min-height: 481px) and (max-width: 960px) {
+  #startup {
+    bottom: max(157px, 21dvh);
+  }
+  #flight:has(#virtual:not([hidden])) #startup {
+    bottom: max(23dvh, calc(clamp(96px, min(18vw, 29dvh), 176px) + env(safe-area-inset-bottom) + 71px));
+  }
+}
+@media (max-height: 600px) {
+  #startup {
+    gap: 3px;
+    padding: 4px 12px;
+  }
+  #startup p,
+  #startup .power-line {
+    margin: 0;
+    line-height: 1.22;
+  }
+  #startup .power-line {
+    font-size: 12px;
+  }
+  #startup p {
+    font-size: 11px;
+  }
+}
 @media (max-height: 480px) {
-  #mechanics:has(+ #virtual:not([hidden])) {
+  #startup {
+    bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+  #flight #mechanics:not([hidden]) {
     top: 46px;
     bottom: auto;
     gap: 3px;
+  }
+}
+@media (max-height: 480px) and (min-width: 670px) {
+  /* The range card occupies the upper right corner in landscape. */
+  #flight:has(.training-card) #mechanics {
+    left: 8px;
+    right: auto;
+    top: 80px;
   }
 }
 
@@ -534,7 +572,7 @@
   width: 100%;
   margin-top: 5px;
 }
-@media (max-width: 720px), (max-height: 500px) {
+@media (max-width: 720px), (max-height: 600px) {
   .training-title {
     font-size: 11px;
     padding: 4px 6px;
@@ -553,7 +591,7 @@
     font-size: 10px;
   }
 }
-@media (max-height: 500px) and (min-width: 670px) {
+@media (max-height: 480px) and (min-width: 670px) {
   #flight #flight-note:has(.training-card) {
     top: 47px;
     left: auto;

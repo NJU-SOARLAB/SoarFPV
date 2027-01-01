@@ -580,6 +580,7 @@ export class Library extends T.Group {
         if (o.material.map) o.material.map.anisotropy = 4
         if (o.material.transparent) {
           o.material.alphaTest = 0.29
+          o.material.alphaToCoverage = this.quality !== 'low'
           o.material.transparent = false
         }
         o.material.side = T.DoubleSide

@@ -5,6 +5,7 @@ photography and system drawings. See docs/assets.md for sources.
 """
 from pathlib import Path
 import sys
+import json
 from math import cos, sin, pi, sqrt, tau, atan2, copysign
 from workshop import Model, material, surfaces, solid, axis, orient, BOTH, RX, RY, ZERO
 import bpy
@@ -136,11 +137,11 @@ def aura(d):
     d.box('Lime',(14,131,-13),(2,2,7),.35)
 
 def omni(d):
-    # 3.5-inch pusher layout. Four 210° cameras are attached at the corners
-    # of the computing stack, facing radially outwards. Poses match the game.
-    span=160
-    x=span*.354
-    y=sqrt(80**2-x*x)
+    # Joint centres and lens extrinsics are measured relative to the CG.
+    # The game and Blender share this data. The housings are made here.
+    rig=json.loads((Path(__file__).resolve().parents[1]/'src/sim/omninxt.json').read_text())
+    x,y,z=rig['motorX'],rig['motorZ'],rig['hubY']
+    guard=rig['width']*.5-x
     d.group='Cage'
     for i in (-30,-25,35):
         d.box('Carbon',(0,0,i),(85,93,2.65),1.1)
@@ -150,33 +151,49 @@ def omni(d):
             d.group=f'Duct {sx:+} {sy:+}'
             d.bar('Carbon',(sx*19,sy*18,-24),(mx,my,-23),13,4.45,.9)
             d.cyl('Carbon',(mx,my,-22.4),12.4,4,30,bevel=1)
-            motor(d,mx,my,-46,10.9,True)
-            d.tube('Graphite',(mx,my,-47),48.5,1.55,12,72)
-            d.tube('Lime',(mx,my,-47.8),49.1,.7,6,72)
-            d.torus('Signal',(mx,my,-49.8),49.05,.7,60)
+            motor(d,mx,my,z,10.9,True)
+            d.tube('Graphite',(mx,my,-43.5),guard-.6,1.55,11,88)
+            d.tube('Lime',(mx,my,-44.3),guard-.3,.7,6,88)
+            d.torus('Signal',(mx,my,-46.3),guard-.7,.7,88)
             for t in (sx*1.15,sx*2.37):
-                v=(mx+sx*47*cos(t),my+sy*47*sin(t),-42)
+                v=(mx+sx*(guard-1)*cos(t),my+sy*(guard-1)*sin(t),-39)
                 d.bar('Black',(mx,my,-25.8),v,3.8,3.1,.45)
-            d.cyl('Rubber',(mx,my,-55.1),7.4,5.8,20,bevel=1)
+            d.cyl('Rubber',(mx,my,rig['ground']+1.7),6.3,3.4,20,bevel=.6)
+            for th in (0,.75,1.5,2.25,3.14,4.71):
+                px,py=mx+(guard-1.1)*cos(th),my+(guard-1.1)*sin(th)
+                d.box('Black',(px,py,-43.5),(3.05,5.3,11.4),.7,(0,0,th))
+            # Wide foam landing segments, moulded vents and stacked rims.
+            for t in (.27,.54,.81,1.08,1.35):
+                th=atan2(sy*sin(t),sx*cos(t))
+                pad=Vector((mx+cos(th)*(guard-.9),my+sin(th)*(guard-.9),-47.5))
+                d.box('Rubber',pad,(2.7,8.7,5.7),1.,(0,0,th))
+                d.box('White',pad+Vector((cos(th)*.6,sin(th)*.6,3.5)),(1.45,6.6,.57),.22,(0,0,th))
             for i in range(3):
                 d.wire('Nylon',[(mx+s*2,my+i,-28) for s in [1,2]]+[(sx*37,sy*(36+i),-25),(sx*10,sy*(10+i),-22)],.85)
             for i,j in ((sx,0),(0,sy)):
-                d.bar('Graphite',(mx-45*i,my-45*j,-46), (mx*(0 if i else 1),my*(0 if j else 1),-45),5,8,1)
+                d.bar('Graphite',(mx-51*i,my-51*j,-44), (mx*(0 if i else 1),my*(0 if j else 1),-43),5,8,1)
             d.group='Deck hardware'
             for k in (-29,35):
                 d.screw((sx*35,sy*39,k+2),1.85)
             d.cyl('Graphite',(sx*35,sy*39,4),2.75,60,12)
             d.tube('Titanium',(sx*35,sy*39,31),3.3,1,4.2)
             d.group='Synchronized cameras'
-            yaw=atan2(sy,sx)
+            mount=next(c for c in rig['mounts'] if c['right']*sx>0 and c['back']*sy<0)
             n=Vector((sx,sy,0)).normalized()
             q=axis(ZERO,n)
-            center=Vector((sx*47,sy*47,20))
-            d.bar('Carbon',(sx*34,sy*35,20),center,5,6,1)
+            pupil=Vector((mount['right'],-mount['back'],mount['up']))
+            center=pupil-n*10
+            # Braced carbon stays route the camera leads above the motors.
+            for side in BOTH:
+                foot=center+Vector((side*sx*6,-side*sy*6,0))-n*4
+                d.bar('Carbon',(sx*(35+side*5),sy*(35-side*5),31),foot+Vector((0,0,9)),5.1,3.4,.65)
+                d.bar('Carbon',(sx*34,sy*35,-9),foot-Vector((0,0,9)),4.7,3.4,.65)
+                d.cyl('Titanium',foot,1.64,21,16)
+                d.screw(foot+Vector((0,0,11)),1.37)
             d.box('Black',center-4*n,(28,27,5),1.6,q)
             d.box('PCB',center,(25,25,1.9),.67,q)
             d.box('Graphite',center+2*n,(16,16,5),1,q)
-            lens(d,center+10*n,n,7.8,True)
+            lens(d,pupil,n,7.8,True)
             for u in BOTH:
                 for v in BOTH:
                     d.screw(center+n+q@Vector((10*u,10*v,0)),1.15,q)
@@ -201,6 +218,13 @@ def omni(d):
         d.box('Titanium',(-19+19*i,34,4),(15,9,7),.89)
         d.box('Black',(-19+19*i,38.75,4),(12,3,4),.6)
     d.label('White','N X T  -  F C',(0,-12,-8.97),3.8)
+    # Separate ribbon cables from the motor feeds and side connectors.
+    d.group='Harness'
+    for side in BOTH:
+        for k in range(5):
+            d.box('Graphite',(side*38,-16+5*k,8),(7,3.7,6.1),.7)
+            d.box('Gold',(side*42,-16+5*k,8.5),(1.2,2,3.4),.28)
+        d.wire('Ribbon',[(side*39,6,7),(side*46,20,10),(side*53,39,14),(side*59,58,18)],2.2)
     d.group='Battery and loom'
     d.box('Rubber',(0,-12,53),(76,43,32),4.8,segments=4)
     d.box('Black',(0,-12,67),(72,42,6),2.6)

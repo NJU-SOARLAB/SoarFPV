@@ -125,8 +125,13 @@ test('remap keyboard ARM, tune Actual Rates with live graph, switch and disarm i
   await expect(page.locator('#startup')).toContainText(/power off/i)
   await page.keyboard.press('z')
   await expect(page.locator('#startup')).toContainText(/armed/i)
-  await page.keyboard.press('w', { delay: 760 })
-  await expect(page.locator('#startup')).toBeHidden()
+  await page.keyboard.down('w')
+  try {
+    await expect(page.locator('[data-armed]')).toHaveAttribute('data-airborne', 'true')
+    await expect(page.locator('#startup')).toBeHidden()
+  } finally {
+    await page.keyboard.up('w')
+  }
   for (const [key, flight] of [
     ['m', 'acro'],
     ['2', 'horizon'],

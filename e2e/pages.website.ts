@@ -54,8 +54,13 @@ test('public solo launch loads only from the project path and does not contact s
   await expect(page.locator('dialog')).toBeHidden()
   await page.keyboard.press('Enter')
   await expect(page.locator('#startup')).toContainText(/armed/i)
-  await page.keyboard.press('w', { delay: 850 })
-  await expect(page.locator('#startup')).toBeHidden()
+  await page.keyboard.down('w')
+  try {
+    await expect(page.locator('[data-armed]')).toHaveAttribute('data-airborne', 'true')
+    await expect(page.locator('#startup')).toBeHidden()
+  } finally {
+    await page.keyboard.up('w')
+  }
   await page.keyboard.press('c')
   await expect(page.locator('#cam')).toHaveText('Chase')
   expect(errors).toEqual([])

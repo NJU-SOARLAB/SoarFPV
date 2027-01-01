@@ -118,15 +118,25 @@ export class Instruments {
   private frameTime(q: FrameQueue) {
     const w = this.w
     if (this.small || w < 886) {
-      this.txt(q.fps.toFixed(0) + ' FPS', w - 17, this.small ? 121 : 64, 12, lime, 'right')
+      const portrait = w < 640 && this.h > 480
+      this.txt(
+        q.fps.toFixed(0) + ' FPS',
+        portrait ? 14 : w - 17,
+        portrait ? 171 : this.small ? 122 : 64,
+        12,
+        lime,
+        portrait ? 'left' : 'right',
+      )
       return
     }
     const g = this.g
     g.save()
     g.shadowColor = 'transparent'
     const x = w - 273,
-      y = 71
-    this.rect(x, y - 13, 250, 26, card, 5)
+      y = 68
+    this.rect(x, y - 11, 250, 34, card, 5)
+    this.txt(q.internal, x + 10, y + 14, 10, cyan, 'left')
+    if (q.gpuMs > 0) this.txt('GPU ' + q.gpuMs.toFixed(2) + ' ms', x + 239, y + 14, 10, white, 'right')
     this.txt(q.fps.toFixed(0) + ' FPS', x + 10, y, 12, lime, 'left')
     this.txt('P95 ' + q.p95.toFixed(1) + ' ms', x + 239, y, 12, white, 'right')
     const start = x + 65,
@@ -145,15 +155,19 @@ export class Instruments {
     g.restore()
   }
   private compass(heading: number) {
-    if (this.w < 640) {
-      const x = this.w - 43
-      this.rect(x - 23, 43, 46, 22, '#0a151ece')
-      this.txt(String((Math.round(heading) + 360) % 360).padStart(3, '0') + '°', x, 54, 12, lime)
+    // Reserve the upper row for the actual mode bindings and camera
+    // controls. On narrow screens use a single heading window.
+    if (this.w < 946) {
+      const stacked = this.w < 640 && this.h > 480
+      const x = stacked ? this.w - 43 : this.w / 2
+      const y = stacked ? 54 : this.small ? 23 : 33
+      this.rect(x - 23, y - 11, 46, 22, '#0a151ece')
+      this.txt(String((Math.round(heading) + 360) % 360).padStart(3, '0') + '°', x, y, 12, lime)
       return
     }
     const g = this.g,
       cx = this.w * 0.5,
-      base = this.small ? 44 : 27,
+      base = this.small ? 21 : 27,
       step = this.small ? 2.05 : 3.22
     const size = this.small ? 36 : 51
     g.save()
@@ -351,7 +365,7 @@ export class Instruments {
     const r = this.small ? 31 : 61,
       x = this.w - r - (this.small ? 15 : 33),
       y = this.small ? (this.w < 640 ? 193 : s.mission?.mode === 'school' ? 153 : 103) : r + 94
-    if (this.small && (s.controls.device === 'touch' || this.h < 480)) return
+    if (this.small && (s.controls.device === 'touch' || this.h <= 480)) return
     const school =
       s.mission?.mode === 'school' &&
       s.mission.task &&

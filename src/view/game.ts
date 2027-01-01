@@ -14,7 +14,7 @@ import { FlightRenderer } from './gpu'
 import type { ArenaClient, ArenaEvent } from '../net/client'
 import { Inputs, type Action } from '../sim/input'
 import { STEP, surfaceHeight, type Flight } from '../sim/flight'
-import { isTiltrotor, retractable } from '../sim/fleet'
+import { idleRotor, isTiltrotor, retractable } from '../sim/fleet'
 import { neutral } from '../sim/aero'
 import { Mission, type Solo } from '../sim/mission'
 import { FrameQueue } from './frame-queue'
@@ -44,6 +44,7 @@ export class Game {
   readonly remote = new Map<string, Aircraft>()
   private environment?: T.CubeRenderTarget
   private lens?: ReturnType<typeof opticalPass>
+  private readonly timer?: T.GPUTimer
   private readonly feedback = new Feedback()
   private readonly goals = new T.Group()
   readonly audio?: EngineSound
@@ -90,6 +91,7 @@ export class Game {
     $('#app').innerHTML = flightShell()
     this.canvas = $<HTMLCanvasElement>('#view')
     this.renderer = new FlightRenderer(device, this.canvas, prefs.quality)
+    if (device.features.has('timestamp-query')) this.timer = new T.GPUTimer(this.renderer)
     this.scene = new Stage(site, prefs.quality, site.activeCourse)
     this.camera = new Observer(site, this.canvas)
     this.hud = new Instruments($<HTMLCanvasElement>('#hud'), site)
@@ -123,8 +125,15 @@ export class Game {
     this.scene.assets.add(this.aircraft.ready)
     if (this.ghost) this.scene.assets.add(this.ghost.ready)
     for (const model of this.remote.values()) this.scene.assets.add(model.ready)
+    // A reflection probe needs just the HDR sky (or the procedural room).
+    // Submit it while the remaining texture and model uploads are pending.
+    const reflections = Promise.all([this.renderer.prepare(), this.scene.assets.skyReady()]).then(() => {
+      if (this.disposed) return
+      this.environment = this.scene.probe(this.renderer)
+      this.scene.environment = this.environment.texture
+    })
     await Promise.all([
-      this.renderer.prepare(),
+      reflections,
       this.scene.assets.ready((done, total) => {
         if (!this.disposed) progress?.(tr('加载模型与材质'), done, total)
       }),
@@ -132,15 +141,21 @@ export class Game {
     if (this.disposed) return
     this.scene.freezeScenery()
     progress?.(tr('编译 WebGPU 着色器'))
-    this.environment = this.scene.probe(this.renderer)
-    this.scene.environment = this.environment.texture
     this.camera.follow(this.ship, 0, prefs, this.aiming)
     this.scene.update(this.camera, 0)
     this.scene.cull(this.renderer)
-    await this.renderer.compileAsync(this.scene, this.camera)
+    this.lens = opticalPass(this.renderer, this.scene, this.camera, prefs.upscale, prefs.temporal)
+    this.renderer.compilationProgress = ({ loaded, total }) => {
+      if (progress && !this.disposed && (loaded === total || loaded % 4 === 0))
+        progress(tr('编译 WebGPU 着色器'), loaded, total)
+    }
+    try {
+      await this.lens.compile()
+    } finally {
+      this.renderer.compilationProgress = undefined
+    }
     if (this.disposed) return
     progress?.(tr('准备首帧和飞行仪表'))
-    this.lens = opticalPass(this.renderer, this.scene, this.camera)
     this.lens.render(this.ship)
     await this.renderer.device.queue.onSubmittedWorkDone()
     if (this.disposed) return
@@ -279,7 +294,8 @@ export class Game {
   }
   private syncMode(mode: FlightMode) {
     const { f, dyn } = this.ship
-    const output = f.kind === 'quad' ? (dyn.rotor - 0.076) / 0.924 : (dyn.collective + 0.55) / 1.55
+    const output =
+      f.kind === 'quad' ? (dyn.rotor - idleRotor(f)) / (1 - idleRotor(f)) : (dyn.collective + 0.55) / 1.55
     const manual =
       f.kind === 'heli'
         ? collectivePosition(dyn.collective * pitchLimit, this.tuning.collective, this.controls.stick.throttle)
@@ -295,6 +311,17 @@ export class Game {
       this.controls.stick.throttle = clamp(manual)
   }
   resume() {
+    // Reconfigure only post processing. Preserve world, craft, bindings,
+    // room and lesson state when switching AA or scale from the pause menu.
+    const active = this.lens?.resolution
+    if (
+      active &&
+      (active.upscale !== prefs.upscale || active.temporal !== (this.scene.quality !== 'low' && prefs.temporal))
+    ) {
+      const next = opticalPass(this.renderer, this.scene, this.camera, prefs.upscale, prefs.temporal)
+      this.lens?.dispose()
+      this.lens = next
+    }
     this.paused = this.menuOpen = false
     this.controls.enabled = this.ready
     this.controls.clear()
@@ -645,10 +672,31 @@ export class Game {
     if (this.frames.busy || (this.paused && !this.first)) return
     const dt = this.last ? clamp((now - this.last) / 1000, 0, 0.25) : 0
     this.last = now
+    const before = this.ship.time
     this.fly(dt)
     this.scene.cull(this.renderer)
-    if (this.lens) this.lens.render(this.ship)
+    const f = this.ship.f
+    // An interpolated peer or a tracking gimbal moves on the render clock.
+    // Only the on-screen diagnostic samples GPU time, at most about 5 Hz.
+    // Start after visibility compute so this measures the drawing region.
+    const probe = prefs.fps && this.timer && this.frames.beginProbe(now) ? this.timer : null
+    probe?.begin()
+    const rigid = this.mission && !(f.kind === 'quad' && f.cameraRig === 'gimbal')
+    if (this.lens) this.lens.render(this.ship, dt, rigid ? this.ship.time - before : dt)
     else this.renderer.render(this.scene, this.camera)
+    if (probe) this.frames.endProbe(probe.end())
+    if (prefs.fps && this.lens && (this.tickUi <= dt || !this.frames.internal)) {
+      const { width, height, scale, temporal } = this.lens.resolution
+      const label =
+        scale === 1
+          ? temporal
+            ? 'TAA'
+            : this.scene.quality === 'low'
+              ? 'FXAA'
+              : 'MSAA 4×'
+          : 'FSR ' + Math.round(scale * 100) + '%'
+      this.frames.internal = width + '×' + height + '  ' + label
+    }
     this.frames.submit(this.renderer.device.queue, now, prefs.fps)
     this.hud.draw({
       ship: this.ship,

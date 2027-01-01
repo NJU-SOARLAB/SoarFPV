@@ -689,6 +689,15 @@ kbd {
   touch-action: none;
   cursor: grab;
 }
+#studio:not([data-model]) {
+  opacity: 0;
+}
+.studio-preview {
+  pointer-events: none;
+}
+#studio[data-model] + .studio-preview {
+  display: none;
+}
 #studio:active {
   cursor: grabbing;
 }
@@ -1708,7 +1717,8 @@ summary {
     margin-top: 6px;
     padding-top: 6px;
   }
-  #studio {
+  #studio,
+  .studio-preview {
     min-height: 160px;
     top: 39px;
     height: calc(100% - 106px);

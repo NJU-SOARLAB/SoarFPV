@@ -60,7 +60,10 @@ export function progress(a: Flight, controls: Inputs) {
   const keys = controls.device === 'keyboard'
   if (a.phase === 'crashed' || a.phase === 'cut') return ''
   if (a.phase === 'live') {
-    if (a.flown || a.elapsed > 15) return ''
+    // A low indoor hover is already airborne. Keep the half-metre
+    // threshold for mission scoring independent from the takeoff tip.
+    const lifted = (f.kind !== 'wing' || f.tiltrotor) && a.airTime >= 0.22 && a.agl > 0.1
+    if (a.flown || lifted || a.elapsed > 15) return ''
     const tip =
       f.kind === 'wing' && !f.tiltrotor
         ? (keys
@@ -74,15 +77,16 @@ export function progress(a: Flight, controls: Inputs) {
           : tr('缓推左杆升空，前推右杆飞行')
     return `<div class="power-line">${icon('ok', 17)} ${tr(a.status())}　·　${tip}</div>`
   }
+  const hint = (key: 'start' | 'power' | 'arm') => (controls.device === 'touch' ? '' : ' ' + esc(controls.hint(key)))
   const off = a.phase === 'off',
     wait = a.phase === 'ready' && low
   const ratio = clamp(a.elapsed / (a.phase === 'check' ? 1.2 : f.startTime))
   return `<div class="power-line">${icon('power', 17)}<strong>${tr(a.status())}</strong> · ${a.f.name}</div>
   ${
     off
-      ? `<div class="boot-action"><button class="primary" data-do="start">${tr('一键启动')} ${controls.hint('start')}</button><button class="secondary" data-do="power">${tr('手动通电')} ${controls.hint('power')}</button></div>`
+      ? `<div class="boot-action"><button class="primary" data-do="start">${tr('一键启动')}${hint('start')}</button><button class="secondary" data-do="power">${tr('手动通电')}${hint('power')}</button></div>`
       : wait
-        ? `<button class="primary" data-do="arm">${tr('解锁动力')} ${controls.hint('arm')}</button>`
+        ? `<button class="primary" data-do="arm">${tr('解锁动力')}${hint('arm')}</button>`
         : a.phase === 'ready'
           ? ''
           : `<progress max="100" value="${Math.round(ratio * 100)}"></progress>`
@@ -100,7 +104,7 @@ export function instrumentText(a: Flight, control: Inputs, mission?: Mission, ne
     control.device === 'touch' ? '' : '<kbd>' + esc(control.hint(k)) + '</kbd>'
   put(
     '.flight-info',
-    `<span>${a.f.name}</span><button data-do="assist" data-flight-mode="${mode}" title="${tr('切换飞行模式')}"><b>${label}</b>${hint('assist')}</button>${state ? '' : `<button data-do="arm" data-armed="${armed}" title="${tr('解锁 / 上锁')}"><i></i>${armed ? tr('上锁') : tr('解锁')}${hint('arm')}</button>`}`,
+    `<span>${a.f.name}</span><button data-do="assist" data-flight-mode="${mode}" title="${tr('切换飞行模式')}"><b>${label}</b>${hint('assist')}</button>${state ? '' : `<button data-do="arm" data-armed="${armed}" data-airborne="${!a.dyn.onGround}" title="${tr('解锁 / 上锁')}"><i></i>${armed ? tr('上锁') : tr('解锁')}${hint('arm')}</button>`}`,
   )
   const manual = a.f.kind === 'quad' ? 'Acro' : tr('手动')
   put(

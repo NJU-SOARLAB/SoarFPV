@@ -234,6 +234,7 @@ export async function preview(canvas: HTMLCanvasElement, site: Site) {
   await renderer.prepare()
   renderer.setSize(960, 540, false)
   const scene = new Stage(site, 'high', site.indoor)
+  await scene.assets.skyReady()
   const probe = scene.probe(renderer)
   scene.environment = probe.texture
   const camera = new T.PerspectiveCamera(site.indoor ? 67 : 61, 960 / 540, 0.12, 8200)
@@ -245,8 +246,8 @@ export async function preview(canvas: HTMLCanvasElement, site: Site) {
   scene.freezeScenery()
   scene.update(camera, 0)
   scene.cull(renderer)
-  await renderer.compileAsync(scene, camera)
   const lens = opticalPass(renderer, scene, camera)
+  await lens.compile()
   lens.render()
   await new Promise<void>((r) => requestAnimationFrame(() => r()))
   lens.render()

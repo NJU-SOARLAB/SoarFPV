@@ -1,4 +1,11 @@
 export const english: Readonly<Record<string, string>> = {
+  时域抗锯齿: 'Temporal anti-aliasing',
+  '均衡与极高画质下，结合多帧画面减轻远处细线、树叶和屋顶的闪烁。':
+    'On Balanced and Ultra, combine frames to reduce shimmer on thin lines, leaves and distant roofs.',
+  超分辨率: 'Upscaling',
+  原生: 'Native',
+  '百分比是内部渲染边长。77% 偏重细节，50% 偏重帧率。仪表始终按输出分辨率绘制。':
+    'Percentage sets internal width and height. Choose 77% for detail or 50% for speed. Instruments stay at output resolution.',
   专用操纵: 'Aircraft controls',
   'ZMO 离地 2.1 m 后可切入固定翼，切回垂起要留出减速距离。':
     'Transition the ZMO above 2.1 m. Allow room to decelerate on the way back to hover.',
@@ -8,8 +15,8 @@ export const english: Readonly<Record<string, string>> = {
   '直升机手动模式按螺距曲线输出总距，可在飞行设置中编辑五个点。':
     'In manual flight, helicopter collective follows the five-point pitch curve in Flight settings.',
   云台广角水平视场: 'Gimbal horizontal FOV at 1\u00d7',
-  '四角镜头为 135° 鱼眼，切回虚拟前视可自调镜头。':
-    'Corner cameras use a 135\u00b0 fisheye. Switch to virtual front for lens controls.',
+  '四角镜头采用 135° 鱼眼裁切。切回虚拟前视可自调镜头。':
+    'Corner cameras use a 135\u00b0 fisheye crop. Switch to virtual front for lens controls.',
   双摄航拍: 'Dual-camera aerial photography',
   云镜: 'Cloud Lens',
   '三轴增稳云台与双焦段镜头。自稳下松杆平刹，适合环绕、跟拍和俯视构图。':
@@ -86,7 +93,7 @@ export const english: Readonly<Record<string, string>> = {
   曝光补偿: 'Exposure',
   高光辉光: 'Highlight bloom',
   太阳眩光: 'Sun flare',
-  '快门拖影 · 极高画质': 'Shutter blur \u00b7 Ultra',
+  'FPV 快门角 · 均衡 / 极高': 'FPV shutter · Balanced / Ultra',
   主音量: 'Master volume',
   动力与风声: 'Motors & wind',
   背景音乐: 'Soundtrack',
@@ -307,8 +314,8 @@ export const english: Readonly<Record<string, string>> = {
   个人最佳影子: 'Personal best ghost',
   '穿门计时中显示同场地、同机型的最佳航迹': 'Follow your fastest run at this site in this aircraft.',
   显示帧率: 'Show frame rate',
-  '宽屏同时显示最近 120 帧的间隔曲线和 P95 耗时':
-    'Wide screens also show the last 120 frame intervals and their 95th percentile.',
+  '宽屏显示最近 120 帧的间隔、P95、内部分辨率和设备支持的 GPU 计时':
+    'Wide screens show 120 frame intervals, P95, internal size and GPU time when supported.',
   音量: 'Volume',
   首次起飞: 'First flight',
   按: 'Press',

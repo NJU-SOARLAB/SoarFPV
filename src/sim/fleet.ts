@@ -1,3 +1,5 @@
+import omni from './omninxt.json' with { type: 'json' }
+export const omniRig = omni
 // Dimensions in metres, mass in kg, force in newtons, inertia in kg·m².
 // These are original simulated airframes. See docs/flight-model.md for assumptions.
 type Base = {
@@ -31,11 +33,16 @@ export type Quad = Base & {
   cameraRig?: 'gimbal' | 'array'
   hubY?: number
   propCount?: number
+  idleRPM?: number
   yawArm: number
+}
+export function idleRotor(f: Quad) {
+  return f.idleRPM ? f.idleRPM / f.maxRPM : 0.076
 }
 // Half the distance between the left and right, and the front and rear motors.
 // The diagonal wheelbase is independent of the arm angle on long-range frames.
 export function motorArms(f: Quad) {
+  if (f.cameraRig === 'array') return { x: omni.motorX * 0.001, z: omni.motorZ * 0.001 }
   const x = f.span * (f.cameraRig === 'gimbal' ? 0.36 : f.prop === 7 ? 0.325 : 0.354)
   return { x, z: Math.sqrt((f.span / 2) ** 2 - x * x) }
 }
@@ -379,12 +386,13 @@ export const fleet: Frame[] = [
     notes: 'OmniNxt 开源平台。机载计算单元、四角鱼眼与下置桨保护圈。可切换虚拟前视和四个传感器视角。',
     paint: '#3df5fd',
     mass: 0.66,
-    span: 0.16,
-    length: 0.179,
-    clearance: 0.058,
+    span: 0.002 * Math.hypot(omni.motorX, omni.motorZ),
+    length: omni.length * 0.001,
+    clearance: -omni.ground * 0.001,
     thrust: 21.8,
     inertia: [0.00225, 0.00355, 0.00216],
-    maxRPM: 32100,
+    maxRPM: omni.maxRPM,
+    idleRPM: omni.idleRPM,
     power: 1060,
     capacity: 27.75,
     cells: 6,
@@ -396,7 +404,7 @@ export const fleet: Frame[] = [
     cruise: 11,
     prop: 3.5,
     guarded: true,
-    hubY: -0.046,
+    hubY: omni.hubY * 0.001,
     yawArm: 0.014,
   },
   {

@@ -1,30 +1,35 @@
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
+import { temporalResolve } from './temporal'
+import { Exposure, exposureShader } from './exposure'
+import { spatialUpscale } from './spatial'
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js'
 import * as T from 'three/webgpu'
-import { pass, vec2, vec3, vec4, screenUV, screenSize, smoothstep, mix, uniform, float, wgslFn } from 'three/tsl'
+import {
+  sampler,
+  rtt,
+  renderOutput,
+  pass,
+  vec2,
+  vec3,
+  vec4,
+  screenUV,
+  screenSize,
+  smoothstep,
+  mix,
+  uniform,
+  float,
+  wgslFn,
+} from 'three/tsl'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import type { Flight } from '../sim/flight'
 import { prefs } from '../ui/common'
 import { clamp, smooth } from '../sim/math'
-import { lensShader, sensorPoint, type LensCamera } from './lens'
+import { renderScales, type Upscale, lensShader, sensorPoint, type LensCamera } from './lens'
 import type { FlightRenderer } from './gpu'
 import type { Stage } from './scene'
 
 const warp = wgslFn<T.Node[]>(lensShader)
-
-// Optical flow during one shutter interval, from camera-space twist. A
-// distant sky has no translational flow. Cap the kernel to protect detail
-// at the prop tips and the inside edges of fast rolls.
-const motion = wgslFn<T.Node[]>(`
-fn shutter(uv:vec2f,dims:vec2f,z:f32,projection:vec4f,spin:vec3f,speed:vec3f)->vec3f{
-  let tangent=projection.xy;
-  let p=vec3f((uv*2.-1.)*tangent*vec2f(1.,-1.),-1.);
-  let change=-cross(spin,p)-speed*min(1.6,z*projection.z);
-  let delta=(change.xy+p.xy*change.z)*vec2f(.5,-.5)/tangent;
-  let d=delta*projection.w;
-  let mag=length(d*dims);
-  return vec3f(d*min(1.,14./max(.001,mag)),smoothstep(.5,3.,mag));
-}`)
 
 // The entrance pupil must be visible at the sun's projected location before
 // any internal lens reflection can appear. All radii use sensor-height units.
@@ -74,13 +79,23 @@ fn developFrame(rgb:vec3f,uv:vec2f,dim:vec2f,r:f32,analog:f32,digital:f32,clock:
   return max(result,vec3f(0.));
 }`)
 
-export function opticalPass(renderer: FlightRenderer, scene: Stage, camera: LensCamera) {
+export function opticalPass(
+  renderer: FlightRenderer,
+  scene: Stage,
+  camera: LensCamera,
+  upscale: Upscale = 'native',
+  stabilize = false,
+) {
   const site = scene.site.place,
     high = scene.quality === 'high',
     low = scene.quality === 'low'
-  const frame = pass(scene, camera)
-  const source = frame.getTextureNode(),
+  const scale = renderScales[upscale]
+  const frame = pass(scene, camera, { samples: renderer.sceneSamples })
+  frame.setResolutionScale(scale)
+  const sceneImage = frame.getTextureNode(),
     depth = frame.getTextureNode('depth')
+  const temporal = stabilize && !low ? temporalResolve(renderer, camera, sceneImage, depth, scale) : null
+  const source: T.TextureNode = temporal?.surface ?? sceneImage
   const pipeline = new T.RenderPipeline(renderer)
   const pupil = uniform(new T.Vector2(0.5, 0.5)),
     reflection = uniform(new T.Vector2(0.5, 0.5))
@@ -89,10 +104,11 @@ export function opticalPass(renderer: FlightRenderer, scene: Stage, camera: Lens
     analog = uniform(0),
     digital = uniform(0),
     clock = uniform(0)
-  const twist = uniform(new T.Vector3()),
-    speed = uniform(new T.Vector3()),
-    projection = uniform(new T.Vector4(1, 1, 1, 0))
-  const inverse = new T.Quaternion()
+  const shutter = new Exposure()
+  const turn = uniform(shutter.rotation),
+    travel = uniform(shutter.travel),
+    projection = uniform(shutter.frustum),
+    locked = uniform(0)
   const lens = warp(screenUV, screenSize, bend, analog, clock) as T.Node<'vec3'>
   const uv = lens.xy
   const r = lens.z
@@ -119,14 +135,15 @@ export function opticalPass(renderer: FlightRenderer, scene: Stage, camera: Lens
       .mul(0.25)
     const detail = raw.rgb.sub(mean).clamp(-0.13, 0.13).mul(0.25)
     const clear = colour.add(detail).max(0)
-    const flow = motion(uv, screenSize, depth.sample(uv).r, projection, twist, speed) as T.Node<'vec3'>
-    const trail = (k: number) =>
-      source.sample(uv.add(flow.xy.mul(k))).rgb.add(source.sample(uv.sub(flow.xy.mul(k))).rgb)
-    const integrated = colour.mul(0.28).add(trail(0.21).mul(0.22)).add(trail(0.43).mul(0.14))
-    light = mix(clear, integrated, flow.z)
+    light = clear
+  }
+  if (!low) {
+    const sensor = wgslFn<T.Node[]>(exposureShader(high ? 15 : 7, renderer.sceneSamples > 1))
+    light = sensor(source, sampler(source), depth, uv, light, projection, turn, travel, locked) as T.Node<'vec3'>
   }
   const occlusion = high ? ao(depth, null as unknown as T.Node, camera) : null
   if (occlusion) {
+    occlusion.resolutionScale = scale
     occlusion.radius.value = site.indoor ? 0.81 : 1.38
     occlusion.samples.value = 8
     occlusion.thickness.value = site.indoor ? 0.42 : 0.85
@@ -146,7 +163,7 @@ export function opticalPass(renderer: FlightRenderer, scene: Stage, camera: Lens
     : bloom(source, baseStrength, site.indoor ? 0.42 : 0.57, site.night ? 0.8 : site.indoor ? 1.38 : 1.6)
   if (bloomPass) {
     bloomPass.smoothWidth.value = site.night ? 0.42 : 0.77
-    if (!high) bloomPass.setResolutionScale(0.3)
+    bloomPass.setResolutionScale((high ? 0.5 : 0.3) * scale)
     // r188 exposes the texture via getTextureNode; @types still calls it getTexture.
     const blur = (bloomPass as unknown as { getTextureNode: () => T.TextureNode }).getTextureNode()
     light = light.add(blur.sample(uv).rgb)
@@ -168,7 +185,7 @@ export function opticalPass(renderer: FlightRenderer, scene: Stage, camera: Lens
   }
   const shafts = high && site.id === 'hangar' ? godrays(depth, camera, scene.sun) : null
   if (shafts) {
-    shafts.resolutionScale = 0.33
+    shafts.resolutionScale = 0.33 * scale
     shafts.raymarchSteps.value = 26
     shafts.density.value = 0.7
     shafts.maxDensity.value = 0.105
@@ -186,21 +203,38 @@ export function opticalPass(renderer: FlightRenderer, scene: Stage, camera: Lens
     clock,
     float(site.night ? 1 : 0),
   ) as T.Node<'vec3'>
-  pipeline.outputNode = vec4(finished, 1)
+  // EASU/RCAS and FXAA need bounded display colour. The performance
+  // tier lacks scene MSAA so resolve its edges before upscaling. Native
+  // MSAA paths skip all display-colour intermediate textures.
+  const image = vec4(finished, 1)
+  const options = { resolutionScale: scale, depthBuffer: false }
+  const display =
+    low || scale < 1
+      ? rtt(renderOutput(image, renderer.toneMapping, renderer.outputColorSpace), null, null, options)
+      : null
+  const edges = low && display ? (fxaa(display) as unknown as T.Node<'vec4'>) : null
+  const resolved = edges && scale < 1 ? rtt(edges, null, null, options) : null
+  const input = resolved ?? display
+  const superResolution = input && scale < 1 ? spatialUpscale(input) : null
+  pipeline.outputColorTransform = !display
+  pipeline.outputNode = superResolution?.output ?? edges ?? image
   const direction = new T.Vector3(...site.angle).normalize(),
     sun = new T.Vector3()
   return {
-    render(ship?: Flight) {
+    // Prewarm the HDR target with its real MSAA settings. Compiling
+    // against the single-sample presentation canvas builds unused PSOs.
+    compile: () => frame.compileAsync(renderer),
+    get resolution() {
+      const { width, height, samples } = frame.renderTarget
+      return { upscale, scale, width, height, samples, temporal: !!temporal }
+    },
+    render(ship?: Flight, dt = 0, simulated = dt) {
       const fpv = prefs.camera === 'fpv' && camera.lensAngle !== undefined
-      if (high) {
-        const v = Math.tan((camera.fov * Math.PI) / 360)
-        const time = ship && fpv ? clamp(prefs.shutter / 100) * 0.012 : 0
-        projection.value.set(v * camera.aspect, v, 1 / camera.near, time)
-        if (ship && time) {
-          inverse.copy(camera.quaternion).invert()
-          twist.value.copy(ship.dyn.omega).applyQuaternion(ship.q).applyQuaternion(inverse)
-          speed.value.copy(ship.vel).applyQuaternion(inverse)
-        }
+      if (!low) {
+        shutter.measure(camera, dt, prefs.shutter, prefs.rig, fpv && !!ship, simulated)
+        // The pilot sees the cowl of on-board wings/helis at a fixed depth.
+        // Occluding the camera with its own airframe must not smear the nose.
+        locked.value = ship && ship.f.kind !== 'quad' ? ship.f.length * 0.64 : 0
       }
       bend.value = camera.lensAngle ?? 0
       analog.value = fpv && prefs.sensor === 'analog' ? 1 : 0
@@ -221,10 +255,20 @@ export function opticalPass(renderer: FlightRenderer, scene: Stage, camera: Lens
           solar.value = (1 - smooth(0.86, 1, edge)) * (site.night ? 0.19 : 1.75) * clamp(prefs.flare / 100)
         }
       }
-      pipeline.render()
+      temporal?.begin(dt, prefs.camera + prefs.rig)
+      try {
+        pipeline.render()
+      } finally {
+        temporal?.end()
+      }
     },
     dispose() {
       pipeline.dispose()
+      superResolution?.dispose()
+      resolved?.dispose()
+      edges?.dispose()
+      display?.dispose()
+      temporal?.dispose()
       occlusion?.dispose()
       bloomPass?.dispose()
       shafts?.dispose()

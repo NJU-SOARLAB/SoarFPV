@@ -3,6 +3,12 @@ SoarFPV third-party software and font notices
 Code by the SoarFPV contributors is under GPL-3.0-only.
 This file preserves notices for distributed components. See docs/assets.md for visual asset credits.
 
+AMD FidelityFX Super Resolution 1.0 (EASU and RCAS)
+Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
+https://github.com/GPUOpen-Effects/FidelityFX-FSR
+WGSL adaptation in src/view/spatial.ts, also based on Three.js FSR1Node.
+Both components use the MIT license reproduced below.
+
 three 0.188.0
 =================================================
 The MIT License

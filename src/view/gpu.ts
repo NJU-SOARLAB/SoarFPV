@@ -28,6 +28,7 @@ export async function requestGpu() {
 // before we load a terrain or enter a multiplayer room.
 export class FlightRenderer extends Renderer {
   readonly isWebGPURenderer = true
+  readonly sceneSamples: number
   constructor(
     readonly device: GPUDevice,
     canvas: HTMLCanvasElement,
@@ -37,13 +38,24 @@ export class FlightRenderer extends Renderer {
     checkGpu()
     // Both layers must receive the same depth mode. The backend sets the
     // compare operation, while Renderer sets the clear value and projection.
-    const options = { canvas, alpha, device, antialias: quality !== 'low', reversedDepthBuffer: true }
+    // Flights resolve MSAA in their scene pass. Repeating MSAA on a
+    // screen-sized triangle only adds a second colour buffer and resolve.
+    // The transparent hangar renderer draws directly to its canvas.
+    const options = { canvas, alpha, device, antialias: alpha && quality !== 'low', reversedDepthBuffer: true }
     super(new WebGPUBackend(options), options)
+    this.sceneSamples = quality === 'low' ? 0 : 4
     this.library = new StandardNodeLibrary()
     this.shadowMap.enabled = quality !== 'low'
     this.shadowMap.type = PCFShadowMap
     this.toneMapping = ACESFilmicToneMapping
     this.toneMappingExposure = 1.04
+  }
+  // PassNode.compileAsync supplies the HDR target but omits the optional
+  // progress argument. Forward the renderer's actual material counts only
+  // while the flight is compiling.
+  compilationProgress?: (event: ProgressEvent) => void
+  override compileAsync(...args: Parameters<Renderer['compileAsync']>) {
+    return super.compileAsync(args[0], args[1], args[2], args[3] ?? this.compilationProgress)
   }
   private released = false
   override async dispose() {
