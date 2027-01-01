@@ -65,7 +65,7 @@ test('both languages, all aircraft, indoor compatibility and maps', async ({ bro
     for (const kind of ['quad', 'wing', 'heli']) {
       await page.click('[data-choice=type][data-val=' + kind + ']')
       const rows = page.locator('[data-plane]')
-      await expect(rows).toHaveCount(kind === 'quad' ? 3 : kind === 'wing' ? 4 : 2)
+      await expect(rows).toHaveCount(kind === 'heli' ? 3 : 5)
       for (let i = 0; i < (await rows.count()); i++) {
         const name = await rows.nth(i).locator('b').innerText()
         await rows.nth(i).click()

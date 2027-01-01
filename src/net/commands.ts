@@ -21,18 +21,22 @@ export function parseCommand(packet: unknown): ClientPacket | string {
   const size = Object.keys(packet).length
   if ((type === 'start' || type === 'reset' || type === 'ready') && size === 1) return { type }
   if (type === 'input' && size === 3 && object(sticks)) {
-    const { throttle, yaw, pitch, roll, assist, flaps, brake, gearUp, horizon, rates } = sticks
+    const { throttle, yaw, pitch, roll, assist, flaps, brake, gearUp, horizon, rates, collective, cruise } = sticks
     if (
       Object.keys(sticks).length !==
       5 +
         Number(flaps !== undefined) +
         Number(brake !== undefined) +
         Number(gearUp !== undefined) +
+        Number(collective !== undefined) +
+        Number(cruise !== undefined) +
         Number(horizon !== undefined) +
         Number(rates !== undefined)
     )
       return invalid
     if (
+      (collective !== undefined && !axis(collective)) ||
+      (cruise !== undefined && typeof cruise !== 'boolean') ||
       (horizon !== undefined && (typeof horizon !== 'boolean' || (horizon && assist))) ||
       (rates !== undefined &&
         (!Array.isArray(rates) ||
@@ -62,6 +66,8 @@ export function parseCommand(packet: unknown): ClientPacket | string {
           flaps,
           brake,
           gearUp,
+          collective,
+          cruise,
           horizon,
           rates: rates as [number, number, number] | undefined,
         },

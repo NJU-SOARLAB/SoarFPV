@@ -47,7 +47,11 @@ export class Observer extends T.PerspectiveCamera {
   follow(flight: Flight, dt: number, config: Prefs, aiming: boolean) {
     const { pos, q, f } = flight
     const { camera, fov, tilt } = config
-    this.lensAngle = camera === 'fpv' ? lensAngle(fov, config.fisheye) : 0
+    const rig = f.kind === 'quad' ? f.cameraRig : undefined
+    const sensor = rig === 'array' && config.rig > 0 && config.rig <= 4 ? config.rig : 0
+    const horizontal = sensor ? 135 : rig === 'gimbal' ? config.gimbalFov : fov
+    this.lensAngle =
+      camera === 'fpv' ? lensAngle(horizontal, rig === 'gimbal' ? 0 : sensor ? 100 : config.fisheye) : 0
     const snap = this.previous !== camera
     this.previous = camera
     const size = f.kind === 'quad' ? f.span + f.prop * 0.0254 : f.span
@@ -56,7 +60,12 @@ export class Observer extends T.PerspectiveCamera {
       this.tilt.setFromAxisAngle(this.offset.set(1, 0, 0), angle)
       // FPV lens offsets match the model stations. Fixed wings retain their
       // own cowl and spinner in the lower frame, like an onboard camera.
-      if (f.kind === 'wing')
+      if (rig === 'gimbal') this.offset.set(0, -0.028, -0.137)
+      else if (sensor) {
+        const phi = (sensor - 0.5) * Math.PI * 0.5
+        this.offset.set(Math.sin(phi) * 0.079, 0.02, -Math.cos(phi) * 0.079)
+      } else if (f.kind === 'wing' && f.tiltrotor) this.offset.set(0, 0.006, -0.233)
+      else if (f.kind === 'wing')
         this.offset.set(
           0,
           f.length * (f.id === 'trainer' ? 0.154 : f.engine === 'prop' ? 0.147 : 0.146),
@@ -65,10 +74,19 @@ export class Observer extends T.PerspectiveCamera {
       else if (f.kind === 'heli') this.offset.set(0, 0.095 * f.length, -0.192 * f.length)
       else this.offset.set(0, f.guarded ? 0.012 : 0.017, -f.length * 0.35)
       this.position.copy(pos).add(this.offset.applyQuaternion(q))
-      this.quaternion.copy(q).multiply(this.tilt)
+      this.quaternion.copy(q)
+      if (rig === 'gimbal') {
+        const heading = attitude(q).heading
+        this.yaw = snap ? heading : this.yaw + wrap(heading - this.yaw) * (1 - Math.exp(-dt / 0.081))
+        this.quaternion.setFromAxisAngle(this.upAxis, -this.yaw)
+      } else if (sensor) {
+        this.rotateY(-(sensor - 0.5) * Math.PI * 0.5)
+      }
+      this.quaternion.multiply(this.tilt)
       // Keep horizontal FOV on wide FPV goggles without exploding vertical
       // FOV on a portrait display.
-      this.fov = renderFov(fov, this.aspect, this.lensAngle)
+      this.fov = renderFov(horizontal, this.aspect, this.lensAngle)
+      if (rig === 'gimbal' && config.rig === 1) this.fov = (2 * Math.atan(Math.tan(this.fov * DEG * 0.5) / 3)) / DEG
     } else if (camera === 'chase') {
       const { pitch, heading, roll } = attitude(q)
       const a = snap ? 1 : 1 - Math.exp(-dt / 0.089)

@@ -5,7 +5,13 @@ import { batchPaint } from './palette'
 import { group, paint, rotor, type Spin } from './parts'
 import { motorArms, type Quad } from '../../sim/fleet'
 
-const bodies: Record<string, string> = { spark5: 'volt', whoop3: 'mica', atlas7: 'atlas' }
+export const quadBodies: Readonly<Record<string, string>> = {
+  spark5: 'volt',
+  whoop3: 'mica',
+  atlas7: 'atlas',
+  aura3s: 'aura',
+  omninxt: 'omninxt',
+}
 const cache = new Map<string, Promise<T.Group>>()
 
 function body(name: string) {
@@ -26,7 +32,7 @@ function body(name: string) {
 // The Blender hull uses metres and glTF +Y up. The unmodified source stays
 // off the GPU. Local and remote aircraft each own their visual resources.
 export async function quad(frame: Quad, main: T.Group, color: string, spinners: Spin[]) {
-  const prop = paint(color, 0.19, 0.24)
+  const prop = paint(frame.cameraRig ? '#323a43' : color, 0.19, 0.24)
   prop.transparent = true
   prop.opacity = frame.guarded ? 0.83 : 0.74
   const { x, z } = motorArms(frame)
@@ -34,10 +40,10 @@ export async function quad(frame: Quad, main: T.Group, color: string, spinners: 
   // Same slot order and spin convention as the four independent ESCs.
   for (const fore of [-1, 1])
     for (const side of [-1, 1]) {
-      const head = group(main, x * side, 0.016, z * fore)
-      spinners.push(rotor(head, prop, radius, 3, radius * 0.222, side * fore))
+      const head = group(main, x * side, frame.hubY ?? 0.016, z * fore)
+      spinners.push(rotor(head, prop, radius, frame.propCount ?? 3, radius * 0.222, side * fore))
     }
-  const chassis = (await body(bodies[frame.id])).clone()
+  const chassis = (await body(quadBodies[frame.id])).clone()
   chassis.traverse((o) => {
     if (!(o instanceof T.Mesh)) return
     const mat = (o.material = o.material.clone() as T.MeshStandardMaterial)

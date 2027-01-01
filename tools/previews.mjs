@@ -20,20 +20,24 @@ try {
     pending.set(key, Buffer.from(data.split(',')[1], 'base64'))
   })
   if (!process.argv.includes('--maps'))
-    await p.evaluate(async () => {
-      const { Studio } = await import('./src/view/studio.ts')
-      const { fleet } = await import('./src/sim/fleet.ts')
-      const c = document.createElement('canvas')
-      const { requestGpu } = await import('./src/view/gpu.ts')
-      const a = new Studio(c, await requestGpu())
-      await a.prepare()
-      for (const f of fleet) {
-        await a.select(f)
-        a.render(640, 384)
-        await window.storePreview(f.id, c.toDataURL('image/webp', 0.93))
-      }
-      a.dispose()
-    })
+    await p.evaluate(
+      async (only) => {
+        const { Studio } = await import('./src/view/studio.ts')
+        const { fleet } = await import('./src/sim/fleet.ts')
+        const c = document.createElement('canvas')
+        const { requestGpu } = await import('./src/view/gpu.ts')
+        const a = new Studio(c, await requestGpu())
+        await a.prepare()
+        for (const f of fleet) {
+          if (only.length && !only.includes(f.id)) continue
+          await a.select(f)
+          a.render(640, 384)
+          await window.storePreview(f.id, c.toDataURL('image/webp', 0.93))
+        }
+        a.dispose()
+      },
+      process.argv.includes('--fleet') ? process.argv.slice(2).filter((p) => !p.startsWith('--')) : [],
+    )
   if (!process.argv.includes('--fleet'))
     await p.evaluate(
       async (only) => {

@@ -567,3 +567,24 @@
     padding: 0 4px;
   }
 }
+
+/* Keep momentary switch and interlock feedback clear of the task title.
+   A fixed fallback also works for WebGPU browsers without CSS anchors. */
+#flight-note {
+  anchor-name: --lesson;
+}
+body:has(#flight-note:not(:empty)) > #toast {
+  top: 170px;
+  top: calc(anchor(--lesson bottom, 162px) + 8px);
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  font-size: 13px;
+}
+@media (max-height: 500px) {
+  body:has(#flight-note:not(:empty)) > #toast {
+    top: auto;
+    bottom: 21%;
+    padding: 4px 7px;
+    font-size: 11px;
+  }
+}

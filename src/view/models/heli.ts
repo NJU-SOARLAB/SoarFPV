@@ -23,24 +23,53 @@ export function helicopter(f: Heli, main: T.Group, m: Palette, spins: Spin[]) {
   const base = group(main)
   base.scale.setScalar(l)
   const g = group(base)
-  hull(g, bodyWrap(f, m.accent.color.getStyle()), [
-    [-0.304, 0.004, 0.006, -0.017],
-    [-0.282, 0.044, 0.053, -0.016],
-    [-0.211, 0.071, 0.087, 0.005],
-    [-0.127, 0.08, 0.103, 0.021],
-    [-0.062, 0.074, 0.105, 0.026],
-    [0.021, 0.066, 0.086, 0.006],
-    [0.135, 0.038, 0.04, 0.008],
-    [0.23, 0.003, 0.003, 0.017],
-  ])
-  hull(g, m.canopy, [
-    [-0.296, 0.007, 0.009, -0.007],
-    [-0.26, 0.049, 0.05, 0.018],
-    [-0.191, 0.07, 0.064, 0.04],
-    [-0.1, 0.069, 0.058, 0.079],
-    [-0.065, 0.047, 0.021, 0.109],
-    [-0.043, 0.002, 0.002, 0.114],
-  ])
+  const aerobatic = !!f.aerobatic
+  hull(
+    g,
+    bodyWrap(f, m.accent.color.getStyle()),
+    aerobatic
+      ? [
+          [-0.329, 0.003, 0.008, -0.052],
+          [-0.291, 0.044, 0.044, -0.035],
+          [-0.222, 0.073, 0.094, -0.004],
+          [-0.14, 0.082, 0.116, 0.005],
+          [-0.068, 0.075, 0.115, 0.011],
+          [0.012, 0.06, 0.073, 0.007],
+          [0.078, 0.051, 0.046, 0.015],
+          [0.188, 0.021, 0.034, 0.017],
+          [0.281, 0.006, 0.009, 0.016],
+        ]
+      : [
+          [-0.304, 0.004, 0.006, -0.017],
+          [-0.282, 0.044, 0.053, -0.016],
+          [-0.211, 0.071, 0.087, 0.005],
+          [-0.127, 0.08, 0.103, 0.021],
+          [-0.062, 0.074, 0.105, 0.026],
+          [0.021, 0.066, 0.086, 0.006],
+          [0.135, 0.038, 0.04, 0.008],
+          [0.23, 0.003, 0.003, 0.017],
+        ],
+  )
+  hull(
+    g,
+    m.canopy,
+    aerobatic
+      ? [
+          [-0.299, 0.009, 0.012, -0.014],
+          [-0.252, 0.05, 0.045, 0.017],
+          [-0.17, 0.068, 0.064, 0.056],
+          [-0.096, 0.055, 0.05, 0.081],
+          [-0.046, 0.002, 0.003, 0.116],
+        ]
+      : [
+          [-0.296, 0.007, 0.009, -0.007],
+          [-0.26, 0.049, 0.05, 0.018],
+          [-0.191, 0.07, 0.064, 0.04],
+          [-0.1, 0.069, 0.058, 0.079],
+          [-0.065, 0.047, 0.021, 0.109],
+          [-0.043, 0.002, 0.002, 0.114],
+        ],
+  )
   box(g, m.carbon, 0.002, -0.043, 0.035, 0.092, 0.09, 0.139, 0.01)
   for (const s of [-1, 1]) {
     // Rubber canopy grommets, quarter-turn locks and servo housings.
@@ -80,8 +109,43 @@ export function helicopter(f: Heli, main: T.Group, m: Palette, spins: Spin[]) {
     )
     for (const z of [-0.139, 0.116]) box(g, m.accent, s * 0.09, y, z, 0.018, 0.018, 0.02, 0.004)
   }
-  cylinder(g, m.carbon, 0, 0.019, 0.369, 0.021, 0.59, 'z', 0.012)
-  for (const z of [0.21, 0.38, 0.574, 0.632]) cylinder(g, m.accent, 0, 0.019, z, 0.021, 0.019, 'z')
+  if (aerobatic) {
+    // Wide composite boom, overslung pulley cover, shaped aerodynamic skids.
+    hull(
+      g,
+      m.carbon,
+      [
+        [0.07, 0.044, 0.043, 0.012],
+        [0.17, 0.035, 0.042, 0.017],
+        [0.32, 0.025, 0.034, 0.019],
+        [0.55, 0.017, 0.023, 0.021],
+        [0.658, 0.014, 0.017, 0.023],
+      ],
+      0.61,
+    )
+    for (const side of [-1, 1]) {
+      rod(g, m.accent, [side * 0.035, 0.038, 0.143], [side * 0.015, 0.031, 0.615], 0.004)
+      rod(g, m.white, [side * 0.032, -0.004, 0.172], [side * 0.018, 0.012, 0.602], 0.0015)
+      for (const z of [-0.106, 0.06]) {
+        const leg = box(g, m.carbon, side * 0.062, -0.105, z + 0.009, 0.012, 0.117, 0.027, 0.004)
+        leg.rotation.z = side * 0.52
+      }
+      for (let i = 0; i < 6; i++) {
+        const port = box(g, m.dark, side * 0.079, -0.03, -0.178 + i * 0.012, 0.004, 0.042, 0.006, 0.001)
+        port.rotation.x = 0.48
+      }
+      for (const z of [0.238, 0.499, 0.614]) {
+        const w = 0.037 - 0.033 * z
+        box(g, m.accent, side * w, 0.025, z, 0.005, 0.029, 0.017, 0.002).rotation.x = 0.38
+      }
+    }
+    cylinder(g, m.gold, 0, 0.08, -0.047, 0.036, 0.057, 'y', 0.04)
+    for (let i = 0; i < 18; i++) {
+      const a = (i * Math.PI) / 9
+      box(g, m.dark, 0.039 * Math.cos(a), 0.096, -0.047 + 0.039 * Math.sin(a), 0.003, 0.034, 0.003)
+    }
+  } else cylinder(g, m.carbon, 0, 0.019, 0.369, 0.021, 0.59, 'z', 0.012)
+  if (!aerobatic) for (const z of [0.21, 0.38, 0.574, 0.632]) cylinder(g, m.accent, 0, 0.019, z, 0.021, 0.019, 'z')
   // Torsion tube clamps, bellcrank and pushrod on the tail drive.
   for (const z of [0.18, 0.284, 0.395, 0.506, 0.592]) {
     const radius = 0.024 - (z - 0.18) * 0.019
@@ -134,17 +198,27 @@ export function helicopter(f: Heli, main: T.Group, m: Palette, spins: Spin[]) {
     box(g, m.steel, 0.047 * Math.cos(a), 0.084, 0.047 * Math.sin(a), 0.006, 0.011, 0.004).rotation.y = -a
   }
   const head = group(base, 0, 0.198, 0)
-  const mainRotor = rotor(head, large ? m.white : m.carbon, (f.span * 0.5) / l, 2, 0.042, 1, 1, 0.15)
+  const mainRotor = rotor(
+    head,
+    large || aerobatic ? m.white : m.carbon,
+    (f.span * 0.5) / l,
+    2,
+    aerobatic ? 0.047 : 0.042,
+    1,
+    1,
+    0,
+  )
   for (const s of [-1, 1]) {
     box(mainRotor.hub, m.steel, s * 0.033, 0, 0, 0.07, 0.016, 0.021, 0.004)
     cylinder(mainRotor.hub, m.dark, s * 0.061, 0, 0, 0.007, 0.021)
     cylinder(mainRotor.hub, m.gold, s * 0.061, 0.011, 0, 0.0049, 0.003, 'y', 0.0049, 6)
     box(mainRotor.hub, m.dark, s * 0.047, 0, -s * 0.015, 0.023, 0.011, 0.021, 0.003)
     rod(mainRotor.hub, m.steel, [s * 0.047, 0, -s * 0.023], [s * 0.029, -0.051, -s * 0.016], 0.0019)
-    box(mainRotor.blades, m.dark, (s * f.span * 0.418) / l, 0, 0.012 * s, 0.009, 0.0065, 0.036)
-    box(mainRotor.blades, m.accent, (s * f.span * 0.445) / l, 0, 0.012 * s, 0.058, 0.006, 0.033)
+    const grip = mainRotor.pitchGrips![s > 0 ? 0 : 1]
+    box(grip, m.dark, (f.span * 0.418) / l, 0, 0.012, 0.009, 0.0065, 0.036)
+    box(grip, m.accent, (f.span * 0.445) / l, 0, 0.012, 0.058, 0.006, 0.033)
   }
-  batch(mainRotor.blades)
+  for (const grip of mainRotor.pitchGrips!) batch(grip)
   const tail = group(base, 0.021, 0.024, 0.662)
   tail.rotation.z = -Math.PI / 2
   cylinder(g, m.steel, 0, 0.024, 0.662, 0.012, 0.06, 'x')

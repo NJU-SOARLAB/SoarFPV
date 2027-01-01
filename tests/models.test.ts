@@ -36,7 +36,7 @@ for (const frame of fleet)
           const xx = coord(0),
             yy = coord(1),
             zz = coord(2)
-          if (yy < 0.0225) continue
+          if (frame.hubY !== undefined ? Math.abs(yy - frame.hubY) > 0.009 : yy < 0.0225) continue
           const i = Number(xx > 0) + 2 * Number(zz > 0)
           distances[i] = Math.min(distances[i], Math.hypot(Math.abs(xx) - x, Math.abs(zz) - z))
         }

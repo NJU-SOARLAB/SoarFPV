@@ -50,13 +50,42 @@ export const scoreKey = (mode: Solo, loc: string, frame: string) => {
           : 'result.course2'
   return [revision, mode, loc, frame].join('.')
 }
-export type Task = { label: string; goal: Vector3; radius: number; hold: number; land?: boolean }
+export type Task = {
+  label: string
+  goal: Vector3
+  radius: number
+  hold: number
+  land?: boolean
+  stage?: 'rise' | 'cruise' | 'brake' | 'settle'
+}
 type Target = { p: Vector3; r: number; done: boolean }
 
 export function lesson(site: Site): Task[] {
   const wing = site.frame.kind === 'wing'
   const z0 = site.cold().pos.z
   const pad = site.indoor ? 1.8 : 3
+  if (site.frame.kind === 'wing' && site.frame.tiltrotor) {
+    // Use the unobstructed runway axis throughout, including deceleration.
+    return [
+      { label: '垂直爬升至 12 m，松杆悬停', goal: new Vector3(0, 12, z0), radius: 2.8, hold: 1.2, stage: 'rise' },
+      {
+        label: '切至固定翼，沿跑道穿越航点',
+        goal: new Vector3(0, 12, z0 - 85),
+        radius: 14,
+        hold: 0,
+        stage: 'cruise',
+      },
+      { label: '切回垂起并减速，保持高度', goal: new Vector3(0, 12, -42), radius: 38, hold: 1, stage: 'brake' },
+      {
+        label: '向落点平移，稳住后垂直降落',
+        goal: new Vector3(0, 0, -45),
+        radius: 9,
+        hold: 1,
+        land: true,
+        stage: 'settle',
+      },
+    ]
+  }
   if (wing) {
     const speed = site.frame.cruise
     const distance = speed > 37 ? 450 : speed > 24 ? 310 : 215
@@ -176,7 +205,7 @@ export class Mission {
     const task = this.task
     if (!task || this.mode !== 'school') return
     const a = this.ship,
-      wing = a.f.kind === 'wing'
+      wing = a.f.kind === 'wing' && (!a.f.tiltrotor || task.stage === 'cruise')
     const horizontal = Math.hypot(a.pos.x - task.goal.x, a.pos.z - task.goal.z)
     const vertical = task.land ? -a.agl : task.goal.y - a.pos.y
     const distance = Math.hypot(horizontal, vertical)
@@ -186,11 +215,14 @@ export class Mission {
         : horizontal < task.radius
       : distance < task.radius
     const speed = a.vel.length()
-    const stable = task.land
-      ? a.flown && a.dyn.onGround && speed < 1.5
-      : wing
-        ? a.flown
-        : a.flown && speed < 1.15 && Math.abs(attitude(a.q).roll) < 12 * DEG
+    const configuration = task.stage === 'cruise' ? a.dyn.nacelle > 0.995 : !task.stage || a.dyn.nacelle < 0.005
+    const stable =
+      configuration &&
+      (task.land
+        ? a.flown && a.dyn.onGround && speed < 1.5
+        : wing
+          ? a.flown
+          : a.flown && speed < (task.stage === 'brake' ? 2.2 : 1.15) && Math.abs(attitude(a.q).roll) < 12 * DEG)
     return { distance, horizontal, vertical, inside, stable, speed, accepted: inside && stable }
   }
   get gate(): Gate | undefined {

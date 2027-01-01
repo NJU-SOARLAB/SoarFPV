@@ -64,6 +64,7 @@ try {
             const rpm =
               t < 0.9 ? 0 : f.kind === 'heli' ? Math.min(1, t - 0.9) : t < 1.9 ? (t - 0.9) * 0.16 : 0.16 + 0.71 * up
             const motion = [rpm, rpm * 0.94, rpm * 1.02, rpm * 0.978]
+            if (f.tiltrotor) motion[2] *= 1 - up
             sound.update({
               ...input,
               phase,

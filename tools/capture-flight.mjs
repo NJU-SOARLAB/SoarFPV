@@ -85,7 +85,7 @@ try {
             camera: shot.camera || 'chase',
             mode: shot.mode || 'free',
             air: !shot.cold,
-            assist: shot.id !== 'roll',
+            assist: !['roll', 'inverted'].includes(shot.id),
             tilt: shot.mount ?? null,
             hud: true,
             rates: 100,

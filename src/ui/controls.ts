@@ -56,11 +56,12 @@ export class ControlsPanel {
     readonly root: HTMLElement,
     readonly inputs: Inputs,
     readonly frame: Frame,
-    tuning: boolean,
+    tuning: boolean | 'collective',
     readonly dismiss: () => void,
   ) {
     this.section = tuning ? 'tune' : 'input'
     this.tuner = new TuneEditor(frame, structuredClone(tuneFor(frame)))
+    if (tuning === 'collective' && frame.kind === 'heli') this.tuner.axis = 'throttle'
     this.keys = { ...inputs.keymap }
     this.device = inputs.device
     this.gp = inputs.gp ?? pads()[0]
@@ -191,13 +192,13 @@ export class ControlsPanel {
     }
     this.root.onchange = (e) => {
       const el = e.target as HTMLInputElement
-      if (el.dataset.numeric) this.tuner.input(el, this.root, true)
+      if (el.dataset.numeric || el.dataset.knot) this.tuner.input(el, this.root, true)
     }
     this.root.oninput = (e) => {
       const input = e.target as HTMLInputElement
       const d = input.dataset,
         m = this.mapping
-      if (d.rate || d.numeric) {
+      if (d.rate || d.numeric || d.knot) {
         this.tuner.input(input, this.root)
         return
       }
@@ -299,7 +300,7 @@ export class ControlsPanel {
             )
             .join('')
         const behavior =
-          source && (k === 'arm' || k === 'assist')
+          source && (k === 'arm' || k === 'assist' || k === 'transition')
             ? `<select data-operation="${k}" aria-label="${tr(buttonLabel[k])} · ${tr('开关类型')}"><option value="press" ${kind === 'press' ? 'selected' : ''}>${tr('按下切换')}</option><option value="latch" ${kind === 'latch' ? 'selected' : ''}>${tr('两段开关')}</option>${k === 'assist' && aux ? `<option value="three" ${kind === 'three' ? 'selected' : ''}>${tr('三段开关')}</option>` : ''}</select>`
             : ''
         return `<div class="bind-row"><label for="bind-${k}"><i data-led="${k}"></i>${tr(buttonLabel[k])}</label>

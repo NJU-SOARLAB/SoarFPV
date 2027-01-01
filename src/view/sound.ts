@@ -1,6 +1,12 @@
-import type { Frame } from '../sim/fleet'
+import { isTiltrotor, type Frame } from '../sim/fleet'
 import { clamp } from '../sim/math'
 import type { Phase } from '../sim/flight'
+
+// Fundamental and first harmonic for each prop, then the two front shafts.
+// The aft rotor stops in cruise and its channels must be completely silent.
+const tiltChannels = [0, 1, 2, 0, 1, 2, 0, 1]
+const tiltHarmonics = [1, 1, 1, 2, 2, 2, 0.5, 0.5]
+const tiltLevels = [0.091, 0.087, 0.075, 0.044, 0.043, 0.034, 0.036, 0.035]
 
 interface Voice {
   osc: OscillatorNode
@@ -16,7 +22,7 @@ export function bladeFrequency(f: Frame, rpm: number) {
   return f.kind === 'heli'
     ? (rpm * 2) / 60
     : f.kind === 'quad'
-      ? (rpm * 3) / 60
+      ? (rpm * (f.propCount ?? 3)) / 60
       : f.engine === 'jet'
         ? rpm / 60
         : f.engine === 'edf'
@@ -135,9 +141,9 @@ export class EngineSound {
       gain.gain.value = 0
       osc.type = f.kind === 'quad' && i < 4 ? 'triangle' : i === 1 ? 'triangle' : 'sine'
       osc.connect(gain)
-      if (f.kind === 'quad') {
+      if (f.kind === 'quad' || isTiltrotor(f)) {
         const pan = ctx.createStereoPanner()
-        pan.pan.value = i % 2 ? 0.42 : -0.42
+        pan.pan.value = isTiltrotor(f) ? [-0.49, 0.49, 0][tiltChannels[i]] : i % 2 ? 0.42 : -0.42
         gain.connect(pan).connect(this.engine)
       } else gain.connect(this.engine)
       osc.start()
@@ -292,35 +298,41 @@ export class EngineSound {
     const freq = bladeFrequency(f, rpm)
     const loading = clamp(Math.abs(s.load) * 0.39 + 0.4 * Math.abs(s.collective ?? 0))
     const set = (p: AudioParam, v: number) => p.setTargetAtTime(v, t, 0.031)
+    const tilt = isTiltrotor(f)
     this.voices.forEach(({ osc, gain: source }, i) => {
       const q = f.kind === 'quad',
         rotor = f.kind === 'heli'
-      const base = q ? bladeFrequency(f, (s.motors?.[i % 4] ?? s.rotor) * f.maxRPM) : freq
-      const multiples = q
-        ? i < 4
-          ? 1
-          : i < 6
-            ? 1 / 3
-            : 2
-        : rotor
-          ? [1, 0.5, 2, 3, 4.7, 5, 9.4, 12][i]
-          : prop
-            ? [1, 0.5, 2, 3, 4, 5, 7, 9][i]
-            : edf
-              ? [1, 1.009, 1 / 12, 1 / 6, 0.25, 0.5, 2 / 3, 5 / 12][i]
-              : [1, 1.012, 0.5, 0.25, 0.125, 1.5, 2, 3][i]
+      const turn = s.motors?.[tilt ? tiltChannels[i] : i % 4] ?? s.rotor
+      const base = q || tilt ? bladeFrequency(f, turn * f.maxRPM) : freq
+      const multiples = tilt
+        ? tiltHarmonics[i]
+        : q
+          ? i < 4
+            ? 1
+            : i < 6
+              ? 1 / 3
+              : 2
+          : rotor
+            ? [1, 0.5, 2, 3, 4.7, 5, 9.4, 12][i]
+            : prop
+              ? [1, 0.5, 2, 3, 4, 5, 7, 9][i]
+              : edf
+                ? [1, 1.009, 1 / 12, 1 / 6, 0.25, 0.5, 2 / 3, 5 / 12][i]
+                : [1, 1.012, 0.5, 0.25, 0.125, 1.5, 2, 3][i]
       const hz = base * shift * multiples * (1 + i * 0.0018 + Math.sin(t * 8.4 + i) * 0.0011)
-      const level = q
-        ? [0.07, 0.063, 0.069, 0.057, 0.054, 0.051, 0.023, 0.022][i]
-        : rotor
-          ? [0.235, 0.102, 0.15, 0.098, 0.07, 0.056, 0.033, 0.019][i]
-          : prop
-            ? [0.142, 0.074, 0.073, 0.046, 0.036, 0.028, 0.023, 0.019][i]
-            : edf
-              ? [0.037, 0.014, 0.074, 0.065, 0.041, 0.032, 0.015, 0.024][i]
-              : [0.045, 0.014, 0.018, 0.021, 0.018, 0.013, 0.009, 0.011][i]
+      const level = tilt
+        ? tiltLevels[i]
+        : q
+          ? [0.07, 0.063, 0.069, 0.057, 0.054, 0.051, 0.023, 0.022][i]
+          : rotor
+            ? [0.235, 0.102, 0.15, 0.098, 0.07, 0.056, 0.033, 0.019][i]
+            : prop
+              ? [0.142, 0.074, 0.073, 0.046, 0.036, 0.028, 0.023, 0.019][i]
+              : edf
+                ? [0.037, 0.014, 0.074, 0.065, 0.041, 0.032, 0.015, 0.024][i]
+                : [0.045, 0.014, 0.018, 0.021, 0.018, 0.013, 0.009, 0.011][i]
       set(osc.frequency, clamp(hz, 12, 8200))
-      const amplitude = q ? clamp((s.motors?.[i % 4] ?? s.rotor) / Math.max(0.04, s.rotor), 0.1, 1.63) : 1
+      const amplitude = q || tilt ? clamp(turn / Math.max(0.04, s.rotor), 0, 1.63) : 1
       set(source.gain, gain * level * amplitude)
     })
     set(this.airLoss.frequency, Math.max(1440, 18400 / (1 + 0.031 * s.distance)))

@@ -1,8 +1,8 @@
 # 飞行模型 · Flight model
 
-SoarFPV 使用公制和六自由度刚体模型。项目的目标是让不同机型有不同的启动、能量管理和操纵特性。机型是原创调校，参数没有经过厂家数据、风洞或实机遥测标定。请勿把游戏数据用于真机配平、选型或安全判断。
+SoarFPV 使用公制和六自由度刚体模型。项目的目标是让不同机型有不同的启动、能量管理和操纵特性。部分尺寸和系数参考公开资料或飞行记录，控制器和整机动态为游戏近似。请勿把游戏数据用于真机配平、选型或安全判断。
 
-All aircraft are original simulated designs, with tuned estimates of lift, drag, inertia, thrust and controller gains. They have not been fitted to flight logs, wind-tunnel data or manufacturer telemetry. The simulator is for recreation and practice. It is unsuitable for real aircraft design, setup or safety decisions.
+Some aircraft use public reference dimensions or coefficients estimated from flight data. Inertia, thrust curves and controller gains include tuned estimates. These models have no independent flight validation. The simulator is for recreation and practice. It is unsuitable for real aircraft design, setup or safety decisions.
 
 ## 状态与积分 · State and integration
 
@@ -23,6 +23,8 @@ Independent motors use first-order ESC dynamics. A signed X mixer maps a force c
 
 自稳模式将杆量映射到倾角与升降速度，近中位加入速度阻尼和倾斜推力补偿。手动模式改为机体系角速度指令，可做倒飞姿态和翻滚。穿越机仍只有正向桨推力。杆量曲线、飞控增益和电机响应是三个独立环节。机体桨轴与混控尺寸有[几何回归测试](../tests/models.test.ts)。
 
+AURA commands speed in Assist, damps drift using ground velocity and levels the onboard camera against the horizon. The nominal 74° horizontal lens has a second setting with three times the focal length. Pitch rotates about the gimbal, with a first-order heading follow. OmniNxt models a 660 g all-up research platform with four guarded pusher rotors. Its virtual front camera is supplemented by four offset fisheye views at 45°, 135°, 225° and 315°. The 135° simulated crop serves visual flight. There is no calibrated raw camera stream, VIO, depth estimation or autonomy stack.
+
 ## 固定翼 · Fixed wings
 
 For the wing section, (q=ρ(V_y²+V_z²)/2). Lift and drag use (qSC_L) and (qSC_D). Attached lift is linear in angle of attack plus a flap increment. A smooth transition around the configured stall angle blends into a separated flat-plate curve. The induced term is (C_L²/(πeAR)), where (AR=b²/S). Lateral force depends on sideslip. Rolling, pitching and yawing moments include rate damping, dihedral, static pitch stability and control authority.
@@ -33,9 +35,19 @@ For the wing section, (q=ρ(V_y²+V_z²)/2). Lift and drag use (qSC_L) and (qSC_
 
 On the EDF and turbine the L key commands the landing gear. A weight-on-wheels interlock, reversible travel, extension-dependent clearance, drag, touchdown checks and two position-dependent sounds share one actuator state. Air starts have the gear stowed. In multiplayer the server owns travel and contact. There is no structural or hydraulic failure model.
 
+### ZMO VTOL
+
+[倾转模型](../src/sim/tiltrotor.ts)在同一刚体上积分三副旋翼和机翼。垂起时两台前电机与尾部升力桨分担重力。切入固定翼时，前桨随舵机向前倾转，前向空速不足时限制倾转角。机翼逐步接管升力，尾桨减速停转。切回悬停时，控制器限制抬头角并在自稳状态下抑制地速。切换指令只改变目标，保留惯性、来流、姿态和当前舵机行程。
+
+The 1.65 kg model uses a 1.2 m span, 0.1896 m² reference area and a fitted attached-flow approximation of Cₗ = 0.27 + 4.5α (radians) and Cᴅ = 0.057 + 0.072 Cₗ² before flap and separation corrections. Tilt travels at up to 27.9°/s forward and 37.8°/s back. The in-game interlock requires 2.1 m of clearance for a forward transition. [Regression flights](../tests/special.test.ts) check the no-wind hover and 16.5 m/s cruise operating points, continuity through both transitions and landing after the lesson. The controller, motor mixer and power curve are simplified. These operating points are simulation targets.
+
 ## 直升机 · Helicopters
 
-The two F3C-style machines use a head-speed governor with collective-dependent droop. Cyclic commands tilt the rotor thrust vector with first-order lag. The tail balances reaction torque and commands yaw. The model includes translational lift, ground effect and reduced lift in slow descending flight. Manual collective can command negative thrust. Endurance is integrated from approximate power in watts and energy in Wh, including an equivalent energy budget for the turbine.
+The two F3C-style machines and the RIFT 580 use a head-speed governor with collective-dependent droop. Cyclic commands tilt the rotor thrust vector with first-order lag. The tail balances reaction torque and commands yaw. The model includes translational lift, ground effect and reduced lift in slow descending flight. Manual collective can command negative thrust. Endurance is integrated from approximate power in watts and energy in Wh, including an equivalent energy budget for the turbine.
+
+手动模式根据杆量的 0%、25%、50%、75%、100% 五个节点，对螺距角分段线性插值。每个节点在 ±14° 内可独立设置。RIFT 580 默认采用 ±12.5° 对称曲线，ZEN 默认常规曲线。自稳时飞控接管总距，键盘切回手动时反查最接近当前输出的杆位。实体发射机保持物理杆位。桨夹角、旋翼载荷、声音和联机姿态共用计算后的总距。
+
+[Pitch profiles](../src/sim/rates.ts) store five degrees-of-pitch values per helicopter. Manual mode commands collective directly, bypassing throttle expo. Assist uses climb rate. [Capture tests](../tests/sorties.test.mjs) fly the manual 580 roll with stock rate curves, sustain negative collective while inverted and recover upright.
 
 直升机不是逐桨段求解。当前模型简化了旋翼入流、挥舞耦合和涡环状态，没有完整自转着陆、动态失速、结构弹性或桨叶破损模型。所有机型使用独立的力学步长和渲染频率。高速桨盘的视觉模糊不会改变实际转速或音调。
 
@@ -45,13 +57,13 @@ The FPV camera uses the aircraft attitude and a configurable mount tilt. The cha
 
 青色圆标指向飞机的地面参考速度方向。水平地速 GS 与空速 AS 在有风时可以不同。俯仰梯按镜头视场投影，倒飞和大仰角时仍沿真实地平线方向。电池开路电压由剩余能量的经验曲线估计，再按等效串联电阻和当前功率解出负载电压。该表为游戏内估算，不适用于真实电池。
 
-The cyan flight path marker projects the ground-relative velocity as a direction through the FPV camera. Below 0.6 m/s or out of frame the symbol disappears. Battery readings solve P = I (Vₒ꜀ − IR) with an illustrative open-circuit voltage curve and a pack-size resistance estimate. They do not feed back into the energy integrator. See [telemetry](../src/sim/telemetry.ts) and [instrument tests](../tests/telemetry.test.ts).
+The cyan flight path marker projects the selected velocity ray through the active camera. GS uses world velocity. AS subtracts local wind. The marker hides below 0.6 m/s, uses an edge guide outside the field of view and flags rearward rays. See [projection tests](../tests/instruments.test.ts). Battery readings solve P = I (Vₒ꜀ − IR) with an illustrative open-circuit voltage curve and a pack-size resistance estimate. They do not feed back into the energy integrator. See [telemetry](../src/sim/telemetry.ts) and [instrument tests](../tests/telemetry.test.ts).
 
 [镜头模型](../src/view/lens.ts)用同一径向函数来回映射渲染画面和仪表坐标。半径按屏幕半对角线归一化，调整鱼眼强度时补偿画幅中心线的水平视场。准星、目标和航迹标记随光线移动，文字在成像后单独绘制。[画面处理](../src/view/optics.ts)在 HDR 空间中计算高光扩散、眩光和色差，遮挡测试使用场景深度和亮度。快门拖影估算相机平移和转动造成的光流，不模拟每个独立物体的快门运动。
 
 The FPV lens maps output radius *r* to perspective radius *tan(r θ) / tan(θ)*. The OSD uses the inverse mapping for projected points. Both radii use the half-diagonal in physical pixels. A zero lens angle gives identity. The sensor effects approximate the image characteristics of a camera and analog link. They do not model RF propagation or encode a video signal. See [projection tests](../tests/lens.test.ts).
 
-[Web Audio](../src/view/sound.ts) follows actual simulated motor states. A blade passage tone is RPM × blade count ÷ 60. Separate voices add shaft orders, turbulence, wind and collective-dependent blade slap. The ground listener applies a bounded radial Doppler shift. Stereo shot direction comes from the listener transform. Startup, gear contact, flap movement, gate passage, hits and warnings have independent envelopes. Run `npm run audio-check` against the dev server to render and check nine short signal sweeps in an OfflineAudioContext.
+[Web Audio](../src/view/sound.ts) follows actual simulated motor states. A blade passage tone is RPM × blade count ÷ 60. Separate voices add shaft orders, turbulence, wind and collective-dependent blade slap. The ground listener applies a bounded radial Doppler shift. Stereo shot direction comes from the listener transform. Startup, gear contact, flap movement, gate passage, hits and warnings have independent envelopes. Run `npm run audio-check` against the dev server to render and check thirteen short signal sweeps in an OfflineAudioContext.
 
 ## 阅读与验证 · References and validation
 

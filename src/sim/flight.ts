@@ -85,6 +85,12 @@ export class Flight implements Ship {
       const angle = ((2 * f.mass * G) / (density * SEA_LEVEL * f.area * speed ** 2) - f.cl0) / f.slope
       this.q.multiply(level(0, angle))
       d.rotor = f.engine === 'jet' ? 0.66 : 0.59
+      if (f.tiltrotor) {
+        d.cruise = true
+        d.nacelle = 1
+        d.motors[0] = d.motors[1] = d.rotor = 0.5
+        d.motors[2] = d.motors[3] = 0
+      }
     }
     return this
   }
@@ -97,7 +103,9 @@ export class Flight implements Ship {
       w: this.dyn.omega.toArray(),
       rpm: this.dyn.rotor,
       energy: this.dyn.energy,
-      motors: this.f.kind === 'quad' ? [...this.dyn.motors] : undefined,
+      ...(this.f.kind === 'wing' && this.f.tiltrotor ? { nacelle: this.dyn.nacelle, cruise: this.dyn.cruise } : {}),
+      motors:
+        this.f.kind === 'quad' || (this.f.kind === 'wing' && this.f.tiltrotor) ? [...this.dyn.motors] : undefined,
       surfaces: this.f.kind !== 'quad' ? this.dyn.surfaces.toArray() : undefined,
       gear: retractable(this.f) ? this.dyn.gear : undefined,
       flap: this.f.kind === 'wing' ? this.dyn.flap : undefined,
@@ -213,7 +221,7 @@ export class Flight implements Ship {
   private gear(s: Controls, dt: number) {
     const d = this.dyn,
       f = this.f,
-      wing = f.kind === 'wing'
+      wing = f.kind === 'wing' && (!f.tiltrotor || d.nacelle > 0.75)
     const a = attitude(this.q)
     const { x, z } = this.pos
     if (this.world.water !== undefined && this.world.height(x, z) <= this.world.water) return this.crash('触水')
@@ -286,6 +294,12 @@ export class Flight implements Ship {
     d.pitch = a.pitch
     d.roll = a.roll
     d.vertical = this.vel.y
+    if ((f.kind === 'wing' && f.tiltrotor) || (f.kind === 'quad' && f.cameraRig === 'gimbal')) {
+      const c = Math.cos(a.heading),
+        k = Math.sin(a.heading)
+      d.groundX = this.vel.x * c + this.vel.z * k
+      d.groundZ = -this.vel.x * k + this.vel.z * c
+    }
     d.clearance = this.agl + this.clearance
     d.rho = SEA_LEVEL * Math.exp(-Math.max(0, world.elevation + this.pos.y) / 9000)
     world.windAt(this.pos, this.time, this.wind)

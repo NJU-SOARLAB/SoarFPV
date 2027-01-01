@@ -64,7 +64,7 @@ function renderFrame(sticks: Sticks, fire: boolean) {
 | `respawn`   | `id, p`                                    | 切换重生位置，重置相机跟随                       |
 | `gate`      | `id, gate, laps`                           | `gate` 为刚通过的门下标，`laps` 为通过后完成圈数 |
 
-浏览器加入时设置 `loading: true`，在 WebGPU 场景和机体准备好后发送 `ready`。房间通过 `players[].ready` 通知所有人，未加载完的队友会阻止提前倒计时。没有图形资源的测试客户端可省略 `loading`。操纵指令允许可选的布尔量 `brake`、`flaps` 和 `gearUp`（收起起落架）。显示用的电机转速、舵面、襟翼、起落架行程、总距、载荷、功率和失速状态都由服务器计算并随快照传回。
+浏览器加入时设置 `loading: true`，在 WebGPU 场景和机体准备好后发送 `ready`。房间通过 `players[].ready` 通知所有人，未加载完的队友会阻止提前倒计时。没有图形资源的测试客户端可省略 `loading`。操纵指令允许可选的布尔量 `brake`、`flaps` 和 `gearUp`（收起起落架）。ZMO 通过 `cruise` 请求固定翼巡航或垂起，快照的 `nacelle` 表示 0 至 1 的实际倾转行程。直升机可附带 `collective`，取值 −1 至 1，对应 ±14°。镜头选择和螺距曲线留在本地。显示用的电机转速、舵面、襟翼、起落架行程、总距、载荷、功率和失速状态都由服务器计算并随快照传回。
 
 ## 房间与玩法
 

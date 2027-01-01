@@ -1,3 +1,4 @@
+import { tiltrotor } from './tiltrotor'
 import { Quaternion, Vector3 } from 'three'
 import { clamp, DEG, mix, smooth, track } from './math'
 import { retractable, motorArms, wingspeed, type Frame, type Heli, type Quad, type Wing } from './fleet'
@@ -6,7 +7,7 @@ import type { Sticks } from './arena'
 export const G = 9.80665
 export const SEA_LEVEL = 1.225
 export const neutral = (f: Frame): Sticks => ({
-  throttle: f.kind === 'wing' ? (f.engine === 'jet' ? 0.53 : f.engine === 'edf' ? 0.63 : 0.59) : 0.5,
+  throttle: f.kind === 'wing' && !f.tiltrotor ? (f.engine === 'jet' ? 0.53 : f.engine === 'edf' ? 0.63 : 0.59) : 0.5,
   pitch: 0,
   roll: 0,
   yaw: 0,
@@ -27,7 +28,7 @@ export function attitude(q: Quaternion) {
 export function polar(f: Wing, alpha: number, flap = 0) {
   const separation = smooth((f.stall - 2) * DEG, (f.stall + 6) * DEG, Math.abs(alpha))
   const cl = mix(f.cl0 + alpha * f.slope + flap * 0.37, 0.88 * Math.sin(2 * alpha), separation)
-  const induced = (cl * cl * f.area) / (Math.PI * f.efficiency * f.span * f.span)
+  const induced = cl * cl * (f.induced ?? f.area / (Math.PI * f.efficiency * f.span * f.span))
   const cd = f.cd0 + induced + 1.32 * Math.sin(alpha) ** 2 * separation + 0.048 * flap
   return { cl, cd, separation }
 }
@@ -59,6 +60,10 @@ export class Dynamics {
   load = 1
   collective = 0
   tail = 0
+  groundX = 0
+  groundZ = 0
+  nacelle = 0
+  cruise = false
 
   private readonly arms: { x: number; z: number } | undefined
   constructor(readonly f: Frame) {
@@ -85,18 +90,31 @@ export class Dynamics {
       : s.horizon && f.kind === 'quad'
         ? smooth(0.16, 0.78, Math.max(Math.abs(s.pitch), Math.abs(s.roll)))
         : 1
+    // A stabilized camera drone flies a ground-speed command. Closing the
+    // loop on horizontal ground velocity brakes drift in a crosswind.
+    const gps = f.kind === 'quad' && f.cameraRig === 'gimbal'
+    const setpoint = (stick: number, ground: number, air: number) => {
+      const feed = air * (0.21 + 0.022 * Math.abs(air))
+      return clamp(Math.atan2(1.55 * (stick * 17 - ground) + feed, G), -0.58, 0.58)
+    }
+    const pitchTarget = gps
+      ? setpoint(s.pitch, this.groundZ, this.bodyAir.z)
+      : s.pitch * scale * DEG - damping(this.bodyAir.z, s.pitch)
+    const rollTarget = gps
+      ? setpoint(s.roll, this.groundX, this.bodyAir.x)
+      : s.roll * scale * DEG - damping(this.bodyAir.x, s.roll)
     const dp = mix(
-      clamp((s.pitch * scale * DEG - damping(this.bodyAir.z, s.pitch) - this.pitch) * 5.9, -4.5, 4.5),
+      clamp((pitchTarget - this.pitch) * 5.9, -4.5, 4.5),
       (s.rates?.[1] ?? curve(s.pitch) * f.rates[0]) * DEG,
       blend,
     )
     const dr = mix(
-      clamp((s.roll * scale * DEG - damping(this.bodyAir.x, s.roll) - this.roll) * 5.9, -4.5, 4.5),
+      clamp((rollTarget - this.roll) * 5.9, -4.5, 4.5),
       (s.rates?.[0] ?? curve(s.roll) * f.rates[2]) * DEG,
       blend,
     )
     const dy = -(s.rates?.[2] ?? curve(s.yaw) * f.rates[1] * (s.assist ? 0.48 : 1)) * DEG
-    const ti = f.kind === 'heli' ? 0.165 : f.spool * 2.1
+    const ti = f.kind === 'heli' ? (f.aerobatic ? 0.087 : 0.165) : f.spool * 2.1
     const [ix, iy, iz] = f.inertia
     this.torque.set(
       ((dp - this.omega.x) * ix) / ti,
@@ -161,8 +179,10 @@ export class Dynamics {
     const ground = 1 + 0.16 * Math.exp(-this.clearance / (0.46 * f.span))
     const descent = smooth(1.8, 5.3, -this.vertical) * (1 - smooth(4, 11, speed))
     const limit = f.thrust * (this.rho / SEA_LEVEL) * ground * etl * (1 - 0.23 * descent)
-    const target = s.assist ? clamp(assisted / limit) : s.throttle * 1.55 - 0.55
-    this.collective = track(this.collective, this.running ? target : 0, dt, 0.054)
+    const target = s.assist
+      ? clamp(assisted / limit)
+      : clamp(s.collective ?? (f.aerobatic ? (s.throttle * 2 - 1) * 0.9 : s.throttle * 1.55 - 0.55), -1, 1)
+    this.collective = track(this.collective, this.running ? target : 0, dt, f.aerobatic ? 0.029 : 0.054)
     // Head-speed governor and collective share finite power. Loss of power
     // leaves a coasting rotor and residual authority; no full autorotation model.
     const rpm = this.running ? 1 - 0.067 * Math.max(0, Math.abs(this.collective) - 0.48) : 0
@@ -171,8 +191,9 @@ export class Dynamics {
     const authority = this.rotor ** 2
     const height = f.length * 0.18
     const hub = limit * height * 0.68
-    const pitch = clamp(this.torque.x / hub, -0.23, 0.23)
-    const roll = clamp(-this.torque.z / hub, -0.23, 0.23)
+    const cyclicLimit = f.aerobatic ? 0.36 : 0.23
+    const pitch = clamp(this.torque.x / hub, -cyclicLimit, cyclicLimit)
+    const roll = clamp(-this.torque.z / hub, -cyclicLimit, cyclicLimit)
     this.surfaces.x = track(this.surfaces.x, pitch, dt, f.cyclic)
     this.surfaces.z = track(this.surfaces.z, roll, dt, f.cyclic)
     const reaction = authority * f.mass * (0.24 + 0.53 * Math.abs(this.collective))
@@ -274,6 +295,7 @@ export class Dynamics {
     const f = this.f
     if (f.kind === 'quad') this.quad(f, s, dt)
     else if (f.kind === 'heli') this.heli(f, s, dt)
+    else if (f.tiltrotor) tiltrotor(this, f, s, dt)
     else this.fixed(f, s, dt)
     this.load = this.force.y / (G * f.mass)
     this.energy = clamp(this.energy - (dt * (this.power + (f.cells ? 4 : 0))) / (3600 * f.capacity))

@@ -20,7 +20,7 @@ export function assignSource(m: Switches, key: Command, button: number, aux?: Au
   m.buttons[key] = button
   if (aux) m.aux[key] = aux
   else delete m.aux[key]
-  m.operation[key] = aux && (key === 'arm' || key === 'assist') ? 'latch' : 'press'
+  m.operation[key] = aux && (key === 'arm' || key === 'assist' || key === 'transition') ? 'latch' : 'press'
 }
 export function sourceLabel(m: Switches, key: Command) {
   const a = m.aux[key]
@@ -108,6 +108,8 @@ export class SwitchBank {
       if (!initial && value === before) continue
       if (k === 'assist' && kind !== 'press' && (m.aux[k] || m.buttons[k] >= 0)) {
         send(value === 1 ? 'acro' : value === 0 && kind === 'three' ? 'horizon' : 'angle')
+      } else if (k === 'transition' && kind === 'latch' && (m.aux[k] || m.buttons[k] >= 0)) {
+        send(value === 1 ? 'wingMode' : 'hoverMode')
       } else if (k === 'arm' && kind === 'latch' && (m.aux[k] || m.buttons[k] >= 0)) {
         if (!initial && value === 1 && before !== 1) send('armOn')
       } else if (!initial && value === 1 && before !== 1) send(k)

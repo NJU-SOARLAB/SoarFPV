@@ -9,6 +9,8 @@ The client loads all runtime assets from its own origin. Normal builds do not ne
 The project is distributed under [GPL-3.0-only](../LICENSE) with the third-party and public-domain materials described below. [NOTICE.txt](../public/NOTICE.txt) retains the software and font notices. The cover is an original generated illustration. [Its prompt](cover.md) and the twenty [model prompts](meshy-prompts.json) are included for transparency. The hangar and site cards are real renderer output.
 
 - [Blender workshop](../tools/workshop.py) builds MICA 3, VOLT 5, ATLAS 7 and the yellow S 25 E forklift in millimetres. [Structures](../tools/structures.py) builds the airport hangar and pallet racks. [Village and maintenance](../tools/village.py) builds the alpine lodge, red barn and tooling bench. Exported GLBs use metres, right-handed axes and +Y up.
+- [Camera drones](../tools/camera_drones.py) builds the two additional Blender hulls. AURA 3S is an original camera quad in the [Air 3S](https://www.dji.com/air-3s/specs) mass and lens class. RIFT 580 uses original geometry and controls for the 580 mm blade class. Its reference for rotor size is the [RAW 580 manual](https://helidigital.com/manuals/raw580.pdf#page=3). The ZMO model is built in code with articulated forward rotors, rear lift motor and a mixed V-tail. See the [public airframe overview](https://docs.px4.io/main/en/frames_vtol/vtol_tiltrotor_omp_hobby_zmo_fpv). Brand names identify references and do not imply endorsement.
+- OmniNxt is a reconstruction of the [open HKUST platform](https://github.com/HKUST-Aerial-Robotics/OmniNxt/tree/79ce1d4b69a5a8c861417716adaac00c2bc6f594) from the upstream parts list, system photos and the [research paper](https://arxiv.org/abs/2403.20085). Credit goes to the OmniNxt authors and contributors. The frame, guards, motor stations, compute unit and camera assembly were modelled here in Blender. The game distributes its own meshes. The upstream CAD, code, illustrations and firmware are not bundled.
 - [Moving models](../src/view/models) provide the propellers, rotors, control surfaces, fixed wings and helicopters. [Gates](../src/view/gates.ts), the [built environment](../src/view/airfield.ts), [city facades](../src/view/facades.ts) and [water](../src/view/landscape.ts) use original geometry, materials and shaders.
 - [EngineSound](../src/view/sound.ts) builds the live audio graph from oscillators, filtered noise, stereo panning and short reflections. All motor sounds are synthesized in real time.
 
@@ -56,7 +58,7 @@ We used the [Meshy v2 API](https://docs.meshy.ai/en/api/v2) offline with origina
 
 ## Blender
 
-启动开发服务器并安装 Playwright 的 Chromium 后，在仓库根目录执行以下命令。首条命令导出九架完整停放状态的飞机。第二条命令把它们转成使用米制单位的 Blender 文件，保存贴图和独立的旋翼、轮架、机轮及舵面转轴，再逐个重开校验。原始机架和机场道具仍使用下文中的 Blender 制作脚本。
+启动开发服务器并安装 Playwright 的 Chromium 后，在仓库根目录执行以下命令。首条命令导出十三架完整停放状态的飞机。第二条命令把它们转成使用米制单位的 Blender 文件，保存贴图和独立的旋翼、轮架、机轮及舵面转轴，再逐个重开校验。原始机架和机场道具仍使用下文中的 Blender 制作脚本。
 
 With the development server running, use the [fleet exporter](../tools/export-fleet.mjs) to write full-scale GLBs. The optional [Blender importer](../tools/blender_fleet.py) requires bpy or Blender with its glTF importer. It creates editable metric scenes with packed images and a separate Studio collection for lighting. The parked models retain named control pivots. Controller logic, motor physics and the high-speed shutter effect remain in the game code.
 
@@ -163,6 +165,10 @@ python tools/materials.py
 python tools/scans.py --cache build/scans
 
 python tools/workshop.py build/art
+python tools/camera_drones.py build/art
+for name in aura omninxt; do
+  gltfpack -i "build/art/$name.glb" -o "public/models/$name.glb" -km
+done
 node tools/rock-lods.mjs
 python tools/structures.py build/art
 python tools/village.py build/art

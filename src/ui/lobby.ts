@@ -43,15 +43,7 @@ export function header(page: Page, controls: Inputs) {
 }
 export const modesList = ['free', 'school', 'trial', 'target'] as const
 const subtitle = (p: Locale) =>
-  isEnglish()
-    ? p.indoor
-      ? 'Indoor · 3″ / 5″'
-      : p.dem
-        ? 'USGS · 3DEP'
-        : p.night
-          ? 'Night flight'
-          : 'Outdoor'
-    : p.sub
+  isEnglish() ? (p.indoor ? 'Indoor · 3″–5″' : p.dem ? 'USGS · 3DEP' : p.night ? 'Night flight' : 'Outdoor') : p.sub
 export function setupCards(f: Frame, p: Locale, online = false) {
   return `<button class="setup vehicle" data-do="fleet"><span class="eyebrow">${tr('飞行器')}</span><b>${f.name}</b><small>${planeLabel(f)}</small>${img(f.id)}${icon('open', 16)}</button>
     <button class="setup location" data-do="maps">${img(p.id)}<span class="eyebrow">${tr('飞行场地')}</span><b>${tr(p.name)}</b><small>${subtitle(p)}</small>${icon('open', 16)}</button>
@@ -92,7 +84,7 @@ export function title(kicker: string, name: string, back = 'back') {
 }
 export function hangar(f: Frame) {
   return `<section class="subpage hangar">
-    ${title('HANGAR / 09', tr('选择飞行器'))}
+    ${title('HANGAR / ' + String(fleet.length).padStart(2, '0'), tr('选择飞行器'))}
     <div class="hangar-grid">
       <section class="browser">
         ${choices('type', f.kind, types)}
@@ -122,7 +114,7 @@ export function hangar(f: Frame) {
 }
 export function maps(p: Locale) {
   return `<section class="subpage map-browser">
-    ${title('FLIGHT SITES / 08', tr('选择飞行场地'))}
+    ${title('FLIGHT SITES / ' + String(places.length).padStart(2, '0'), tr('选择飞行场地'))}
     <div class="map-grid">${places
       .map(
         (place) => `<button class="map-card" data-map="${place.id}" aria-pressed="${place.id === p.id}">
@@ -132,7 +124,7 @@ export function maps(p: Locale) {
     </button>`,
       )
       .join('')}</div>
-    <div class="bottom-action"><p>${tr(p.notes)} ${p.indoor ? tr('仅限 3″ 和 5″ 多旋翼。') : ''}</p><button class="primary" data-do="select">${tr('选择场地')} ${icon('check', 19)}</button></div>
+    <div class="bottom-action"><p>${tr(p.notes)} ${p.indoor ? tr('室内可选 MICA 3、OmniNxt 和 VOLT 5。') : ''}</p><button class="primary" data-do="select">${tr('选择场地')} ${icon('check', 19)}</button></div>
   </section>`
 }
 export function settings(f: Frame, p: Locale, inGame = false) {
@@ -147,13 +139,14 @@ export function settings(f: Frame, p: Locale, inGame = false) {
     <h3>${tr('飞行模式')}</h3>
     ${choices<string>('flight', flightMode(prefs, f), f.kind === 'quad' ? { angle: tr('自稳'), horizon: 'Horizon', acro: 'Acro' } : { angle: tr('自稳'), acro: tr('手动') })}
     <button class="secondary wide tuning-link" data-do="tune">${icon('activity', 17)} ${tr('摇杆与角速度')}</button>
+    ${f.kind === 'heli' ? `<button class="secondary wide tuning-link" data-do="pitchCurve">${icon('activity', 17)} ${tr('螺距曲线')}</button>` : ''}
     ${!inGame && prefs.mode === 'free' ? toggle('air', tr('直接在空中开始'), prefs.air, tr('关闭时从地面完成冷启动')) : ''}
     <h3>${tr('FPV 镜头')}</h3>
     ${choices('sensor', prefs.sensor, { clean: '清晰', digital: '数字高清', analog: '模拟图传' })}
-    ${slider('fisheye', tr('鱼眼强度'), prefs.fisheye, 0, 100, '%')}
+    ${f.id === 'aura3s' ? '' : f.id === 'omninxt' && prefs.rig ? '<p class="muted">' + tr('四角镜头为 135° 鱼眼，切回虚拟前视可自调镜头。') + '</p>' : slider('fisheye', tr('鱼眼强度'), prefs.fisheye, 0, 100, '%')}
     ${prefs.quality === 'high' || !inGame ? slider('shutter', tr('快门拖影 · 极高画质'), prefs.shutter, 0, 100, '%') : ''}
-    ${slider('fov', tr('FPV 水平视场角'), prefs.fov, 70, 135, '°')}
-    ${slider('tilt', tr('FPV 相机上仰角'), prefs.tilt ?? f.tilt, -12, 55, '°')}
+    ${f.id === 'aura3s' ? slider('gimbalFov', tr('云台广角水平视场'), prefs.gimbalFov, 55, 105, '°') : f.id === 'omninxt' && prefs.rig ? '' : slider('fov', tr('FPV 水平视场角'), prefs.fov, 70, 135, '°')}
+    ${slider('tilt', tr('FPV 相机上仰角'), prefs.tilt ?? f.tilt, f.id === 'aura3s' ? -90 : -12, f.id === 'aura3s' ? 45 : 55, '°')}
     ${
       !inGame
         ? `<h3>${tr('画面与环境')}</h3>
@@ -194,6 +187,10 @@ export function manual(input: Inputs) {
   <p>${tr('启动期间油门保持最低，等到动力就绪。自稳模式下多旋翼松杆悬停，手动模式松杆保持当前油门。')}</p>
   <p><kbd>${k('angle')}</kbd> ${tr('自稳')} · <kbd>${k('horizon')}</kbd> Horizon · <kbd>${k('acro')}</kbd> Acro · <kbd>${k('assist')}</kbd> ${tr('自稳 / 手动')}</p>
   <p>${tr('Horizon 中杆回平，大杆可翻滚。Acro 松杆保持姿态，需反向打杆改平。两者都手动控制油门。')}</p>
+  <h3>${tr('专用操纵')}</h3>
+  <p><kbd>${k('transition')}</kbd> ${tr('ZMO 离地 2.1 m 后可切入固定翼，切回垂起要留出减速距离。')}</p>
+  <p><kbd>${k('sensor')}</kbd> ${tr('切换 AURA 的 1× / 3× 镜头或 OmniNxt 的四角鱼眼。')} <kbd>${k('gimbalDown')}</kbd> <kbd>${k('gimbalUp')}</kbd> ${tr('调整云台俯仰。')}</p>
+  <p><kbd>${k('acro')}</kbd> ${tr('直升机手动模式按螺距曲线输出总距，可在飞行设置中编辑五个点。')}</p>
   <h3>${tr('飞行仪表')}</h3>
   <p>${tr('带短翼的青圈是速度矢量标。GS 指地面航迹，AS 指相对空气的速度方向。超出视野时显示边缘指引，倒飞向后时显示后向提示。白色准星是镜头中心或射击瞄点。')}</p>
   <h3>${tr('键盘')}</h3><div class="key-list">

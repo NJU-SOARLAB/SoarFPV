@@ -47,6 +47,10 @@ export function defaultMap(buttons = Infinity): Mapping {
       hud: -1,
       fullscreen: -1,
       mute: -1,
+      transition: -1,
+      sensor: -1,
+      gimbalUp: -1,
+      gimbalDown: -1,
     },
   }
   for (const key of commands) if (mapping.buttons[key] >= buttons) mapping.buttons[key] = -1
@@ -104,7 +108,7 @@ export function validate(m: Mapping, count: number) {
       kind = m.operation[key] ?? 'press'
     if (
       kind !== 'press' &&
-      !(kind === 'latch' && (key === 'arm' || key === 'assist')) &&
+      !(kind === 'latch' && (key === 'arm' || key === 'assist' || key === 'transition')) &&
       !(key === 'assist' && kind === 'three' && aux)
     )
       return '请检查开关类型'
@@ -262,6 +266,7 @@ export class Inputs {
       flaps: false,
       brake: false,
       gearUp: air && retractable(frame),
+      cruise: frame.kind === 'wing' && frame.tiltrotor ? air : undefined,
     })
     Object.assign(this.touch, this.stick)
   }
@@ -283,10 +288,17 @@ export class Inputs {
     if (this.device !== 'gamepad' || !this.gp) return
     this.bank.sample(this.gp, this.mapping, this.enabled, this.send)
   }
+  setCruise(cruise: boolean) {
+    if (this.device === 'keyboard') {
+      this.hover = true
+      this.stick.throttle = 0.5
+    }
+    this.stick.cruise = cruise
+  }
   read(dt: number, frame: Frame, phase: Phase, onGround: boolean) {
     const s = this.stick,
       gp = this.gp
-    const rotor = frame.kind !== 'wing'
+    const rotor = frame.kind !== 'wing' || (frame.tiltrotor && !s.cruise)
     const k = (code: KeyAction) => Number(this.keys.has(code))
     const btn = (id: Command) => this.device === 'gamepad' && this.bank.held(id)
     s.brake = !!k('brake') || btn('brake')

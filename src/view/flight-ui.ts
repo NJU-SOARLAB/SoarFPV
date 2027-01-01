@@ -1,4 +1,4 @@
-import { flightMode } from '../sim/rates'
+import { flightMode, pitchLimit } from '../sim/rates'
 import { tr } from '../ui/i18n'
 import { button, esc, icon, prefs, views, $ } from '../ui/common'
 import type { Inputs } from '../sim/input'
@@ -62,7 +62,7 @@ export function progress(a: Flight, controls: Inputs) {
   if (a.phase === 'live') {
     if (a.flown || a.elapsed > 15) return ''
     const tip =
-      f.kind === 'wing'
+      f.kind === 'wing' && !f.tiltrotor
         ? (keys
             ? tr('按住 W 加速，按 ↓ 抬头').replace('W', controls.hint('more')).replace('↓', controls.hint('back'))
             : tr('推油门滑跑，轻拉俯仰杆')) +
@@ -112,14 +112,37 @@ export function instrumentText(a: Flight, control: Inputs, mission?: Mission, ne
   put('#cam', prefs.camera === 'fpv' ? 'FPV' : tr(views[prefs.camera]))
   const gear = a.dyn.gear
   const status = gear === 1 ? tr('已放下') : gear === 0 ? tr('已收起') : Math.round(gear * 100) + '%'
-  put(
-    '#mechanics',
-    a.f.kind !== 'wing'
-      ? ''
-      : `
-    <button data-do="flaps" aria-pressed="${!!control.stick.flaps}">${tr('襟翼')} ${hint('flaps')}</button>
-    ${retractable(a.f) ? `<button data-do="gear" data-motion="${gear > 0 && gear < 1}">${tr('起落架')} · ${status} ${hint('gear')}</button>` : ''}`,
-  )
+  const f = a.f
+  let mechanics = ''
+  if (f.kind === 'wing') {
+    if (f.tiltrotor) {
+      const tilt = a.dyn.nacelle,
+        request = !!control.stick.cruise
+      const label =
+        tilt < 0.001 && !request
+          ? tr('垂起')
+          : tilt > 0.999 && request
+            ? tr('固定翼巡航')
+            : request
+              ? tr('前倾转换')
+              : tr('回转悬停')
+      mechanics += `<button data-do="transition" data-motion="${tilt > 0 && tilt < 1}" aria-pressed="${request}" title="${tr('垂起 / 固定翼')}">${label} · ${Math.round(tilt * 90)}° ${hint('transition')}</button>`
+    }
+    mechanics += `<button data-do="flaps" aria-pressed="${!!control.stick.flaps}">${tr('襟翼')} ${hint('flaps')}</button>`
+    if (retractable(f))
+      mechanics += `<button data-do="gear" data-motion="${gear > 0 && gear < 1}">${tr('起落架')} · ${status} ${hint('gear')}</button>`
+  } else if (f.kind === 'heli') {
+    const pitch = a.dyn.collective * pitchLimit
+    mechanics = `<button data-do="pitchCurve" title="${tr('螺距曲线')}">${icon('activity', 15)} ${tr('总距')} ${pitch > 0 ? '+' : ''}${pitch.toFixed(1)}° · ${control.stick.assist ? tr('自动') : tr('曲线')}</button>`
+  } else if (f.cameraRig === 'gimbal') {
+    mechanics = `<button data-do="gimbalDown" title="${tr('云台下俯')}">↓ ${hint('gimbalDown')}</button>
+      <button data-do="sensor">${tr('云台')} ${prefs.tilt ?? f.tilt}° · ${prefs.rig === 1 ? 3 : 1}× ${hint('sensor')}</button>
+      <button data-do="gimbalUp" title="${tr('云台上仰')}">↑ ${hint('gimbalUp')}</button>`
+  } else if (f.cameraRig === 'array') {
+    const view = ['虚拟前视', '右前鱼眼', '右后鱼眼', '左后鱼眼', '左前鱼眼'][prefs.rig] ?? '虚拟前视'
+    mechanics = `<button data-do="sensor">${icon('video', 15)} ${tr(view)} ${hint('sensor')}</button>`
+  }
+  put('#mechanics', mechanics)
   put('#startup', state ? '' : progress(a, control))
   put(
     '#signal',
@@ -147,6 +170,7 @@ export function instrumentText(a: Flight, control: Inputs, mission?: Mission, ne
             ? tr('上升')
             : tr('下降')
           : tr('靠近目标')
+    const switchKey = task.stage === 'cruise' || task.stage === 'brake' ? hint('transition') : ''
     const metrics = `<div class="training-range" data-accepted="${accepted}">
       <span>${task.land ? tr('落点距离') : tr('目标距离')}<b>${value(distance)}</b></span>
       <span>${tr('水平')}<b>${value(horizontal)}</b></span>
@@ -155,7 +179,7 @@ export function instrumentText(a: Flight, control: Inputs, mission?: Mission, ne
     </div>`
     put(
       '#flight-note',
-      `<div class="training-card"><div class="training-title"><strong>${mission.index + 1}/${mission.total}</strong> ${tr(mission.hint)}</div>${metrics}</div>`,
+      `<div class="training-card"><div class="training-title"><strong>${mission.index + 1}/${mission.total}</strong> ${switchKey} ${tr(mission.hint)}</div>${metrics}</div>`,
     )
     return
   }

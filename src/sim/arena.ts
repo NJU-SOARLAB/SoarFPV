@@ -15,6 +15,10 @@ export type Sticks = {
   flaps?: boolean
   brake?: boolean
   gearUp?: boolean
+  /** Normalized collective command for a governed helicopter, -1 to +1. */
+  collective?: number
+  /** Tiltrotor pilot request, never a servo position. */
+  cruise?: boolean
 }
 export type Pose = {
   p: Vec
@@ -30,6 +34,8 @@ export type Pose = {
   flap?: number
   gear?: number
   collective?: number
+  nacelle?: number
+  cruise?: boolean
   load?: number
   power?: number
   separation?: number

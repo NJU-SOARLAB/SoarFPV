@@ -96,7 +96,7 @@ export class Studio {
     this.scene.add(m)
     this.angle = f.kind === 'quad' ? -0.47 : f.kind === 'wing' ? -0.86 : -1.14
     this.tilt = f.kind === 'quad' ? 0.5 : f.kind === 'wing' ? 0.43 : 0.26
-    this.zoom = 1
+    this.zoom = f.id === 'omninxt' ? 1.19 : f.id === 'aura3s' ? 0.95 : 1
     m.move(0.034, 0.006)
     if (f.kind === 'wing') m.move(0.14, 0.01)
     this.last = performance.now()
@@ -129,7 +129,11 @@ export class Studio {
       Math.sin(this.tilt) * d,
       -Math.cos(this.angle) * d * Math.cos(this.tilt) + offset,
     )
-    this.cam.lookAt(0, f.kind === 'quad' ? 0.014 : f.kind === 'heli' ? 0.042 : 0, offset)
+    this.cam.lookAt(
+      0,
+      f.id === 'omninxt' ? -0.009 : f.kind === 'quad' ? 0.014 : f.kind === 'heli' ? 0.042 : 0,
+      offset,
+    )
     this.renderer.render(this.scene, this.cam)
   }
   start() {

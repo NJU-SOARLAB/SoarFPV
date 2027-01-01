@@ -524,3 +524,23 @@ dialog button[data-pad='save'] {
 .pad-filters summary {
   cursor: pointer;
 }
+
+.rate-field [data-knot][type='number'] {
+  width: 78px;
+  max-width: calc(100% - 13px);
+  padding-inline: 4px;
+  appearance: textfield;
+}
+.rate-field [data-knot]::-webkit-inner-spin-button,
+.rate-field [data-knot]::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.pitch-presets {
+  padding-bottom: 2px;
+}
+@media (max-width: 500px) {
+  .rate-field:has([data-knot]) {
+    grid-template-columns: 78px minmax(42px, 1fr) 78px;
+  }
+}

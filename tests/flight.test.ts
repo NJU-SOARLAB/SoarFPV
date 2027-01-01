@@ -46,7 +46,10 @@ for (const f of fleet) {
     const s = neutral(f)
     advance(a, { ...s, throttle: f.kind === 'wing' ? 1 : 0.65 }, 6)
     assert.ok(a.agl > 2, `lift-off ${a.agl}`)
-    if (f.kind === 'wing') assert.ok(a.pos.z < -35)
+    if (f.kind === 'wing') {
+      if (f.tiltrotor) assert.ok(Math.abs(a.pos.z) < 2)
+      else assert.ok(a.pos.z < -35)
+    }
     const h = a.agl
     advance(a, s, 12)
     assert.equal(a.phase, 'live')

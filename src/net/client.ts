@@ -102,10 +102,10 @@ export class ArenaClient {
     if (now - this.sent < 16 && this.firing === fire) return
     this.sent = now
     this.firing = fire
-    const { throttle, yaw, pitch, roll, assist, flaps, brake, gearUp, horizon, rates } = sticks
+    const { throttle, yaw, pitch, roll, assist, flaps, brake, gearUp, horizon, rates, collective, cruise } = sticks
     this.send({
       type: 'input',
-      sticks: { throttle, yaw, pitch, roll, assist, flaps, brake, gearUp, horizon, rates },
+      sticks: { throttle, yaw, pitch, roll, assist, flaps, brake, gearUp, horizon, rates, collective, cruise },
       fire,
     })
   }

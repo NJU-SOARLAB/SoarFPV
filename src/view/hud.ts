@@ -14,7 +14,7 @@ import { clamp, DEG } from '../sim/math'
 import type { ArenaClient } from '../net/client'
 import { colours } from '../ui/lobby'
 import { prefs } from '../ui/common'
-import { wingspeed } from '../sim/fleet'
+import { wingspeed, isTiltrotor } from '../sim/fleet'
 
 const lime = '#dbff39',
   cyan = '#70eaff',
@@ -47,6 +47,7 @@ export function stall(ship: Flight) {
   const f = ship.f
   return (
     f.kind === 'wing' &&
+    (!f.tiltrotor || ship.dyn.nacelle > 0.84) &&
     !ship.dyn.onGround &&
     ship.agl > 0.75 &&
     (ship.dyn.separation > 0.19 || ship.dyn.bodyAir.length() < wingspeed(f) * 1.04)
@@ -351,7 +352,12 @@ export class Instruments {
       x = this.w - r - (this.small ? 15 : 33),
       y = this.small ? (this.w < 640 ? 193 : s.mission?.mode === 'school' ? 153 : 103) : r + 94
     if (this.small && (s.controls.device === 'touch' || this.h < 480)) return
-    const school = s.mission?.mode === 'school' && s.mission.task && a.f.kind !== 'wing' ? s.mission.task : undefined
+    const school =
+      s.mission?.mode === 'school' &&
+      s.mission.task &&
+      (a.f.kind !== 'wing' || s.mission.task.stage === 'rise' || s.mission.task.stage === 'settle')
+        ? s.mission.task
+        : undefined
     if (school) {
       // Top-down plot in the aircraft's heading frame. The goal and the
       // capture circle are at the same scale, even at the first vertical climb.
@@ -530,7 +536,9 @@ export class Instruments {
           this.txt(rpmFormat.format(d.rotor * a.f.maxRPM) + ' rpm', left + 121, base - 31, 14, white, 'left')
           this.txt(
             a.f.kind === 'wing'
-              ? 'AoA ' + (d.alpha / DEG).toFixed(1) + '°'
+              ? isTiltrotor(a.f) && d.nacelle < 0.999
+                ? 'TILT ' + Math.round(d.nacelle * 90) + '°'
+                : 'AoA ' + (d.alpha / DEG).toFixed(1) + '°'
               : a.f.kind === 'heli'
                 ? 'COL ' + Math.round(d.collective * 100) + '%'
                 : Math.round(d.power) + ' W',

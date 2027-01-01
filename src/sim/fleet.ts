@@ -28,18 +28,22 @@ export type Quad = Base & {
   kind: 'quad'
   prop: number
   guarded?: boolean
+  cameraRig?: 'gimbal' | 'array'
+  hubY?: number
+  propCount?: number
   yawArm: number
 }
 // Half the distance between the left and right, and the front and rear motors.
 // The diagonal wheelbase is independent of the arm angle on long-range frames.
 export function motorArms(f: Quad) {
-  const x = f.span * (f.prop === 7 ? 0.325 : 0.354)
+  const x = f.span * (f.cameraRig === 'gimbal' ? 0.36 : f.prop === 7 ? 0.325 : 0.354)
   return { x, z: Math.sqrt((f.span / 2) ** 2 - x * x) }
 }
 export type Heli = Base & {
   kind: 'heli'
   blade: number
   cyclic: number
+  aerobatic?: boolean
 }
 export type Wing = Base & {
   kind: 'wing'
@@ -53,6 +57,8 @@ export type Wing = Base & {
   dihedral: number
   stability: number
   tip: number
+  tiltrotor?: boolean
+  induced?: number
 }
 export type Frame = Quad | Heli | Wing
 
@@ -333,8 +339,139 @@ export const fleet: Frame[] = [
     blade: 0.7,
     cyclic: 0.073,
   },
+  {
+    id: 'aura3s',
+    name: 'AURA 3S',
+    title: '云镜',
+    role: '双摄航拍',
+    kind: 'quad',
+    cameraRig: 'gimbal',
+    notes: '三轴增稳云台与双焦段镜头。自稳下松杆平刹，适合环绕、跟拍和俯视构图。',
+    paint: '#f99044',
+    mass: 0.724,
+    span: 0.365,
+    length: 0.267,
+    clearance: 0.057,
+    thrust: 21.6,
+    inertia: [0.0068, 0.011, 0.0063],
+    maxRPM: 8900,
+    power: 534,
+    capacity: 62.5,
+    cells: 4,
+    spool: 0.067,
+    startTime: 2.55,
+    tilt: -6,
+    drag: [0.046, 0.065, 0.023],
+    rates: [118, 105, 126],
+    cruise: 14,
+    prop: 9.4,
+    propCount: 2,
+    hubY: 0.036,
+    yawArm: 0.024,
+  },
+  {
+    id: 'omninxt',
+    name: 'OmniNxt',
+    title: '全景感知',
+    role: '四鱼眼科研平台',
+    kind: 'quad',
+    cameraRig: 'array',
+    notes: 'OmniNxt 开源平台。机载计算单元、四角鱼眼与下置桨保护圈。可切换虚拟前视和四个传感器视角。',
+    paint: '#3df5fd',
+    mass: 0.66,
+    span: 0.16,
+    length: 0.179,
+    clearance: 0.058,
+    thrust: 21.8,
+    inertia: [0.00225, 0.00355, 0.00216],
+    maxRPM: 32100,
+    power: 1060,
+    capacity: 27.75,
+    cells: 6,
+    spool: 0.032,
+    startTime: 2.35,
+    tilt: 0,
+    drag: [0.032, 0.042, 0.027],
+    rates: [360, 245, 380],
+    cruise: 11,
+    prop: 3.5,
+    guarded: true,
+    hubY: -0.046,
+    yawArm: 0.014,
+  },
+  {
+    id: 'rift580',
+    name: 'RIFT 580',
+    title: '赤隼',
+    role: '580 级 3D 特技',
+    kind: 'heli',
+    aerobatic: true,
+    notes: '580 毫米主桨、定速电调与对称正负螺距。切到手动可练倒飞、钟摆和快滚。',
+    paint: '#ff4031',
+    mass: 3.38,
+    span: 1.29,
+    length: 1.165,
+    clearance: 0.182,
+    thrust: 97,
+    inertia: [0.211, 0.24, 0.062],
+    maxRPM: 2420,
+    power: 3930,
+    capacity: 155,
+    cells: 12,
+    spool: 0.53,
+    startTime: 5.8,
+    tilt: 0,
+    drag: [0.121, 0.17, 0.035],
+    rates: [382, 545, 460],
+    cruise: 27,
+    blade: 0.58,
+    cyclic: 0.026,
+  },
+  {
+    id: 'zmo',
+    name: 'ZMO VTOL',
+    title: '倾转垂起',
+    role: '1.2 m 倾转固定翼',
+    kind: 'wing',
+    engine: 'prop',
+    tiltrotor: true,
+    notes: '双前倾转电机、尾部升力桨与 V 尾。垂直起降，升空后可转换为固定翼巡航。',
+    paint: '#ff8b37',
+    mass: 1.65,
+    span: 1.2,
+    length: 0.788,
+    clearance: 0.061,
+    thrust: 36.5,
+    inertia: [0.031, 0.07, 0.04],
+    maxRPM: 13700,
+    power: 1075,
+    capacity: 44.4,
+    cells: 4,
+    spool: 0.078,
+    startTime: 2.35,
+    tilt: 0,
+    drag: [0.077, 0.1896, 0.044],
+    rates: [125, 98, 158],
+    cruise: 16.5,
+    area: 0.1896,
+    cl0: 0.27,
+    slope: 4.5,
+    stall: 13.8,
+    cd0: 0.057,
+    induced: 0.072,
+    efficiency: 0.582,
+    dihedral: 0.054,
+    stability: 0,
+    tip: 0.534,
+  },
 ]
 export const types = { quad: '多旋翼', wing: '固定翼', heli: '直升机' }
+export function isTiltrotor(f: Frame) {
+  return f.kind === 'wing' && !!f.tiltrotor
+}
+export function isCameraDrone(f: Frame) {
+  return f.kind === 'quad' && f.cameraRig === 'gimbal'
+}
 export function retractable(f: Frame) {
   return f.kind === 'wing' && f.engine !== 'prop'
 }

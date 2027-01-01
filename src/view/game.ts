@@ -1,4 +1,12 @@
-import { flightMode, throttlePosition, tuneSticks, type FlightMode, type Tune } from '../sim/rates'
+import {
+  flightMode,
+  collectivePosition,
+  pitchLimit,
+  throttlePosition,
+  tuneSticks,
+  type FlightMode,
+  type Tune,
+} from '../sim/rates'
 import { tuneFor } from '../ui/common'
 import { tr } from '../ui/i18n'
 import * as T from 'three/webgpu'
@@ -6,7 +14,7 @@ import { FlightRenderer } from './gpu'
 import type { ArenaClient, ArenaEvent } from '../net/client'
 import { Inputs, type Action } from '../sim/input'
 import { STEP, surfaceHeight, type Flight } from '../sim/flight'
-import { retractable } from '../sim/fleet'
+import { isTiltrotor, retractable } from '../sim/fleet'
 import { neutral } from '../sim/aero'
 import { Mission, type Solo } from '../sim/mission'
 import { FrameQueue } from './frame-queue'
@@ -144,7 +152,13 @@ export class Game {
     const root = $('#virtual')
     root.hidden = this.controls.device !== 'touch'
     if (root.hidden) return
-    this.controls.bindTouch(root, () => this.ship.f.kind !== 'wing' && prefs.assist && this.ship.phase === 'live')
+    this.controls.bindTouch(
+      root,
+      () =>
+        (this.ship.f.kind !== 'wing' || (isTiltrotor(this.ship.f) && !this.controls.stick.cruise)) &&
+        prefs.assist &&
+        this.ship.phase === 'live',
+    )
     const trigger = $<HTMLButtonElement>('[data-hold=fire]')
     const brake = $<HTMLButtonElement>('[data-hold=brake]')
     trigger.hidden = !this.aiming
@@ -218,7 +232,9 @@ export class Game {
         new T.MeshBasicMaterial({ color: navColour, toneMapped: false }),
       )
       ring.position.copy(t.goal)
-      if (this.site.frame.kind !== 'wing' || t.land) ring.rotation.x = Math.PI / 2
+      const verticalTarget =
+        this.site.frame.kind !== 'wing' || (isTiltrotor(this.site.frame) && t.stage !== 'cruise')
+      if (verticalTarget || t.land) ring.rotation.x = Math.PI / 2
       if (t.land) ring.position.y = 0.055
       const glow = new T.Mesh(
         new T.SphereGeometry(r, 24, 12),
@@ -226,7 +242,7 @@ export class Game {
       )
       glow.position.copy(ring.position)
       this.goals.add(ring, glow)
-      if (this.site.frame.kind !== 'wing' && !t.land) {
+      if (verticalTarget && !t.land && t.stage !== 'brake') {
         // Intersecting hoops locate the actual training volume. A plumb
         // line and concentric floor mark show the target's footprint.
         const base = surfaceHeight(this.site, t.goal.x, t.goal.z) + 0.009
@@ -264,7 +280,10 @@ export class Game {
   private syncMode(mode: FlightMode) {
     const { f, dyn } = this.ship
     const output = f.kind === 'quad' ? (dyn.rotor - 0.076) / 0.924 : (dyn.collective + 0.55) / 1.55
-    const manual = throttlePosition(output, this.tuning)
+    const manual =
+      f.kind === 'heli'
+        ? collectivePosition(dyn.collective * pitchLimit, this.tuning.collective, this.controls.stick.throttle)
+        : throttlePosition(output, this.tuning)
     this.controls.setMode(mode, f.kind !== 'wing' && !dyn.onGround, manual)
     if (
       mode !== 'angle' &&
@@ -334,6 +353,33 @@ export class Game {
             this.audio?.event('switch')
           }
         }
+        break
+      }
+      case 'transition':
+      case 'wingMode':
+      case 'hoverMode': {
+        if (!isTiltrotor(a.f)) return
+        const request = cmd === 'transition' ? !s.cruise : cmd === 'wingMode'
+        if (request === !!s.cruise) return
+        if (request && (a.phase !== 'live' || a.agl < 2.1)) {
+          notify(tr('先垂直爬升到 2.1 m 以上，再切换巡航'))
+          return
+        }
+        this.controls.setCruise(request)
+        this.audio?.event('switch')
+        notify(tr(request ? '正向转换 · 保持净空' : '反向转换 · 留出减速距离'), 1.45)
+        break
+      }
+      case 'sensor':
+      case 'gimbalUp':
+      case 'gimbalDown': {
+        const f = a.f
+        if (f.kind !== 'quad' || !f.cameraRig) return
+        if (cmd === 'sensor') prefs.rig = (prefs.rig + 1) % (f.cameraRig === 'array' ? 5 : 2)
+        else if (f.cameraRig === 'gimbal')
+          prefs.tilt = clamp((prefs.tilt ?? f.tilt) + (cmd === 'gimbalUp' ? 5 : -5), -90, 45)
+        prefs.camera = 'fpv'
+        this.audio?.event('switch')
         break
       }
       case 'view': {
@@ -453,6 +499,8 @@ export class Game {
         a.dyn.flap = pose.flap ?? 0
         a.dyn.gear = pose.gear ?? 1
         a.dyn.collective = pose.collective ?? 0
+        a.dyn.nacelle = pose.nacelle ?? 0
+        a.dyn.cruise = pose.cruise ?? false
         a.dyn.separation = pose.separation ?? 0
         a.dyn.load = pose.load ?? 1
         a.dyn.power = pose.power ?? 0
@@ -481,6 +529,9 @@ export class Game {
         pose.motors,
         pose.flap,
         pose.gear,
+        0,
+        pose.nacelle,
+        pose.collective,
       )
     }
     for (const [id, other] of this.remote)
@@ -502,6 +553,7 @@ export class Game {
       c = this.controls,
       mission = this.mission
     const stick = c.read(dt, this.site.frame, a.phase, a.dyn.onGround)
+    if (isTiltrotor(a.f) && a.dyn.onGround && stick.cruise) stick.cruise = false
     const input = tuneSticks(stick, a.f, this.tuning)
     input.brake = stick.brake || this.touchBrake
     if (this.net) {
@@ -551,10 +603,12 @@ export class Game {
       dt,
       a.dyn.rotor,
       a.dyn.surfaces,
-      a.f.kind === 'quad' ? a.dyn.motors : undefined,
+      a.f.kind === 'quad' || isTiltrotor(a.f) ? a.dyn.motors : undefined,
       a.dyn.flap,
       a.dyn.gear,
       a.dyn.onGround ? a.vel.length() : 0,
+      a.dyn.nacelle,
+      a.dyn.collective,
     )
     this.scene.update(this.camera, dt, mission?.index ?? this.net?.me?.next ?? 0, a.time)
     if (this.audio) {

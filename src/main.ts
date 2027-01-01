@@ -98,7 +98,10 @@ function remember() {
   savePrefs()
 }
 function changePlane(a: Frame) {
-  if (f.id !== a.id) prefs.tilt = null
+  if (f.id !== a.id) {
+    prefs.tilt = null
+    prefs.rig = 0
+  }
   f = a
   if (!supported(f, p.indoor)) {
     p = places[0]
@@ -111,6 +114,7 @@ function changeMap(a: Locale) {
   if (!supported(f, p.indoor)) {
     f = fleet[1]
     prefs.tilt = null
+    prefs.rig = 0
     notify(tr('已为室内场地选用 MICA 3'))
   }
   remember()
@@ -181,7 +185,7 @@ function openSettings() {
       `<button class="primary wide" data-do="apply">${tr('完成')}</button>`,
   )
 }
-function openControls(tuning = false) {
+function openControls(tuning: boolean | 'collective' = false) {
   modalBox('controls', tr('控制器与标定'), '')
   controlsPanel = new ControlsPanel($('.dialog-content', dialog), input, game?.site.frame ?? f, tuning, () => {
     preferredDevice = input.device
@@ -465,9 +469,9 @@ function action(key: string) {
     net.start()
     return
   }
-  if (key === 'tune') {
+  if (key === 'tune' || key === 'pitchCurve') {
     if (game && !modal) game.pause('pause')
-    openControls(true)
+    openControls(key === 'pitchCurve' ? 'collective' : true)
     return
   }
   if (key === 'controls') {

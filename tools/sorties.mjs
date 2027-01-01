@@ -31,6 +31,19 @@ export const sorties = [
     still: 1.91,
   },
   { id: 'low', map: 'field', type: 'zen550', start: [0, 3.6, 43, 0, 1.2], duration: 4.5, still: 2.35 },
+  {
+    id: 'gimbal',
+    map: 'docks',
+    type: 'aura3s',
+    camera: 'fpv',
+    mount: -18,
+    start: [-116, 42, 110, 0.47, 10],
+    duration: 5.2,
+    still: 2.1,
+  },
+  { id: 'lab', map: 'hangar', type: 'omninxt', start: [0, 1.7, 18, 0.035, 1], duration: 4.3, still: 2.17 },
+  { id: 'inverted', map: 'field', type: 'rift580', start: [0, 16, 52, 0, 0], duration: 6.3, still: 2.62 },
+  { id: 'tilt', map: 'field', type: 'zmo', cold: true, duration: 16, still: 8.2 },
 ]
 
 export function position(s, shot) {
@@ -43,6 +56,37 @@ const bell = (time, start, duration) =>
 export function pilot(s, shot, t) {
   const input = { throttle: 0.5, pitch: 0, roll: 0, yaw: 0, assist: true }
   switch (shot.id) {
+    case 'tilt':
+      if (t > 0.1 && s.phase === 'off') s.arm(0)
+      input.throttle = s.phase !== 'live' ? 0 : t < 6.85 ? 0.85 : 0.5
+      input.cruise = t > 7.2 && t < 12
+      break
+    case 'lab':
+      input.roll = 0.43 * bell(t, 0.1, 1.52) - 0.4 * bell(t, 1.61, 1.83)
+      input.pitch = -0.325
+      input.yaw = -0.26 * bell(t, 0, 2.18)
+      input.throttle = 0.54
+      break
+    case 'gimbal':
+      input.roll = 0.38 * bell(t, 0.2, 4.88)
+      input.pitch = -0.72
+      input.yaw = -0.235 * bell(t, 1.1, 3.76)
+      break
+    case 'inverted': {
+      input.assist = false
+      const bank = s.dyn.roll,
+        target = t > 0.72 && t < 3.6 ? Math.PI : 0
+      const error = Math.atan2(Math.sin(target - bank), Math.cos(target - bank))
+      const rate = Math.max(-1, Math.min(1, error * 0.82 + s.dyn.omega.z * 0.118))
+      input.roll = Math.sign(rate) * Math.sqrt(Math.abs(rate))
+      const angle = Math.cos(bank)
+      const collect =
+        (0.35 + Math.max(-0.28, Math.min(0.41, (16 - s.pos.y) * 0.071 - s.vel.y * 0.09))) *
+        Math.max(-1, Math.min(1, angle * 2.6))
+      input.throttle = 0.5 + collect * 0.56
+      input.pitch = Math.max(-0.18, Math.min(0.18, -s.dyn.pitch * 1.7 * Math.sign(angle)))
+      break
+    }
     case 'runway':
       if (t > 0.19 && s.phase === 'off') s.power(true)
       input.throttle = s.phase === 'live' ? Math.min(1, s.elapsed * 1.54) : 0

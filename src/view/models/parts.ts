@@ -245,6 +245,7 @@ export function blade(g: T.Object3D, m: T.Material, r: number, chord: number, st
   )
 }
 export type Spin = {
+  pitchGrips?: T.Group[]
   hub: T.Group
   blades: T.Group
   disc: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>
@@ -264,8 +265,14 @@ export function rotor(
   const hub = group(g),
     blades = group(hub)
   hub.rotation.y = 0.67 * sign
-  for (let i = 0; i < n; i++)
-    blade(blades, m, r, chord, n === 2 ? 0.063 : 0.098, 1, twist * sign).rotation.y = (i * 2 * Math.PI) / n
+  const pitchGrips: T.Group[] | undefined = twist === 0 ? [] : undefined
+  for (let i = 0; i < n; i++) {
+    const radial = group(blades)
+    radial.rotation.y = (i * 2 * Math.PI) / n
+    const bearing = pitchGrips ? group(radial) : radial
+    pitchGrips?.push(bearing)
+    blade(bearing, m, r, chord, n === 2 ? 0.063 : 0.098, 1, twist * sign)
+  }
   // Shutter integration leaves high-RPM blades visible as a translucent
   // swept area. Tip and root taper keep the disc from looking solid.
   const canvas = document.createElement('canvas')
@@ -312,7 +319,7 @@ export function rotor(
   disc.rotation.x = Math.PI / 2
   disc.visible = false
   g.add(disc)
-  return { hub, blades, disc, sign, ratio }
+  return { hub, blades, disc, sign, ratio, pitchGrips }
 }
 
 // Merge rigid parts per material. Rotors and control surfaces are separate nodes.

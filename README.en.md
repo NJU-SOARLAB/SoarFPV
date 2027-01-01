@@ -6,11 +6,11 @@ English · [简体中文](README.md)　|　[GPL-3.0-only](LICENSE)　|　[Flight
 
 ![Concept illustration for SoarFPV](public/art/cover.webp)
 
-Fly a three-inch quad between warehouse racks, practice a landing circuit in a high-wing trainer, or start a race with friends. SoarFPV is an open browser simulator by SOAR Lab with nine aircraft, eight sites, four solo activities and two online game modes. The public site supports solo flight and WebRTC rooms. The self-hosted build includes a WebSocket server.
+Fly a three-inch quad between warehouse racks, practice a landing circuit in a high-wing trainer, or start a race with friends. SoarFPV is an open browser simulator by SOAR Lab with thirteen aircraft, eight sites, four solo activities and two online game modes. The public site supports solo flight and WebRTC rooms. The self-hosted build includes a WebSocket server.
 
 ## In flight
 
-The opening artwork is a [concept illustration](docs/cover.md). These images come from the live WebGPU renderer with the cockpit instruments enabled. See [all twelve flights](docs/flights.md) for the three camera modes and capture instructions.
+The opening artwork is a [concept illustration](docs/cover.md). These images come from the live WebGPU renderer with the cockpit instruments enabled. See [the flight gallery](docs/flights.md) for the three camera modes and capture instructions.
 
 | MICA 3 · Hangar Zero | SCOUT 1200 · Onboard |
 | --- | --- |
@@ -40,14 +40,24 @@ The interface follows the browser language by default. Chinese locales use Simpl
 | MICA 3 | Guarded 3″ quad, 4S, 148 mm diagonal | Indoor hover and precision gates |
 | VOLT 5 | Freestyle 5″ X frame, 6S, 236 mm diagonal | Rolls, dives and racing |
 | ATLAS 7 | Stretched 7″, 6S, 148 Wh | Mountain cruising and energy management |
+| AURA 3S | 724 g camera quad, stabilized dual focal lengths | Tracking, slow passes and top-down composition |
+| OmniNxt | 3.5″ guarded pushers, four fisheyes, 6S | Indoor research platform and sensor views |
 | SCOUT 1200 | 1,200 mm high wing, 3S | Takeoff, coordinated turns and landing |
 | VECTOR 80 | 80 mm electric ducted fan, 6S | High-speed turns and stall recovery |
 | STRIX T85 | 85 N turbine, 1,650 mm span | ECU start, throttle lag and fast circuits |
 | PRISM F3A | 1,940 mm electric aerobatic plane, 10S | Axial rolls and inverted flight |
+| ZMO VTOL | 1,200 mm span, two tilt motors and a lift rotor, 4S | Hover, transition, cruise and deceleration |
 | ZEN 550 | F3C helicopter, 550 mm blades, 6S | Hover, side slips and governed head speed |
 | ZEN 700 | F3C helicopter, 700 mm blades, 12S | Precision control and negative collective |
+| RIFT 580 | 580 mm blades, 12S, 3D helicopter | Fast rolls and inverted hover |
 
-The [six-degree-of-freedom model](docs/flight-model.md) integrates at 120 Hz. Main features include individual ESCs, rotor drag, differential thrust, control surface lag, wing polars with stall blending, governor response, ground contact, wind and air density. The original airframes have estimated coefficients and have not been validated against real telemetry. Do not use simulator data for real-world navigation, flight setup or safety decisions.
+| AURA 3S | OmniNxt |
+| --- | --- |
+| ![Camera quad](public/previews/aura3s.webp) | ![OmniNxt](public/previews/omninxt.webp) |
+| **RIFT 580** | **ZMO VTOL** |
+| ![3D helicopter](public/previews/rift580.webp) | ![Tiltrotor](public/previews/zmo.webp) |
+
+The [six-degree-of-freedom model](docs/flight-model.md) integrates at 120 Hz. Main features include individual ESCs, rotor drag, differential thrust, control surface lag, wing polars with stall blending, governor response, ground contact, wind and air density. Selected airframes draw on open hardware, published dimensions or reference flight data. Coefficients and controllers are game approximations. Do not use simulator data for real-world navigation, flight setup or safety decisions.
 
 ## Sites
 
@@ -61,7 +71,7 @@ The [six-degree-of-freedom model](docs/flight-model.md) integrates at 120 Hz. Ma
 | **Port Meridian** | **Night Grid** |
 | ![Harbour](public/previews/docks.webp) | ![City at night](public/previews/metro.webp) |
 
-All eight cards use in-engine renders. Both indoor sites accept three- and five-inch quads. The Yosemite and Utah sites use USGS 3DEP heights and USDA NAIP imagery from 2024. Runways and obstacle layouts are fictional. See [the terrain comparison](docs/terrain-comparison.md), [sources and licences](docs/assets.md), and the [Meshy and Blender comparison](docs/mesh-comparison.md).
+All eight cards use in-engine renders. Both indoor sites accept MICA 3, OmniNxt and VOLT 5. The Yosemite and Utah sites use USGS 3DEP heights and USDA NAIP imagery from 2024. Runways and obstacle layouts are fictional. See [the terrain comparison](docs/terrain-comparison.md), [sources and licences](docs/assets.md), and the [Meshy and Blender comparison](docs/mesh-comparison.md).
 
 ## Pilot controls
 
@@ -73,6 +83,9 @@ All eight cards use in-engine renders. Both indoor sites accept three- and five-
 | A, D / ←, → | Yaw left or right / roll left or right |
 | ↑, ↓ / left Shift | Pitch forward or pull up / temporary full rates |
 | M / F / hold G | Assist or manual / flaps / wheel brakes |
+| T | ZMO hover or wing flight |
+| Z | AURA 1× / 3× or cycle OmniNxt views |
+| [ / ] | Tilt AURA gimbal down / up by 5° |
 | L | Retract or extend landing gear on the EDF and turbine |
 | C / drag | FPV, chase or ground observer / orbit in chase |
 | Space / R | Fire / reset |
@@ -89,6 +102,12 @@ Pair Bluetooth devices with the operating system or connect a USB controller. A 
 Radio calibration starts with zero deadband and zero expo. With a non-centering throttle the input stage uses only endpoints, centers and axis reversal. Spring gamepads can opt into trim. Per-aircraft curves are separate.
 
 Training shows range, horizontal error and signed vertical error. A drop line connects the target to its ground mark. The cyan winged flight path marker projects ground velocity (GS) or wind-relative velocity (AS). A chevron marks travel outside the frame. AFT indicates motion behind the camera.
+
+### Aircraft controls
+
+- **AURA 3S** brakes when you release the sticks in Assist. Press **Z** to use the onboard camera and **[** or **]** to tilt from −90° to +45°. On **OmniNxt**, **Z** cycles through virtual front, front right, rear right, rear left and front left. Press **C** for chase.
+- **RIFT 580 / ZEN** each remember five collective pitch points. Open **Flight settings → Pitch curve**, then drag or type angles. Assist commands a climb rate. Press **3** for manual collective. The 580 starts with a symmetric curve and zero pitch at center. Use negative pitch when inverted. **1** returns to Assist.
+- **ZMO** has a four-step lesson at Green Valley. Press **Enter** for a cold start, climb to 12 m with **W** and release to hold. When prompted press **T**. The two forward nacelles tilt from 0° to 90°. Press **T** again with room to slow down, then **S** to descend. A two-position AUX switch can bind to **VTOL / fixed wing**. Forward transition is locked on the pad and below 2.1 m. Air starts use cruise.
 
 ### Radio switches and Acro
 

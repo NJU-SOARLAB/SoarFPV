@@ -20,9 +20,13 @@ export const commands = [
   'hud',
   'fullscreen',
   'mute',
+  'transition',
+  'sensor',
+  'gimbalUp',
+  'gimbalDown',
 ] as const
 export type Command = (typeof commands)[number]
-export type Action = Command | 'armOn'
+export type Action = Command | 'armOn' | 'hoverMode' | 'wingMode'
 export const buttonLabel: Record<Command, string> = {
   arm: '解锁 / 上锁',
   assist: '自稳 / 手动',
@@ -43,6 +47,10 @@ export const buttonLabel: Record<Command, string> = {
   hud: '显示 / 隐藏仪表',
   fullscreen: '切换全屏',
   mute: '静音',
+  transition: '垂起 / 固定翼',
+  sensor: '变焦 / 切换相机',
+  gimbalUp: '云台上仰',
+  gimbalDown: '云台下俯',
 }
 export const movementLabel = {
   more: '增加油门',
@@ -78,6 +86,10 @@ export const defaultKeys: KeyMap = {
   help: 'KeyH',
   hud: 'KeyU',
   mute: 'KeyV',
+  transition: 'KeyT',
+  sensor: 'KeyZ',
+  gimbalUp: 'BracketRight',
+  gimbalDown: 'BracketLeft',
   fullscreen: 'KeyX',
   fire: 'Space',
   brake: 'KeyG',
@@ -121,7 +133,14 @@ export function keyText(code: string) {
   return short[code] ?? code.replace(/^(Key|Digit)/, '').replace('Numpad', 'Num ')
 }
 export function loadKeys(): KeyMap {
-  const keys = saved<KeyMap>('keys', defaultKeys)
+  const stored = saved<KeyMap>('keys', defaultKeys)
+  const keys = { ...stored }
+  // Extend old keymaps without overwriting pilots' custom bindings.
+  for (const k of ['transition', 'sensor', 'gimbalUp', 'gimbalDown'] as const)
+    if (!keys[k]) {
+      const available = [defaultKeys[k], ...Object.values(defaultKeys), 'KeyJ', 'KeyY', 'KeyQ', 'KeyI']
+      keys[k] = available.find((code) => !Object.values(keys).includes(code)) ?? defaultKeys[k]
+    }
   if (
     keyActions.every((k) => typeof keys[k] === 'string' && usableKey(keys[k])) &&
     new Set(keyActions.map((k) => keys[k])).size === keyActions.length

@@ -198,10 +198,12 @@ export type Prefs = {
   shutter: number
   fisheye: number
   vector: TrackMode
+  rig: number
   sensor: Sensor
   glow: number
   flare: number
   exposure: number
+  gimbalFov: number
   fov: number
   tilt: number | null
   quality: Quality
@@ -230,10 +232,12 @@ const defaults: Prefs = {
   shutter: 18,
   fisheye: 60,
   vector: 'ground',
+  rig: 0,
   sensor: 'digital',
   glow: 65,
   flare: 55,
   exposure: 0,
+  gimbalFov: 74,
   fov: 106,
   tilt: null,
   quality: 'high',

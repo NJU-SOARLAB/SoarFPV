@@ -2,6 +2,7 @@
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { Aircraft } from '../src/view/models/index.ts'
+import { quadBodies } from '../src/view/models/quad.ts'
 import { fleet } from '../src/sim/fleet.ts'
 
 export async function exportFleet(ids, comparisons) {
@@ -16,7 +17,7 @@ export async function exportFleet(ids, comparisons) {
       // Use the same packed hull before the renderer combines material
       // constants into custom vertex attributes. glTF understands its PBR
       // materials directly. Keep the four animated motor stations intact.
-      const asset = { whoop3: 'mica', spark5: 'volt', atlas7: 'atlas' }[frame.id]
+      const asset = quadBodies[frame.id]
       const body = (await new GLTFLoader().loadAsync('./models/' + asset + '.glb')).scene
       body.name = 'Chassis'
       body.traverse((mesh) => {
@@ -27,12 +28,12 @@ export async function exportFleet(ids, comparisons) {
       model.add(body)
     }
     for (const [i, { hub, blades }] of model.spins.entries()) {
-      hub.name = 'Rotor ' + (i + 1)
+      hub.name ||= 'Rotor ' + (i + 1)
       blades.name = 'Blades ' + (i + 1)
     }
     for (const [i, { pivot, control }] of model.surfaces.entries()) {
       const part = { x: 'Elevator', y: 'Rudder', z: 'Aileron', flap: 'Flap' }[control]
-      pivot.name = part + ' ' + (i + 1)
+      pivot.name = (pivot.name || part) + ' ' + (i + 1)
     }
     for (const [i, { moving, tyre }] of model.wheels.entries()) {
       moving.name = 'Gear ' + (i + 1)

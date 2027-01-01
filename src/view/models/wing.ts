@@ -24,7 +24,7 @@ import {
 } from './parts'
 
 export type Wheel = { moving: T.Group; tyre: T.Group; stowed: T.Quaternion; radius: number; speed: number }
-export type Surface = { pivot: T.Group; control: 'x' | 'y' | 'z' | 'flap'; sign: number }
+export type Surface = { pivot: T.Group; rudderMix?: number; control: 'x' | 'y' | 'z' | 'flap'; sign: number }
 // Each trailing panel rotates about the actual swept and dihedral hinge
 // axis. The fixed section terminates at the hinge so there is no duplicate
 // static aileron inside the deflected one.
@@ -483,5 +483,156 @@ export function airplane(f: Wing, main: T.Group, m: Palette, spins: Spin[], surf
   }
   if (!sport) gear(0, -l * 0.283, l * 0.029)
   else gear(0, l * 0.445, l * 0.018)
+  batch(body)
+}
+
+// ZMO 1200. Body coordinates in metres, relative to the centre of mass.
+// The forward nacelles tilt around the spanwise hinge. The rear pusher
+// stays vertical. Keep every moving piece outside the static batch.
+export function tiltWing(
+  f: Wing,
+  root: T.Group,
+  m: Palette,
+  spins: Spin[],
+  surfaces: Surface[],
+  nacelles: T.Group[],
+) {
+  const body = group(root)
+  body.name = 'ZMO · composite shell'
+  const accent = m.accent.color.getStyle()
+  const paintwork = wings(f, accent)
+  hull(
+    body,
+    bodyWrap(f, accent),
+    [
+      [-0.21, 0.028, 0.025, 0.004],
+      [-0.195, 0.045, 0.036, 0.003],
+      [-0.135, 0.054, 0.04, 0],
+      [-0.06, 0.058, 0.041, 0],
+      [0.08, 0.053, 0.036, 0.002],
+      [0.146, 0.041, 0.032, 0.004],
+      [0.23, 0.017, 0.016, 0.006],
+      [0.25, 0.01, 0.01, 0.006],
+    ],
+    0.62,
+  )
+  hull(
+    body,
+    m.dark,
+    [
+      [-0.216, 0.026, 0.023, 0.006],
+      [-0.204, 0.044, 0.032, 0.004],
+      [-0.185, 0.047, 0.03, 0.004],
+    ],
+    0.57,
+  )
+  hull(
+    body,
+    m.canopy,
+    [
+      [-0.191, 0.03, 0.009, 0.029],
+      [-0.164, 0.046, 0.018, 0.032],
+      [-0.084, 0.052, 0.014, 0.037],
+      [-0.036, 0.037, 0.004, 0.043],
+    ],
+    0.7,
+  )
+  cylinder(body, m.rubber, 0, 0.006, -0.218, 0.017, 0.017, 'z')
+  cylinder(body, m.steel, 0, 0.006, -0.228, 0.013, 0.005, 'z')
+  ball(body, m.glass, 0, 0.006, -0.233, 0.011, 0.011, 0.007)
+  rod(body, m.steel, [-0.037, -0.011, -0.185], [-0.038, -0.012, -0.269], 0.0015)
+  cylinder(body, m.carbon, 0, 0.006, 0.369, 0.009, 0.318, 'z')
+  for (const z of [0.244, 0.349, 0.394, 0.464]) cylinder(body, m.dark, 0, 0.006, z, 0.011, 0.012, 'z')
+  hull(body, m.white, [
+    [0.406, 0.009, 0.01, 0.006],
+    [0.439, 0.018, 0.017, 0.006],
+    [0.505, 0.015, 0.017, 0.007],
+    [0.57, 0.004, 0.004, 0.009],
+  ])
+  ball(body, m.led, 0, 0.029, 0.441, 0.006, 0.005, 0.006)
+  const motor = (base: T.Group, index: number) => {
+    const pod = group(base)
+    const nose = index < 2
+    const top = nose ? 0.034 : 0.029
+    cylinder(pod, m.carbon, 0, 0.009, 0, 0.016, 0.025, 'y', 0.014)
+    cylinder(pod, m.dark, 0, top, 0, 0.0145, 0.023, 'y', 0.0145, 32)
+    for (const y of [top - 0.008, top + 0.006]) ring(pod, m.led, 0, y, 0, 0.0144, 0.00085, 'y')
+    for (let i = 0; i < 12; i++) {
+      const a = (i * Math.PI) / 6
+      box(pod, m.gold, 0.0143 * Math.cos(a), top - 0.001, 0.0143 * Math.sin(a), 0.0027, 0.007, 0.0014).rotation.y =
+        Math.PI / 2 - a
+    }
+    const shaft = group(base, 0, top + 0.014, 0)
+    const disk = rotor(shaft, m.dark, 0.1016, 2, 0.016, index === 0 ? -1 : 1, 1, nose ? 0.52 : 0.31)
+    disk.hub.name = ['Left tractor', 'Right tractor', 'Tail lift'][index]
+    cylinder(disk.hub, m.steel, 0, 0.002, 0, 0.005, 0.01, 'y', 0.0032, 12)
+    spins.push(disk)
+    batch(pod)
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 5; i++)
+      box(body, m.dark, 0.052 * side, -0.006, 0.059 + i * 0.008, 0.003, 0.016, 0.004, 0.001).rotation.x = 0.38
+    const y = 0.022
+    const plan: WingPlan = {
+      root: -0.05,
+      span: 0.6,
+      chord: 0.206,
+      tip: 0.11 / 0.206,
+      sweep: 0.041,
+      rise: 0.004,
+      thickness: 0.102,
+      camber: 0.022,
+      hinge: 0.75,
+      wrap: true,
+    }
+    foil(body, paintwork, plan, side).position.y = y
+    const flap = panel(root, plan, side, y, 0.083, 0.35, paintwork)
+    const aileron = panel(root, plan, side, y, 0.354, 0.946, paintwork)
+    surfaces.push({ pivot: flap, control: 'flap', sign: 1 }, { pivot: aileron, control: 'z', sign: -side })
+    foil(body, m.accent, { ...plan, hinge: undefined }, side, 0.948, 1, 0.0003).position.y = y
+    ball(body, side < 0 ? m.port : m.starboard, side * 0.594, 0.027, 0.003, 0.006, 0.004, 0.012)
+    const x = side * 0.282
+    hull(body, m.carbon, [
+      [-0.147, 0.012, 0.014, 0.008],
+      [-0.126, 0.019, 0.018, 0.01],
+      [-0.017, 0.02, 0.018, 0.012],
+      [0.084, 0.011, 0.011, 0.014],
+      [0.106, 0.002, 0.002, 0.015],
+    ]).position.x = x
+    cylinder(body, m.steel, x, 0.011, -0.133, 0.009, 0.047, 'x')
+    const joint = group(root, x, 0.011, -0.133)
+    joint.name = side === -1 ? 'Tilt L' : 'Tilt R'
+    nacelles.push(joint)
+    motor(joint, nacelles.length - 1)
+    for (let n = 0; n < 3; n++)
+      box(body, m.rubber, x + side * 0.018, 0.012, -0.089 + n * 0.012, 0.003, 0.014, 0.005, 0.001)
+    box(body, m.accent, x, 0.012, -0.049, 0.042, 0.026, 0.012, 0.004)
+    const tail = group(root, 0, 0.007, 0.415)
+    tail.rotation.z = (side * 35 * Math.PI) / 180
+    const stab: WingPlan = {
+      root: 0,
+      span: 0.238,
+      chord: 0.13,
+      tip: 0.06 / 0.13,
+      sweep: 0.106,
+      rise: 0,
+      thickness: 0.12,
+      hinge: 0.69,
+    }
+    foil(tail, m.white, stab, side)
+    foil(tail, m.accent, stab, side, 0.77, 0.89, 0.00055)
+    foil(tail, m.carbon, stab, side, 0.9, 0.93, 0.00055)
+    const ruddervator = panel(tail, stab, side, 0, 0.06, 0.986, m.white)
+    ruddervator.name = 'Ruddervator'
+    surfaces.push({ pivot: ruddervator, control: 'x', sign: -1, rudderMix: side })
+    box(body, m.carbon, side * 0.026, -0.042, 0.012, 0.013, 0.019, 0.203, 0.004)
+    box(body, m.rubber, side * 0.026, -0.055, 0.014, 0.014, 0.012, 0.181, 0.004)
+    for (const z of [-0.058, 0.073]) cylinder(body, m.steel, side * 0.028, -0.061, z, 0.003, 0.002)
+    rod(body, m.carbon, [side * 0.035, 0.02, -0.068], [side * 0.046, 0.088, -0.038], 0.002)
+    box(body, m.dark, side * 0.031, 0.04, -0.096, 0.037, 0.01, 0.056, 0.003)
+    for (let i = 0; i < 6; i++) box(body, m.steel, side * 0.032, 0.046, -0.114 + i * 0.007, 0.022, 0.0018, 0.002)
+  }
+  cylinder(body, m.dark, 0, 0.008, 0.363, 0.019, 0.023)
+  motor(group(root, 0, 0.019, 0.363), 2)
   batch(body)
 }

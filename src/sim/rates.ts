@@ -6,7 +6,36 @@ import { save, saved } from './mission'
 export const rotationAxes = ['roll', 'pitch', 'yaw'] as const
 export type Rotation = (typeof rotationAxes)[number]
 export type RateAxis = { weight: number; stickExpo: number; center: number; max: number; expo: number }
-export type Tune = Record<Rotation, RateAxis> & { mid: number; throttleExpo: number }
+export type PitchCurve = [number, number, number, number, number]
+export type Tune = Record<Rotation, RateAxis> & { mid: number; throttleExpo: number; collective: PitchCurve }
+export const pitchLimit = 14
+export const curves: Record<'normal' | 'sport' | 'threeD', PitchCurve> = {
+  normal: [-6.5, -0.5, 5, 8.5, 12],
+  sport: [-8, -2.5, 3, 8, 12.5],
+  threeD: [-12.5, -6.25, 0, 6.25, 12.5],
+}
+export function collectiveAngle(x: number, points: PitchCurve) {
+  const t = clamp(x) * 4,
+    k = Math.min(3, Math.floor(t))
+  return points[k] + (points[k + 1] - points[k]) * (t - k)
+}
+// Curves need not be monotone. Of the crossings closest to the requested
+// collective use the nearest stick position, including flat segments.
+export function collectivePosition(angle: number, points: PitchCurve, previous = 0.5) {
+  let best = previous,
+    score = Infinity
+  for (let k = 0; k < 4; k++) {
+    const delta = points[k + 1] - points[k]
+    const f = delta ? clamp((angle - points[k]) / delta) : clamp(previous * 4 - k)
+    const x = (k + f) * 0.25
+    const cost = Math.abs(angle - collectiveAngle(x, points)) + 1e-5 * Math.abs(x - previous)
+    if (cost < score) {
+      best = x
+      score = cost
+    }
+  }
+  return best
+}
 export type Style = 'stock' | 'cinema' | 'freestyle' | 'race'
 export const rateLimit = 1450
 export type FlightMode = 'angle' | 'horizon' | 'acro'
@@ -41,12 +70,22 @@ export function preset(frame: Frame, style: Style = 'stock'): Tune {
     }
     return { weight, stickExpo, center, max, expo }
   }
-  return { roll: row('roll'), pitch: row('pitch'), yaw: row('yaw'), mid: 50, throttleExpo: 0 }
+  return {
+    roll: row('roll'),
+    pitch: row('pitch'),
+    yaw: row('yaw'),
+    mid: 50,
+    throttleExpo: 0,
+    collective: [...(frame.kind === 'heli' && frame.aerobatic ? curves.threeD : curves.normal)],
+  }
 }
 export function validTune(t: Tune) {
   const within = (v: number, min: number, max: number) => Number.isFinite(v) && v >= min && v <= max
   return (
     t &&
+    Array.isArray(t.collective) &&
+    t.collective.length === 5 &&
+    t.collective.every((v) => within(v, -pitchLimit, pitchLimit)) &&
     within(t.mid, 10, 90) &&
     within(t.throttleExpo, 0, 95) &&
     rotationAxes.every((k) => {
@@ -64,6 +103,7 @@ export function validTune(t: Tune) {
 }
 export function loadTune(f: Frame, legacy = 100) {
   const t = saved<Tune | null>('tune.' + f.id, null)
+  if (t && typeof t === 'object' && !t.collective) t.collective = preset(f).collective
   if (t && validTune(t)) return t
   const initial = preset(f)
   if (Number.isFinite(legacy)) for (const k of rotationAxes) initial[k].weight = clamp(legacy, 30, 150)
@@ -115,6 +155,12 @@ export function tuneSticks(s: Sticks, f: Frame, t: Tune): Sticks {
     yaw,
     throttle: angle && f.kind !== 'wing' ? s.throttle : throttleCurve(s.throttle, t),
   }
+  if (f.kind === 'heli') {
+    // The stick is collective on a governed heli, not an ESC command.
+    out.throttle = s.throttle
+    if (!s.assist) out.collective = collectiveAngle(s.throttle, t.collective) / pitchLimit
+  }
+  if (f.kind === 'wing' && f.tiltrotor) out.throttle = s.throttle
   if (f.kind !== 'wing') {
     out.rates = [actual(roll, t.roll), actual(pitch, t.pitch), actual(yaw, t.yaw)]
   }
