@@ -1,3 +1,5 @@
+import { turbojet } from './turbojet'
+import { helicopter } from './autorotation'
 import { tiltrotor } from './tiltrotor'
 import { Quaternion, Vector3 } from 'three'
 import { clamp, DEG, mix, smooth, track } from './math'
@@ -43,6 +45,9 @@ export class Dynamics {
   // Energy remaining and rotor speeds are normalized, power is in watts.
   energy = 1
   power = 0
+  mass: number
+  egt = 20
+  fuelFlow = 0
   thrust = 0
   rotor = 0
   alpha = 0
@@ -55,6 +60,7 @@ export class Dynamics {
   vertical = 0
   rho = SEA_LEVEL
   running = false
+  starting = false
   onGround = true
   clearance = 0
   load = 1
@@ -67,6 +73,7 @@ export class Dynamics {
 
   private readonly arms: { x: number; z: number } | undefined
   constructor(readonly f: Frame) {
+    this.mass = f.mass
     if (f.kind === 'quad') this.arms = motorArms(f)
   }
 
@@ -173,55 +180,20 @@ export class Dynamics {
   }
 
   heli(f: Heli, s: Sticks, dt: number) {
-    this.parasitic()
-    const assisted = this.rotorCommands(s)
-    const speed = Math.hypot(this.bodyAir.x, this.bodyAir.z)
-    const etl = 1 + 0.15 * smooth(1, 10, speed)
-    const ground = 1 + 0.16 * Math.exp(-this.clearance / (0.46 * f.span))
-    const descent = smooth(1.8, 5.3, -this.vertical) * (1 - smooth(4, 11, speed))
-    const limit = f.thrust * (this.rho / SEA_LEVEL) * ground * etl * (1 - 0.23 * descent)
-    const target = s.assist
-      ? clamp(assisted / limit)
-      : clamp(s.collective ?? (f.aerobatic ? (s.throttle * 2 - 1) * 0.9 : s.throttle * 1.55 - 0.55), -1, 1)
-    this.collective = track(this.collective, this.running ? target : 0, dt, f.aerobatic ? 0.029 : 0.054)
-    // Head-speed governor and collective share finite power. Loss of power
-    // leaves a coasting rotor and residual authority; no full autorotation model.
-    const rpm = this.running ? 1 - 0.067 * Math.max(0, Math.abs(this.collective) - 0.48) : 0
-    this.rotor = track(this.rotor, rpm, dt, this.running ? f.spool : f.spool * 1.85)
-    this.thrust = limit * this.rotor ** 2 * this.collective
-    const authority = this.rotor ** 2
-    const height = f.length * 0.18
-    const hub = limit * height * 0.68
-    const cyclicLimit = f.aerobatic ? 0.36 : 0.23
-    const pitch = clamp(this.torque.x / hub, -cyclicLimit, cyclicLimit)
-    const roll = clamp(-this.torque.z / hub, -cyclicLimit, cyclicLimit)
-    this.surfaces.x = track(this.surfaces.x, pitch, dt, f.cyclic)
-    this.surfaces.z = track(this.surfaces.z, roll, dt, f.cyclic)
-    const reaction = authority * f.mass * (0.24 + 0.53 * Math.abs(this.collective))
-    this.tail = track(this.tail, clamp(this.torque.y + reaction, -f.mass * 1.4, f.mass * 2.6), dt, 0.042)
-    this.torque.set(
-      hub * this.surfaces.x * authority,
-      this.tail * authority - reaction,
-      -hub * this.surfaces.z * authority,
-    )
-    this.force.x += this.thrust * this.surfaces.z
-    this.force.y += this.thrust * (1 - 0.5 * (this.surfaces.z ** 2 + this.surfaces.x ** 2))
-    this.force.z += this.thrust * this.surfaces.x
-    this.power = f.power * this.rotor ** 3 * (0.14 + 0.86 * Math.abs(this.collective) ** 1.52)
+    helicopter(this, f, s, dt)
   }
 
   fixed(f: Wing, s: Sticks, dt: number) {
+    if (f.engine === 'jet') return turbojet(this, f, s, dt)
     const v = this.bodyAir,
       om = this.omega,
       speed = v.length()
-    const jet = f.engine === 'jet',
-      prop = f.engine === 'prop'
-    const idle = jet ? 0.29 : 0
-    const target = this.running ? idle + (1 - idle) * s.throttle : 0
+    const prop = f.engine === 'prop'
+    const target = this.running ? s.throttle : 0
     this.rotor = track(this.rotor, target, dt, f.spool * (target < this.rotor ? 0.74 : 1))
-    const advance = clamp(1 - Math.max(0, -v.z) / (f.cruise * (prop ? 1.95 : jet ? 9 : 3.3)), 0.06, 1)
-    this.thrust = (f.thrust * this.rotor ** 2 * advance * (jet ? 1 : 0.9 + 0.1 * this.energy) * this.rho) / SEA_LEVEL
-    this.power = f.power * (jet ? 0.21 * this.rotor + 0.79 * this.rotor ** 2 : this.rotor ** 3)
+    const advance = clamp(1 - Math.max(0, -v.z) / (f.cruise * (prop ? 1.95 : 3.3)), 0.06, 1)
+    this.thrust = (f.thrust * this.rotor ** 2 * advance * (0.9 + 0.1 * this.energy) * this.rho) / SEA_LEVEL
+    this.power = f.power * this.rotor ** 3
     this.alpha = speed < 0.1 ? 0 : Math.atan2(-v.y, -v.z)
     this.beta = speed < 0.1 ? 0 : Math.asin(clamp(v.x / speed, -1, 1))
     const { cl, cd, separation } = polar(f, this.alpha, this.flap)
@@ -298,8 +270,9 @@ export class Dynamics {
     else if (f.kind === 'heli') this.heli(f, s, dt)
     else if (f.tiltrotor) tiltrotor(this, f, s, dt)
     else this.fixed(f, s, dt)
-    this.load = this.force.y / (G * f.mass)
-    this.energy = clamp(this.energy - (dt * (this.power + (f.cells ? 4 : 0))) / (3600 * f.capacity))
+    this.load = this.force.y / (G * this.mass)
+    if (f.kind !== 'wing' || f.engine !== 'jet')
+      this.energy = clamp(this.energy - (dt * (this.power + (f.cells ? 4 : 0))) / (3600 * f.capacity))
     this.integrateRates(dt)
   }
 

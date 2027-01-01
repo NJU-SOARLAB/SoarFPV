@@ -7,6 +7,7 @@ import { fleet, types, type Frame, wingspeed, spanLabel } from '../sim/fleet'
 import { places, type Locale } from '../world/terrain'
 import { modes, saved, scoreKey, fmtTime, type Solo, type RecordBook } from '../sim/mission'
 import { ROUND_RULES, MAX_PLAYERS } from '../net/protocol'
+import { configuredFrame, hasAirframeTune } from '../sim/airframe-tuning'
 import type { RoomState, Mode } from '../net/protocol'
 import {
   button,
@@ -34,7 +35,9 @@ export function header(page: Page, controls: Inputs) {
     .map(
       ([key, name]) => `<button data-do="${key}" ${key === page ? 'aria-current="page"' : ''}>${tr(name)}</button>`,
     )
-    .join('')}</nav>
+    .join(
+      '',
+    )}<button class="lab-nav" data-do="dynamics" aria-label="${tr('动力学试验台')}" title="${tr('动力学试验台')}">${icon('activity', 18)}<span>${tr('动力学试验台')}</span></button></nav>
   <div class="tools">
   <button class="device-btn" data-do="controls" title="${tr('控制器与标定')}">${icon('gamepad', 21)} <span>${controls.device === 'gamepad' ? tr('遥控器') : tr(devices[controls.device])}</span></button>
   ${button(prefs.muted ? 'mute' : 'volume', 'mute', prefs.muted ? tr('开启声音') : tr('静音'))}
@@ -46,13 +49,13 @@ export const modesList = ['free', 'school', 'trial', 'target'] as const
 const subtitle = (p: Locale) =>
   isEnglish() ? (p.indoor ? 'Indoor · 3″–5″' : p.dem ? 'USGS · 3DEP' : p.night ? 'Night flight' : 'Outdoor') : p.sub
 export function setupCards(f: Frame, p: Locale, online = false) {
-  return `<button class="setup vehicle" data-do="fleet"><span class="eyebrow">${tr('飞行器')}</span><b>${f.name}</b><small>${planeLabel(f)}</small>${img(f.id)}${icon('open', 16)}</button>
+  return `<button class="setup vehicle" data-do="fleet"><span class="eyebrow">${tr('飞行器')}${!online && hasAirframeTune(f) ? ` <em class="tune-flag">${tr('已调校')}</em>` : ''}</span><b>${f.name}</b><small>${planeLabel(f)}</small>${img(f.id)}${icon('open', 16)}</button>
     <button class="setup location" data-do="maps">${img(p.id)}<span class="eyebrow">${tr('飞行场地')}</span><b>${tr(p.name)}</b><small>${subtitle(p)}</small>${icon('open', 16)}</button>
-    ${online ? '' : `<button class="setup conditions" data-do="options"><span class="eyebrow">${tr('飞行设置')}</span><b>${prefs.assist ? tr('自稳') : flightMode(prefs, f) === 'horizon' ? 'HORIZON' : f.kind === 'quad' ? 'ACRO' : tr('手动')} · ${prefs.camera === 'fpv' ? 'FPV' : tr(views[prefs.camera])}</b><small>${prefs.mode === 'free' ? (prefs.air ? tr('空中起飞') : tr('冷启动')) : prefs.mode === 'school' ? tr('冷启动') : tr('空中起飞')}　${!p.indoor && prefs.wind ? prefs.wind + ' m/s' : tr('无风')}</small>${icon('open', 16)}</button>`}`
+    ${online ? '' : `<button class="setup conditions" data-do="options"><span class="eyebrow">${tr('飞行设置')}</span><b>${prefs.assist ? tr('自稳') : flightMode(prefs, f) === 'horizon' ? 'HORIZON' : f.kind === 'quad' ? 'ACRO' : tr('手动')} · ${prefs.camera === 'fpv' ? 'FPV' : tr(views[prefs.camera])}</b><small>${prefs.mode === 'free' ? (prefs.air ? tr('空中起飞') : tr('地面起飞')) : prefs.mode === 'school' ? tr('地面起飞') : tr('空中起飞')}　${!p.indoor && prefs.wind ? prefs.wind + ' m/s' : tr('无风')}</small>${icon('open', 16)}</button>`}`
 }
 export function home(f: Frame, p: Locale, controls: Inputs) {
   const mode = prefs.mode
-  const record = saved<RecordBook | null>(scoreKey(mode, p.id, f.id), null)
+  const record = saved<RecordBook | null>(scoreKey(mode, p.id, f.id, hasAirframeTune(f)), null)
   return `<div class="landing">
     <section class="hero">
       <div class="hero-copy">
@@ -83,7 +86,8 @@ export function home(f: Frame, p: Locale, controls: Inputs) {
 export function title(kicker: string, name: string, back = 'back') {
   return `<div class="section-title">${button('back', back, tr('返回'), 'back-btn')}<h1>${name}</h1><span class="eyebrow">${kicker}</span></div>`
 }
-export function hangar(f: Frame) {
+export function hangar(original: Frame) {
+  const f = configuredFrame(original)
   return `<section class="subpage hangar">
     ${title('HANGAR / ' + String(fleet.length).padStart(2, '0'), tr('选择飞行器'))}
     <div class="hangar-grid">
@@ -111,7 +115,7 @@ export function hangar(f: Frame) {
         </div>
       </div>
     </div>
-    <div class="bottom-action"><p>${tr(f.notes)}</p><button class="primary" data-do="select">${tr('选用')} ${tr(f.title)} ${icon('check', 19)}</button></div>
+    <div class="bottom-action"><p>${tr(f.notes)}</p><button class="secondary hangar-lab" data-do="dynamics">${icon('activity', 18)} ${tr('动力学试验台')}</button><button class="primary" data-do="select">${tr('选用')} ${tr(f.title)} ${icon('check', 19)}</button></div>
   </section>`
 }
 export function maps(p: Locale) {
@@ -142,7 +146,7 @@ export function settings(f: Frame, p: Locale, inGame = false) {
     ${choices<string>('flight', flightMode(prefs, f), f.kind === 'quad' ? { angle: tr('自稳'), horizon: 'Horizon', acro: 'Acro' } : { angle: tr('自稳'), acro: tr('手动') })}
     <button class="secondary wide tuning-link" data-do="tune">${icon('activity', 17)} ${tr('摇杆与角速度')}</button>
     ${f.kind === 'heli' ? `<button class="secondary wide tuning-link" data-do="pitchCurve">${icon('activity', 17)} ${tr('螺距曲线')}</button>` : ''}
-    ${!inGame && prefs.mode === 'free' ? toggle('air', tr('直接在空中开始'), prefs.air, tr('关闭时从地面完成冷启动')) : ''}
+    ${!inGame && prefs.mode === 'free' ? toggle('air', tr('直接在空中开始'), prefs.air, tr('关闭时从地面一键启动或手动通电')) : ''}
     <h3>${tr('FPV 镜头')}</h3>
     ${choices('sensor', prefs.sensor, { clean: '清晰', digital: '数字高清', analog: '模拟图传' })}
     ${f.id === 'aura3s' ? '' : f.id === 'omninxt' && prefs.rig ? '<p class="muted">' + tr('四角镜头采用 135° 鱼眼裁切。切回虚拟前视可自调镜头。') + '</p>' : slider('fisheye', tr('鱼眼强度'), prefs.fisheye, 0, 100, '%')}
@@ -190,7 +194,8 @@ export function manual(input: Inputs) {
   return `<div class="manual">
   <h3>${tr('首次起飞')}</h3>
   <p><kbd>${k('start')}</kbd> ${tr('一键启动')} · <kbd>${k('power')}</kbd> ${tr('手动通电')} · <kbd>${k('arm')}</kbd> ${tr('解锁 / 上锁')} · <kbd>${k('disarm')}</kbd> ${tr('立即上锁')}</p>
-  <p>${tr('启动期间油门保持最低，等到动力就绪。自稳模式下多旋翼松杆悬停，手动模式松杆保持当前油门。')}</p>
+  <p>${tr('油门到底即可一键启动。手动通电保留完整的冷启动。自稳多旋翼松杆悬停，手动模式松杆保持油门。')}</p>
+  <p>${tr('直升机空中上锁后仍可控总距。自稳时中杆下滑，近地提总距收尾，空中再次解锁可恢复动力。')}</p>
   <p><kbd>${k('angle')}</kbd> ${tr('自稳')} · <kbd>${k('horizon')}</kbd> Horizon · <kbd>${k('acro')}</kbd> Acro · <kbd>${k('assist')}</kbd> ${tr('自稳 / 手动')}</p>
   <p>${tr('Horizon 中杆回平，大杆可翻滚。Acro 松杆保持姿态，需反向打杆改平。两者都手动控制油门。')}</p>
   <h3>${tr('专用操纵')}</h3>
@@ -204,7 +209,7 @@ export function manual(input: Inputs) {
     ${key('Esc', tr('暂停 / 菜单'))}
   </div>
   <h3>${tr('手柄与触屏')}</h3>
-  <p>${tr('默认美国手。左杆控制油门和偏航，右杆控制俯仰和横滚。连接蓝牙或 USB 设备后，动一下摇杆或按键，在“控制器与标定”里选中设备。打开“按键与开关”，点“识别”后拨动开关。解锁时把油门拉到底，再把 ARM 从低位拨到高位。')}</p>
+  <p>${tr('连接 USB 或蓝牙遥控器，选择设备并标定。打开“按键与开关”，先记录 DISARM，拨到另一端记录 ARM。保存后在低油门从 DISARM 拨到 ARM。')}</p>
   <p>${tr('穿门时，黄绿色是当前门，青色是下一门。打靶和对战沿机头方向发射，准星会根据相机上仰角偏移。线上菜单不会暂停其他人的对局。')}</p>
   </div>`
 }

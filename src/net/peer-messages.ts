@@ -43,7 +43,7 @@ function player(value: unknown) {
     typeof p.crashed !== 'boolean'
   )
     return false
-  for (const field of ['gear', 'flap', 'separation', 'collective', 'load', 'power'])
+  for (const field of ['gear', 'flap', 'separation', 'collective', 'load', 'power', 'egt', 'fuelFlow'])
     if (p[field] !== undefined && !number(p[field])) return false
   if (p.nacelle !== undefined && (!number(p.nacelle) || p.nacelle < 0 || p.nacelle > 1)) return false
   if (p.cruise !== undefined && typeof p.cruise !== 'boolean') return false

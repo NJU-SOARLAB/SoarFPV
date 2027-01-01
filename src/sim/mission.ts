@@ -1,3 +1,4 @@
+import { frameById } from './fleet'
 import { Quaternion, Vector3 } from 'three'
 import { surfaceHeight, type Flight } from './flight'
 import { attitude } from './aero'
@@ -37,7 +38,7 @@ export function fmtTime(v: number) {
   const ticks = Math.max(0, Math.round(v * 100))
   return String(Math.floor(ticks / 6000)).padStart(2, '0') + ':' + ((ticks % 6000) / 100).toFixed(2).padStart(5, '0')
 }
-export const scoreKey = (mode: Solo, loc: string, frame: string) => {
+export const scoreKey = (mode: Solo, loc: string, frame: string, custom = false) => {
   // Don't race an old ghost at a different first gate height.
   const newFinal = frame === 'turbine' && ['field', 'islands', 'docks', 'metro'].includes(loc)
   const revision =
@@ -48,7 +49,7 @@ export const scoreKey = (mode: Solo, loc: string, frame: string) => {
         : ['field', 'garage', 'hangar'].includes(loc)
           ? 'result'
           : 'result.course2'
-  return [revision, mode, loc, frame].join('.')
+  return [revision, mode, loc, frame].join('.') + (custom ? '.custom' : '')
 }
 export type Task = {
   label: string
@@ -170,7 +171,8 @@ export class Mission {
     this.tasks = lesson(site)
     this.targets = targets(site)
     this.previous.copy(ship.pos)
-    this.key = scoreKey(mode, site.place.id, site.frame.id)
+    // Custom airframes race their own ghosts and leave stock best times intact.
+    this.key = scoreKey(mode, site.place.id, site.frame.id, site.frame !== frameById(site.frame.id))
     this.record = saved<RecordBook | null>(this.key, null)
     const gates = site.gates
     const length = gates.reduce((sum, g, i) => sum + g.center.distanceTo(gates[(i + 1) % gates.length].center), 0)

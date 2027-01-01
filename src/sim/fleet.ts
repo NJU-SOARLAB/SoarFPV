@@ -17,6 +17,7 @@ type Base = {
   inertia: [number, number, number]
   maxRPM: number
   power: number
+  /** Nominal battery Wh or usable fuel mL for a turbine. */
   capacity: number
   cells: number
   spool: number

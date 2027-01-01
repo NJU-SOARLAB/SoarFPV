@@ -1945,3 +1945,72 @@ summary {
     height: 29px;
   }
 }
+
+#dynamics {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  background: #0b1015;
+  overflow: auto;
+}
+.topbar nav button.lab-nav {
+  color: #d4fb72;
+  gap: 8px;
+}
+.hangar-lab {
+  flex: none;
+  gap: 9px;
+}
+.hangar .bottom-action {
+  gap: 12px;
+}
+.hangar .bottom-action p {
+  flex: 1;
+}
+.tune-flag {
+  color: var(--acid);
+  letter-spacing: 0;
+  font: 600 11px var(--mono);
+  white-space: nowrap;
+}
+@media (max-width: 1220px) {
+  .topbar nav {
+    gap: clamp(10px, 2vw, 24px);
+  }
+}
+@media (max-width: 920px) {
+  .topbar nav button.lab-nav span {
+    display: none;
+  }
+  .topbar nav button.lab-nav {
+    min-width: 30px;
+  }
+  .topbar nav {
+    gap: clamp(6px, 2vw, 16px);
+    padding-inline: 3px;
+  }
+}
+@media (max-width: 500px) {
+  .topbar nav,
+  :lang(en) .topbar nav {
+    gap: 6px;
+  }
+  .topbar nav button {
+    font-size: 12px;
+    padding-inline: 1px;
+  }
+  .topbar nav button.lab-nav {
+    min-width: 19px;
+  }
+  .hangar .bottom-action {
+    gap: 6px;
+  }
+}
+@media (max-width: 370px) {
+  .topbar .brand {
+    display: none;
+  }
+  .topbar {
+    padding-inline: 6px;
+  }
+}

@@ -81,7 +81,7 @@ export class Observer extends T.PerspectiveCamera {
           f.length * (f.id === 'trainer' ? 0.154 : f.engine === 'prop' ? 0.147 : 0.146),
           -f.length * (f.id === 'trainer' ? 0.223 : f.id === 'pattern' ? 0.249 : 0.248),
         )
-      else if (f.kind === 'heli') this.offset.set(0, 0.095 * f.length, -0.192 * f.length)
+      else if (f.kind === 'heli') this.offset.set(0, 0.04 * f.length, -0.355 * f.length)
       else this.offset.set(0, f.guarded ? 0.012 : 0.017, -f.length * 0.35)
       this.position.copy(pos).add(this.offset.applyQuaternion(q))
       this.quaternion.copy(q)

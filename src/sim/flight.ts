@@ -1,11 +1,12 @@
+import { coolJet, primeJet, startJet, JET_IDLE } from './turbojet'
 import { Euler, Quaternion, Vector3 } from 'three'
 import { attitude, Dynamics, G, SEA_LEVEL } from './aero'
 import { idleRotor, retractable, type Frame } from './fleet'
 import type { Pose, Ship, Sticks } from './arena'
-import { clamp, DEG, mix, track } from './math'
+import { clamp, DEG, track } from './math'
 
 export const STEP = 1 / 120
-export type Phase = 'off' | 'check' | 'ready' | 'start' | 'live' | 'cut' | 'crashed'
+export type Phase = 'off' | 'check' | 'ready' | 'start' | 'live' | 'hold' | 'cut' | 'crashed'
 export interface Airspace {
   height(x: number, z: number): number
   windAt(pos: Vector3, time: number, out: Vector3): void
@@ -43,6 +44,7 @@ export class Flight implements Ship {
   throttle = 0
   flown = false
   private automatic = false
+  private coldStart = false
   private gearTarget = 1
   get clearance() {
     return this.f.clearance * (0.48 + 0.52 * this.dyn.gear)
@@ -84,7 +86,11 @@ export class Flight implements Ship {
     } else {
       const angle = ((2 * f.mass * G) / (density * SEA_LEVEL * f.area * speed ** 2) - f.cl0) / f.slope
       this.q.multiply(level(0, angle))
-      d.rotor = f.engine === 'jet' ? 0.66 : 0.59
+      if (f.engine === 'jet') {
+        d.rho = SEA_LEVEL * density
+        d.bodyAir.copy(this.vel).applyQuaternion(this.inv.copy(this.q).invert())
+        primeJet(d, f, 0.53)
+      } else d.rotor = 0.59
       if (f.tiltrotor) {
         d.cruise = true
         d.nacelle = 1
@@ -113,6 +119,9 @@ export class Flight implements Ship {
       collective: this.f.kind === 'heli' ? this.dyn.collective : undefined,
       load: this.dyn.load,
       power: this.dyn.power,
+      ...(this.f.kind === 'wing' && this.f.engine === 'jet'
+        ? { egt: this.dyn.egt, fuelFlow: this.dyn.fuelFlow }
+        : {}),
       crashed: this.phase === 'crashed',
     }
   }
@@ -121,15 +130,19 @@ export class Flight implements Ship {
     this.elapsed = 0
     this.phase = p
     this.dyn.running = p === 'live'
+    this.dyn.starting = p === 'start'
     if (p === 'off') this.dyn.surfaces.setScalar(0)
   }
 
-  // One-button assisted and manual starts use exactly the same interlocks.
+  // Power is an explicit request for the full cold-start sequence. An
+  // ordinary ARM edge energises the controller on the same simulation tick.
   power(auto = false) {
     if (this.phase === 'crashed') return
     this.automatic = auto
-    if (this.phase === 'off') this.enter('check')
-    else if (!auto) this.enter('off')
+    if (this.phase === 'off') {
+      this.coldStart = true
+      this.enter('check')
+    } else if (!auto) this.enter('off')
   }
 
   get armPending() {
@@ -137,7 +150,33 @@ export class Flight implements Ship {
   }
   disarm() {
     this.automatic = false
-    if (this.phase === 'live' || this.phase === 'start') this.enter('ready')
+    if (this.phase !== 'live' && this.phase !== 'start') return
+    this.coldStart = false
+    this.enter(this.f.kind === 'heli' ? 'hold' : 'ready')
+  }
+  // In autorotation the pilot's left stick is collective, not a throttle
+  // request. Bailout re-engages the governor at the current head speed.
+  get autoRotating() {
+    return this.f.kind === 'heli' && (this.phase === 'hold' || this.phase === 'cut') && !this.dyn.onGround
+  }
+  quickArm(throttle: number) {
+    if (
+      !Number.isFinite(throttle) ||
+      throttle < 0 ||
+      throttle > 1 ||
+      (throttle > 0.04 && !this.autoRotating) ||
+      this.dyn.energy <= 0 ||
+      (this.phase !== 'off' && this.phase !== 'hold' && this.phase !== 'ready' && this.phase !== 'check')
+    )
+      return false
+    if (this.phase === 'check' || (this.phase === 'ready' && this.coldStart)) {
+      this.arm(throttle)
+      return true
+    }
+    this.automatic = this.coldStart = false
+    if (this.f.kind === 'wing' && this.f.engine === 'jet' && this.dyn.rotor <= JET_IDLE) primeJet(this.dyn, this.f)
+    this.enter('live')
+    return true
   }
   arm(throttle: number) {
     if (this.phase === 'off') {
@@ -149,8 +188,7 @@ export class Flight implements Ship {
       return
     }
     if (this.phase === 'live' || this.phase === 'start') {
-      this.enter('ready')
-      this.automatic = false
+      this.disarm()
     } else if (this.phase === 'ready' && throttle <= 0.04 && this.dyn.energy > 0) {
       this.automatic = false
       this.enter('start')
@@ -172,6 +210,8 @@ export class Flight implements Ship {
         if (jet) return t < 0.21 ? '起动电机' : t < 0.41 ? '点火确认' : t < 0.73 ? '涡轮加速' : '稳定怠速'
         if (f.kind === 'heli') return t < 0.22 ? '尾陀螺就绪' : '主旋翼缓启'
         return t < 0.5 ? '电调初始化' : '动力解锁'
+      case 'hold':
+        return this.dyn.onGround ? '电机已停' : '自旋下滑'
       case 'live':
         return f.kind === 'heli' ? '定速运行' : jet ? '涡轮运行' : '已解锁'
       case 'crashed':
@@ -204,9 +244,15 @@ export class Flight implements Ship {
     }
     const t = clamp(this.elapsed / f.startTime)
     if (f.kind === 'heli') d.rotor = t * t * (3 - 2 * t)
-    if (f.kind === 'wing' && f.engine === 'jet') d.rotor = t < 0.34 ? 0.19 * t : mix(0.0646, 0.29, (t - 0.34) / 0.66)
+    if (f.kind === 'wing' && f.engine === 'jet') {
+      if (t < 1) startJet(d, f, t, dt)
+      else primeJet(d, f)
+    }
     if (f.kind === 'quad') d.motors.fill((d.rotor = t * idleRotor(f)))
-    if (t >= 1) this.enter('live')
+    if (t >= 1) {
+      this.coldStart = false
+      this.enter('live')
+    }
   }
 
   crash(reason: string) {
@@ -282,14 +328,19 @@ export class Flight implements Ship {
       const rate = dt / (f.id === 'turbine' ? 2.1 : 1.42)
       d.gear += clamp(this.gearTarget - d.gear, -rate, rate)
     }
-    if (d.onGround && this.phase !== 'live' && this.vel.lengthSq() < 0.0001) {
+    if (d.energy <= 0 && this.phase !== 'cut') this.enter('cut')
+    // The one-way clutch isolates a stopped motor. Keep the head's
+    // angular momentum through touchdown, including the final coast.
+    const coasting = f.kind === 'heli' && d.rotor > 0.002 && this.phase !== 'start'
+    if (d.onGround && this.phase !== 'live' && !coasting && this.vel.lengthSq() < 0.0001) {
       if (this.phase !== 'start') {
-        d.rotor = track(d.rotor, 0, dt, f.spool)
+        if (f.kind === 'wing' && f.engine === 'jet') coolJet(d, f, dt)
+        else d.rotor = f.kind === 'heli' ? 0 : track(d.rotor, 0, dt, f.spool)
+        d.thrust = d.power = 0
         d.motors.fill(d.rotor)
       }
       return
     }
-    if (d.energy <= 0 && this.phase !== 'cut') this.enter('cut')
     const a = attitude(this.q)
     d.pitch = a.pitch
     d.roll = a.roll
@@ -308,7 +359,7 @@ export class Flight implements Ship {
     d.update(s, dt)
     d.rotate(this.q, dt)
     this.force.copy(d.force).applyQuaternion(this.q)
-    this.vel.addScaledVector(this.force, dt / f.mass)
+    this.vel.addScaledVector(this.force, dt / d.mass)
     this.vel.y -= G * dt
     this.old.copy(this.pos)
     this.pos.addScaledVector(this.vel, dt)

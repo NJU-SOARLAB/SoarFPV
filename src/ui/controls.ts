@@ -1,3 +1,4 @@
+import { ArmSwitch } from './arm-switch'
 import { assignKey, defaultKeys, keyActions, keyLabels, keyText, type KeyAction, type Command } from '../sim/keys'
 import { assignSource, SwitchLearn, switchLevel, type SwitchKind } from '../sim/switches'
 import type { Frame } from '../sim/fleet'
@@ -40,6 +41,7 @@ export class ControlsPanel {
   private keys = { ...defaultKeys }
   private keyCapture?: KeyAction
   private listen?: SwitchLearn
+  private readonly armSwitch = new ArmSwitch()
   private device: Device
   private gp: Gamepad | undefined
   private mapping: Mapping
@@ -47,6 +49,7 @@ export class ControlsPanel {
   private guide?: AxisGuide
   private beforeGuide?: Mapping
   private cancelSampling() {
+    this.armSwitch.cancel()
     if (this.beforeGuide) this.mapping = this.beforeGuide
     this.beforeGuide = this.guide = this.sampling = undefined
   }
@@ -95,7 +98,20 @@ export class ControlsPanel {
         this.redrawInPlace()
         return
       }
+      if (data.armMap && this.gp) {
+        this.listen = undefined
+        const sample = pads().find((g) => g.index === this.gp!.index && deviceKey(g) === deviceKey(this.gp!))
+        if (!sample) {
+          this.armSwitch.cancel()
+          this.redrawInPlace()
+          return
+        }
+        this.armSwitch.click(data.armMap, sample, this.mapping)
+        this.redrawInPlace()
+        return
+      }
       if (data.learn && this.gp) {
+        this.armSwitch.cancel()
         const k = data.learn as Command
         this.listen =
           this.listen?.key === k
@@ -151,7 +167,7 @@ export class ControlsPanel {
         this.draw()
       }
       if (target.dataset.pad === 'save') {
-        if (this.listen || this.keyCapture) {
+        if (this.listen || this.keyCapture || this.armSwitch.off) {
           notify(tr('请先完成或取消绑定'))
           return
         }
@@ -169,7 +185,7 @@ export class ControlsPanel {
             notify(tr('请先完成行程采样'))
             return
           }
-          const err = validate(this.mapping, gp.axes.length)
+          const err = validate(this.mapping, gp.axes.length, gp.buttons.length)
           if (err) {
             notify(tr(err))
             return
@@ -203,6 +219,8 @@ export class ControlsPanel {
         return
       }
       if (d.operation) {
+        this.armSwitch.cancel()
+        if (d.operation === 'arm' && input.value === 'press') delete m.armEnds
         m.operation[d.operation as Command] = input.value as SwitchKind
         this.redrawInPlace()
         return
@@ -231,6 +249,7 @@ export class ControlsPanel {
         }
       }
       if (d.btn) {
+        this.armSwitch.cancel()
         this.listen = undefined
         const k = d.btn as Command,
           v = input.value
@@ -264,6 +283,13 @@ export class ControlsPanel {
     dialog.scrollTop = top
   }
   captureKey(e: KeyboardEvent) {
+    if (e.code === 'Escape' && (this.armSwitch.off || this.listen)) {
+      e.preventDefault()
+      this.armSwitch.cancel()
+      this.listen = undefined
+      this.redrawInPlace()
+      return true
+    }
     if (!this.keyCapture) return false
     e.preventDefault()
     if (e.repeat) return true
@@ -280,7 +306,7 @@ export class ControlsPanel {
   private switches(gp: Gamepad) {
     const m = this.mapping
     const options = gp.axes.map((_, i) => i).filter((i) => !axes.some((a) => m.channels[a].axis === i))
-    return `<p class="binding-note">${tr('点击识别，再按按钮或拨动辅助开关。主摇杆轴不参与识别。')}</p>
+    return `${this.armSwitch.render(m)}<p class="binding-note">${tr('点击识别，再按按钮或拨动辅助开关。主摇杆轴不参与识别。')}</p>
     <p class="binding-note">${tr('两段模式为自稳 / 特技，三段中间为半自稳。锁定式 ARM 在拨回时上锁。')}</p>
     <div class="bind-list">${commands
       .map((k) => {
@@ -356,6 +382,7 @@ export class ControlsPanel {
                   ? this.switches(gp)
                   : `<label class="device-select">${tr('当前设备')}<select id="select-pad">${devicesNow.map((g) => `<option value="${g.index}" ${g.index === gp.index ? 'selected' : ''}>#${g.index + 1} · ${esc(g.id)}</option>`).join('')}</select></label>
        ${raw}
+       ${this.sampling ? '' : `<button data-panel="switches" class="arm-entry"><b>${icon('power', 16)} ${tr('电机两段开关')}</b><span>DISARM ⇄ ARM ${icon('arrow', 15)}</span></button>`}
        ${this.sampling ? '' : `<div class="cal-box guide-entry"><p>${tr('先将各杆回中，非回中油门拉到底。按提示拨杆，自动匹配轴号和方向。')}</p><button data-pad="identify" class="secondary">${icon('gamepad', 17)} ${tr('自动识别四轴')}</button></div>`}
        <div class="pad-binds">${axes
          .map((k) => {
@@ -401,6 +428,7 @@ export class ControlsPanel {
       return
     }
     if (this.section === 'switches') {
+      this.armSwitch.probe(this.root, gp, this.mapping)
       if (this.listen) {
         const found = this.listen.sample(gp)
         if (found) {

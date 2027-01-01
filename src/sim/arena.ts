@@ -38,6 +38,8 @@ export type Pose = {
   cruise?: boolean
   load?: number
   power?: number
+  egt?: number
+  fuelFlow?: number
   separation?: number
   crashed: boolean
 }

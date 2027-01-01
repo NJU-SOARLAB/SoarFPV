@@ -13,9 +13,9 @@ Some aircraft use public reference dimensions or coefficients estimated from fli
 
 ## 动力启动 · Start interlocks
 
-`off → check → ready → start → live` is the power sequence. Automatic and manual starts use the same sequence. At a throttle input above 4% the machine will not start. Raising the throttle during spool-up returns to ready. A power cut leaves momentum and residual modelled rotor inertia. Empty energy sets `cut`. An obstacle or a hard landing latches `crashed` until reset.
+**E**, **Enter** or a rising ARM switch edge makes a low-throttle aircraft live immediately. The engine and rotor models still take time to develop thrust. The turbine starts at hot idle. **B** selects the separate cold sequence `off → check → ready → start → live`. Throttle above 4% blocks arming and aborts cold spool-up. The exception is a helicopter already in autorotation, where the stick controls blade pitch and the governor can re-engage at the current head speed. Empty energy sets `cut`. An obstacle or hard landing latches `crashed` until reset. [Start and radio tests](../tests/arm.test.ts) cover both paths and measured switch detents.
 
-通电自检持续 1.2 秒。固定翼依次检查三个舵面，四轴模拟电调解锁和怠速，直升机模拟陀螺就绪和主旋翼缓启，涡喷用起动机、点火确认、加速和怠速四段时间曲线。斜坡和音效都是游戏近似。各机型的自检后等待时间取自 [机队参数](../src/sim/fleet.ts)。
+常规解锁立即生效。按 B 选择冷启动后，通电自检持续 1.2 秒。固定翼依次检查三个舵面，四轴模拟电调解锁和怠速，直升机模拟陀螺就绪和主旋翼缓启，涡喷用起动机、点火确认、加速和怠速四段时间曲线。斜坡和音效都是游戏近似。各机型的自检后等待时间取自 [机队参数](../src/sim/fleet.ts)。
 
 ## 多旋翼 · Quads
 
@@ -35,15 +35,33 @@ For the wing section, (q=ρ(V_y²+V_z²)/2). Lift and drag use (qSC_L) and (qSC_
 
 On the EDF and turbine the L key commands the landing gear. A weight-on-wheels interlock, reversible travel, extension-dependent clearance, drag, touchdown checks and two position-dependent sounds share one actuator state. Air starts have the gear stowed. In multiplayer the server owns travel and contact. There is no structural or hydraulic failure model.
 
+### STRIX T85
+
+The [turbojet model](../src/sim/turbojet.ts) maps commanded RPM to an ECU-limited spin-up and spin-down. Static thrust is nonlinear in RPM. Inlet momentum reduces net thrust as airspeed grows. The 1,480 mL tank contributes 1.184 kg at full fuel. The engine estimates exhaust gas temperature (EGT), shaft speed, net thrust and fuel flow. The full-power static target is 85 N at 325 mL/min. The engine is a fitted surrogate using [JetCat idle and temperature data](https://www.jetcat.de/de/productdetails/produkte/jetcat/produkte/RC%20ENGINES/Engines/p100_rx-bl), [Xicoy X85 specifications](https://www.xicoyturbines.com/X85kk.html) and the [K-85G bench review](https://www.bvmjets.com/images/KingTech/K85G-Review.pdf).
+
+The [wing solver](../src/sim/jet-wing.ts) evaluates local airflow, separation and reattachment lag, tail trim, speed-dependent control authority, flap effects and reduced induced drag near the surface. Compare the steady polar in the lab with [transient and approach tests](../tests/turbojet.test.ts). At sea level the simulated engine reaches 90% of an idle-to-full thrust change in about 2.38 s. A 60% to 100% step takes about 0.68 s. The same command change on descent can give different thrust because inlet speed, density and initial RPM differ.
+
+涡喷按实际燃油体积扣减质量。排气温度、转速、净推力和瞬时油耗来自同一动力状态。机翼采用分区气动力与动态分离模型。台架扫迎角读取稳态系数，飞行中的快速拉杆会经过分离与再附着过程。标称参数只用于模拟器。
+
 ### ZMO VTOL
 
 [倾转模型](../src/sim/tiltrotor.ts)在同一刚体上积分三副旋翼和机翼。垂起时两台前电机与尾部升力桨分担重力。切入固定翼时，前桨随舵机向前倾转，前向空速不足时限制倾转角。机翼逐步接管升力，尾桨减速停转。切回悬停时，控制器限制抬头角并在自稳状态下抑制地速。切换指令只改变目标，保留惯性、来流、姿态和当前舵机行程。
 
 The 1.65 kg model uses a 1.2 m span, 0.1896 m² reference area and a fitted attached-flow approximation of Cₗ = 0.27 + 4.5α (radians) and Cᴅ = 0.057 + 0.072 Cₗ² before flap and separation corrections. Tilt travels at up to 27.9°/s forward and 37.8°/s back. The in-game interlock requires 2.1 m of clearance for a forward transition. [Regression flights](../tests/special.test.ts) check the no-wind hover and 16.5 m/s cruise operating points, continuity through both transitions and landing after the lesson. A separate matrix covers sea level and 1,950 m in still air and five wind headings at 3, 6 and 10 m/s. Each run begins with the same cold start and ends with a return to hover on unobstructed, level terrain. The controller, motor mixer and power curve are simplified. These operating points are simulation targets.
 
+In **Rate**, neutral roll and pitch command zero body rate. At mid-stick the vertical thrust schedule follows local air density. During conversion a limited pitch-trim term assists the handoff while dynamic pressure shifts moment authority between the wing controls and rotors. Full conversion requires about 13 m/s forward equivalent airspeed. Strong pilot commands override the trim. Both end positions retain rate control. Keep room for deceleration after the reverse transition. The [Rate regression suite](../tests/rate-transition.test.ts) includes interrupted transitions, gusts, low altitude and intentional power loss. See [PX4 Acro](https://docs.px4.io/main/en/flight_modes_fw/acro) and [transition tuning](https://docs.px4.io/main/en/config_vtol/vtol_quad_configuration#transition-tuning) for the control concepts.
+
+角速度模式按动压调节舵面与桨的力矩分配，转换中临时配平，转换结束后保持手动角速度控制。垂起时中杆提供悬停推力，仍需手动调高。持续低油门、过大坡度或返悬前没有减速仍可能导致撞地。
+
 ## 直升机 · Helicopters
 
-The two F3C-style machines and the RIFT 580 use a head-speed governor with collective-dependent droop. Cyclic commands tilt the rotor thrust vector with first-order lag. The tail balances reaction torque and commands yaw. The model includes translational lift, ground effect and reduced lift in slow descending flight. Manual collective can command negative thrust. Endurance is integrated from approximate power in watts and energy in Wh, including an equivalent energy budget for the turbine.
+The two F3C-style machines and the RIFT 580 use a head-speed governor with collective-dependent droop. Cyclic commands tilt the rotor thrust vector with first-order lag. The tail balances reaction torque and commands yaw. The model includes translational lift, ground effect and reduced lift in slow descending flight. Manual collective can command negative thrust. Battery endurance follows electrical power and pack energy in Wh.
+
+[Autorotation](../src/sim/autorotation.ts) integrates rotor kinetic energy, ½Iω², from shaft work, axial flow through the tilted disk, induced power, blade profile losses and bearing friction. The freewheel isolates a stopped motor. Collective, cyclic and tail control remain active with speed-dependent authority. Forward speed and a flare can exchange kinetic energy with the rotor. Blade mass is estimated as 8.5% of takeoff mass for the pair. This is a lumped model with estimated inertia and losses. See the FAA Helicopter Flying Handbook on [rotor aerodynamics](https://www.faa.gov/sites/faa.gov/files/regulations_policies/handbooks_manuals/aviation/helicopter_flying_handbook/hfh_ch02.pdf#page=25) and [autorotation](https://www.faa.gov/sites/faa.gov/files/regulations_policies/handbooks_manuals/aviation/helicopter_flying_handbook/hfh_ch11.pdf#page=3).
+
+To replay the [simulated descent](../tests/autorotation.test.ts), begin at 40 m above a flat surface in still sea-level air. In Assist press **K** at a hover. Leave the collective centered, then hold **W** from about 5 m on the ZEN 550 and RIFT 580 or 6 m on the ZEN 700. The on-screen cue is an estimate. Manual, high-density-altitude and fast approaches need different timing. The simulation does not move the aircraft to the ground or cap sink speed.
+
+停机后主桨保留动能，下降气流可以继续驱动旋翼。总距、周期变距与尾桨仍受转速限制。提总距过早可能提前耗尽转速，太晚会重着陆。提示仅供游戏内练习，真实飞机的惯量和控制器未经标定。
 
 手动模式根据杆量的 0%、25%、50%、75%、100% 五个节点，对螺距角分段线性插值。每个节点在 ±14° 内可独立设置。RIFT 580 默认采用 ±12.5° 对称曲线，ZEN 默认常规曲线。自稳时飞控接管总距，键盘切回手动时反查最接近当前输出的杆位。实体发射机保持物理杆位。桨夹角、旋翼载荷、声音和联机姿态共用计算后的总距。
 
@@ -55,7 +73,7 @@ The two F3C-style machines and the RIFT 580 use a head-speed governor with colle
 
 The FPV camera uses the aircraft attitude and a configurable mount tilt. The chase camera filters yaw, pitch and bank separately and shortens its boom near obstructions. The ground pilot tracks by apparent size. The OSD draws airspeed, altitude above the surface, attitude, heading, RPM, load or AoA, vertical speed, course direction and energy from the current simulation.
 
-青色圆标指向飞机的地面参考速度方向。水平地速 GS 与空速 AS 在有风时可以不同。俯仰梯按镜头视场投影，倒飞和大仰角时仍沿真实地平线方向。电池开路电压由剩余能量的经验曲线估计，再按等效串联电阻和当前功率解出负载电压。该表为游戏内估算，不适用于真实电池。
+青色翼形标记指向所选地速或空速矢量。水平地速 GS 与空速 AS 在有风时可以不同。俯仰梯按镜头视场投影，倒飞和大仰角时仍沿真实地平线方向。电池开路电压由剩余能量的经验曲线估计，再按等效串联电阻和当前功率解出负载电压。该表为游戏内估算，不适用于真实电池。
 
 The cyan flight path marker projects the selected velocity ray through the active camera. The [pixel test](performance.md#边缘稳定性--edge-stability) verifies the optical path with the actual scene and upscaler. GS uses world velocity. AS subtracts local wind. The marker hides below 0.6 m/s, uses an edge guide outside the field of view and flags rearward rays. See [projection tests](../tests/instruments.test.ts). Battery readings solve P = I (Vₒ꜀ − IR) with an illustrative open-circuit voltage curve and a pack-size resistance estimate. They do not feed back into the energy integrator. See [telemetry](../src/sim/telemetry.ts) and [instrument tests](../tests/telemetry.test.ts).
 

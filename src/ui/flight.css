@@ -662,6 +662,9 @@ body:has(#flight-note:not(:empty)) > #toast {
   }
   #flight:has(.hover-target):has(#virtual:not([hidden]) [data-hold='brake']:not([hidden])) #startup {
     left: calc(50% - 31px);
+    max-width: min(224px, calc(100vw - 336px));
+    padding-inline: 8px;
+    white-space: normal;
   }
   #flight:has(.hover-target):has(#startup:not([hidden])) #virtual [data-hold='brake'] {
     right: calc(50% - 143px);
@@ -673,4 +676,29 @@ body:has(#flight-note:not(:empty)) > #toast {
     top: 47%;
     transform: translate(-50%, -50%);
   }
+}
+
+#mechanics [data-autorotation] {
+  border-radius: 7px;
+  padding: 7px 10px;
+  font: 700 13px var(--mono);
+  color: #ffdc92;
+  background: #0c141cef;
+  white-space: nowrap;
+}
+#mechanics [data-autorotation='flare'] {
+  color: #241500;
+  background: #ffca66;
+}
+.flight-info [data-arm-position] {
+  font: 600 12px var(--mono);
+  color: #bae5ff;
+}
+.flight-info [data-arm-position='on'],
+.radio-ready b {
+  color: var(--acid);
+}
+.radio-ready {
+  font: 600 14px var(--mono);
+  padding: 8px;
 }

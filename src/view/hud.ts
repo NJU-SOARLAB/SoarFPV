@@ -611,8 +611,8 @@ export class Instruments {
             this.txt(pack.voltage.toFixed(1) + ' V', right, base - 57, 14, white, 'right')
             this.txt(pack.current.toFixed(1) + ' A', right - 117, base - 57, 14, white, 'right')
           } else {
-            this.txt((d.power / 1000).toFixed(1) + ' kW', right, base - 57, 14, white, 'right')
-            this.txt('N1 ' + Math.round(d.rotor * 100) + '%', right - 117, base - 57, 14, white, 'right')
+            this.txt(Math.round(d.fuelFlow) + ' mL/min', right, base - 57, 14, white, 'right')
+            this.txt('EGT ' + Math.round(d.egt) + '°C', right - 117, base - 57, 14, white, 'right')
           }
           this.txt(fmtTime(s.seconds), right - 117, base - 32, 15, white, 'right')
           this.txt(

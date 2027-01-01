@@ -58,7 +58,7 @@ export function progress(a: Flight, controls: Inputs) {
   const f = a.f
   const low = a.throttle <= 0.04
   const keys = controls.device === 'keyboard'
-  if (a.phase === 'crashed' || a.phase === 'cut') return ''
+  if (a.phase === 'crashed' || a.phase === 'cut' || a.autoRotating) return ''
   if (a.phase === 'live') {
     // A low indoor hover is already airborne. Keep the half-metre
     // threshold for mission scoring independent from the takeoff tip.
@@ -78,35 +78,47 @@ export function progress(a: Flight, controls: Inputs) {
     return `<div class="power-line">${icon('ok', 17)} ${tr(a.status())}　·　${tip}</div>`
   }
   const hint = (key: 'start' | 'power' | 'arm') => (controls.device === 'touch' ? '' : ' ' + esc(controls.hint(key)))
+  const physical = controls.armPosition
   const off = a.phase === 'off',
-    wait = a.phase === 'ready' && low
+    wait = (a.phase === 'ready' || a.phase === 'hold') && low
   const ratio = clamp(a.elapsed / (a.phase === 'check' ? 1.2 : f.startTime))
   return `<div class="power-line">${icon('power', 17)}<strong>${tr(a.status())}</strong> · ${a.f.name}</div>
   ${
-    off
-      ? `<div class="boot-action"><button class="primary" data-do="start">${tr('一键启动')}${hint('start')}</button><button class="secondary" data-do="power">${tr('手动通电')}${hint('power')}</button></div>`
-      : wait
-        ? `<button class="primary" data-do="arm">${tr('解锁动力')}${hint('arm')}</button>`
-        : a.phase === 'ready'
-          ? ''
-          : `<progress max="100" value="${Math.round(ratio * 100)}"></progress>`
+    physical !== undefined && (off || a.phase === 'ready' || a.phase === 'hold')
+      ? `<div class="radio-ready">${esc(controls.hint('arm'))}　<b>${physical ? 'ARM' : 'DISARM'}</b></div>`
+      : off
+        ? `<div class="boot-action"><button class="primary" data-do="start">${tr('一键启动')}${hint('start')}</button><button class="secondary" data-do="power">${tr('手动通电')}${hint('power')}</button></div>`
+        : wait
+          ? `<button class="primary" data-do="arm">${tr('解锁动力')}${hint('arm')}</button>`
+          : a.phase === 'ready' || a.phase === 'hold'
+            ? ''
+            : `<progress max="100" value="${Math.round(ratio * 100)}"></progress>`
   }
-  <p>${!low ? tr('请保持油门最低') + (keys ? ' · ' + controls.hint('zero') + ' ' + tr('油门归零') : tr('，左杆拉到底')) : off ? tr('通电自检 → 低油门解锁 → ') + (f.kind === 'wing' && f.engine === 'jet' ? tr('点火与怠速') : tr('动力就绪')) : wait ? tr('自检通过，确认油门保持最低') : tr('启动中，保持油门最低')}</p>`
+  <p>${!low ? tr('请保持油门最低') + (keys ? ' · ' + controls.hint('zero') + ' ' + tr('油门归零') : tr('，左杆拉到底')) : physical !== undefined && (off || wait) ? (physical ? tr('将开关拨回 DISARM，再拨到 ARM') : tr('油门最低，拨到 ARM 即可启动')) : off ? (keys ? esc(controls.hint('arm')) + ' · ' : '') + tr('立即启动，手动通电可体验完整自检') : wait ? tr('保持低油门，解锁即可启动') : tr('启动中，保持油门最低')}</p>`
 }
 export function instrumentText(a: Flight, control: Inputs, mission?: Mission, net?: ArenaClient) {
   const state = net?.state,
     me = net?.me
   const mode = flightMode(control.stick, a.f)
   const label =
-    mode === 'angle' ? tr('自稳') : mode === 'horizon' ? 'HORIZON' : a.f.kind === 'quad' ? 'ACRO' : tr('手动')
+    mode === 'angle'
+      ? tr('自稳')
+      : mode === 'horizon'
+        ? 'HORIZON'
+        : a.f.kind === 'quad'
+          ? 'ACRO'
+          : a.f.kind === 'wing' && a.f.tiltrotor
+            ? tr('角速度模式')
+            : tr('手动')
+  const position = control.armPosition
   const armed = a.phase === 'live' || a.phase === 'start' || a.armPending
   const hint = (k: Parameters<Inputs['hint']>[0]) =>
     control.device === 'touch' ? '' : '<kbd>' + esc(control.hint(k)) + '</kbd>'
   put(
     '.flight-info',
-    `<span>${a.f.name}</span><button data-do="assist" data-flight-mode="${mode}" title="${tr('切换飞行模式')}"><b>${label}</b>${hint('assist')}</button>${state ? '' : `<button data-do="arm" data-armed="${armed}" data-airborne="${!a.dyn.onGround}" title="${tr('解锁 / 上锁')}"><i></i>${armed ? tr('上锁') : tr('解锁')}${hint('arm')}</button>`}`,
+    `<span>${a.f.name}</span><button data-do="assist" data-flight-mode="${mode}" title="${tr('切换飞行模式')}"><b>${label}</b>${hint('assist')}</button>${state ? '' : `<button data-do="arm" data-armed="${armed}" data-airborne="${!a.dyn.onGround}" title="${tr('解锁 / 上锁')}"><i></i>${position === undefined ? (a.autoRotating ? tr('恢复动力') : armed ? tr('上锁') : tr('解锁')) : `<em data-arm-position="${position ? 'on' : 'off'}">${position ? 'ARM' : 'DISARM'}</em>${armed === position ? '' : ' · ' + (armed ? tr('已解锁') : tr('动力已上锁'))}`}${hint('arm')}</button>`}`,
   )
-  const manual = a.f.kind === 'quad' ? 'Acro' : tr('手动')
+  const manual = a.f.kind === 'quad' ? 'Acro' : a.f.kind === 'wing' && a.f.tiltrotor ? tr('角速度模式') : tr('手动')
   put(
     '#pilot-keys',
     `<button data-do="angle" aria-pressed="${mode === 'angle'}">${hint('angle')}${tr('自稳')}</button>${a.f.kind === 'quad' ? `<button data-do="horizon" aria-pressed="${mode === 'horizon'}">${hint('horizon')}Horizon</button>` : ''}<button data-do="acro" aria-pressed="${mode === 'acro'}">${hint('acro')}${manual}</button>
@@ -137,7 +149,13 @@ export function instrumentText(a: Flight, control: Inputs, mission?: Mission, ne
       mechanics += `<button data-do="gear" data-motion="${gear > 0 && gear < 1}">${tr('起落架')} · ${status} ${hint('gear')}</button>`
   } else if (f.kind === 'heli') {
     const pitch = a.dyn.collective * pitchLimit
-    mechanics = `<button data-do="pitchCurve" title="${tr('螺距曲线')}">${icon('activity', 15)} ${tr('总距')} ${pitch > 0 ? '+' : ''}${pitch.toFixed(1)}° · ${control.stick.assist ? tr('自动') : tr('曲线')}</button>`
+    if (a.autoRotating || (a.phase === 'hold' && a.dyn.rotor > 0.02)) {
+      const cue = ((f.id === 'zen700' ? 6 : 5) * 1.225) / Math.max(0.7, a.dyn.rho)
+      const flare = a.autoRotating && control.stick.assist && a.vel.y < -1.5 && a.agl < cue
+      const status = a.autoRotating ? (flare ? tr('提总距') : tr('自旋下滑')) : tr('旋翼滑转')
+      mechanics += `<strong data-autorotation="${flare ? 'flare' : 'coast'}">${status} · ${Math.round(a.dyn.rotor * f.maxRPM)} rpm</strong>`
+    }
+    mechanics += `<button data-do="pitchCurve" title="${tr('螺距曲线')}">${icon('activity', 15)} ${tr('总距')} ${pitch > 0 ? '+' : ''}${pitch.toFixed(1)}° · ${control.stick.assist ? tr('自动') : tr('曲线')}</button>`
   } else if (f.cameraRig === 'gimbal') {
     mechanics = `<button data-do="gimbalDown" title="${tr('云台下俯')}">↓ ${hint('gimbalDown')}</button>
       <button data-do="sensor">${tr('云台')} ${prefs.tilt ?? f.tilt}° · ${prefs.rig === 1 ? 3 : 1}× ${hint('sensor')}</button>

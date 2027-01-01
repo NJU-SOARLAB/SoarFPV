@@ -1,5 +1,5 @@
 import { commands, isCommand, keyFor, keyText, loadKeys, type KeyAction, type Action, type Command } from './keys'
-import { SwitchBank, sourceLabel, type Switches } from './switches'
+import { SwitchBank, sourceLabel, validArm, type Switches } from './switches'
 import type { FlightMode } from './rates'
 export { commands, buttonLabel, type Action } from './keys'
 import { clamp, track } from './math'
@@ -78,16 +78,17 @@ export function loadProfile(gp: Gamepad): Mapping {
     m.operation ??= {}
     for (const key of commands)
       if (m.buttons[key] === undefined || m.buttons[key] >= gp.buttons.length) m.buttons[key] = -1
-    if (validate(m, gp.axes.length) === '') return m
+    if (validate(m, gp.axes.length, gp.buttons.length) === '') return m
   } catch {
     /* Incomplete saved profile. */
   }
   return defaultMap(gp.buttons.length)
 }
 export function storeProfile(gp: Gamepad, m: Mapping) {
-  return !validate(m, gp.axes.length) && save('pad.' + deviceKey(gp), m)
+  return !validate(m, gp.axes.length, gp.buttons.length) && save('pad.' + deviceKey(gp), m)
 }
-export function validate(m: Mapping, count: number) {
+export function validate(m: Mapping, count: number, buttons = Infinity) {
+  if (!validArm(m, buttons)) return '请重新记录两段开关'
   const channels = axes.map((k) => m.channels[k])
   if (new Set(channels.map((c) => c.axis)).size !== 4) return '四个通道需要分配不同的轴'
   for (const key of axes) {
@@ -125,7 +126,7 @@ export function validate(m: Mapping, count: number) {
       taken.add(aux.axis)
     }
     const code = m.buttons[key]
-    if (!Number.isInteger(code) || code < -1) return '请检查按键分配'
+    if (!Number.isInteger(code) || code < -1 || code >= buttons) return '请检查按键分配'
     if (code === -1) continue
     if (used.has(code)) return '同一个按键只能分配给一个操作'
     used.add(code)
@@ -182,6 +183,14 @@ export class Inputs {
   readonly keys = new Set<KeyAction>()
   hint(k: KeyAction) {
     return (this.device === 'gamepad' && isCommand(k) && sourceLabel(this.mapping, k)) || keyText(this.keymap[k])
+  }
+  get armPosition() {
+    return this.device === 'gamepad' &&
+      this.gp &&
+      this.mapping.operation.arm === 'latch' &&
+      (this.mapping.buttons.arm >= 0 || this.mapping.aux.arm)
+      ? this.bank.held('arm')
+      : undefined
   }
   armThrottle() {
     if (this.device === 'gamepad') return this.gp ? readSticks(this.gp, this.mapping).throttle : 1
@@ -298,6 +307,7 @@ export class Inputs {
   read(dt: number, frame: Frame, phase: Phase, onGround: boolean) {
     const s = this.stick,
       gp = this.gp
+    const flying = phase === 'live' || (frame.kind === 'heli' && (phase === 'hold' || phase === 'cut') && !onGround)
     const rotor = frame.kind !== 'wing' || (frame.tiltrotor && !s.cruise)
     const k = (code: KeyAction) => Number(this.keys.has(code))
     const btn = (id: Command) => this.device === 'gamepad' && this.bank.held(id)
@@ -307,7 +317,7 @@ export class Inputs {
     if (this.device === 'gamepad' && !gp) {
       // Never repeat a last-known full-throttle or full-deflection packet.
       this.firing = false
-      return Object.assign(s, phase === 'live' && !onGround ? neutral(frame) : cold(), {
+      return Object.assign(s, flying && !onGround ? neutral(frame) : cold(), {
         brake: false,
         flaps: false,
       })
@@ -324,7 +334,7 @@ export class Inputs {
       s.yaw = track(s.yaw, gain * (k('rightYaw') - k('leftYaw')), dt, 0.105)
       s.roll = track(s.roll, gain * (k('right') - k('left')), dt, s.assist ? 0.13 : 0.075)
       s.pitch = track(s.pitch, gain * (k('back') - k('forward')), dt, s.assist ? 0.13 : 0.075)
-      if (phase === 'live' && rotor && s.assist) {
+      if (flying && rotor && s.assist) {
         if (k('more')) this.hover = true
         if (onGround && k('less')) this.hover = false
         const strength = k('full') ? 0.46 : 0.226

@@ -333,7 +333,10 @@ export class EngineSound {
                 : [0.045, 0.014, 0.018, 0.021, 0.018, 0.013, 0.009, 0.011][i]
       set(osc.frequency, clamp(hz, 12, 8200))
       const amplitude = q || tilt ? clamp(turn / Math.max(0.04, s.rotor), 0, 1.63) : 1
-      set(source.gain, gain * level * amplitude)
+      // The unpowered head still makes blade passage and collective-dependent
+      // slap. Drop the two high drive harmonics as the clutch freewheels.
+      const drive = rotor && i >= 6 && s.phase !== 'live' && s.phase !== 'start'
+      set(source.gain, drive ? 0 : gain * level * amplitude)
     })
     set(this.airLoss.frequency, Math.max(1440, 18400 / (1 + 0.031 * s.distance)))
     set(this.dirtyAir.frequency, 4.7 + 13 * s.rotor)

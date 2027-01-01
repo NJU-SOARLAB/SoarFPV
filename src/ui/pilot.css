@@ -544,3 +544,107 @@ dialog button[data-pad='save'] {
     grid-template-columns: 78px minmax(42px, 1fr) 78px;
   }
 }
+
+.arm-entry,
+.arm-switch {
+  margin: 13px 0;
+  color: #dce4ec;
+  padding: 14px;
+  border: 1px solid #c9e3ee38;
+  border-radius: 10px;
+  background: linear-gradient(115deg, #182730, #0d151b);
+}
+.arm-entry,
+.arm-entry > *,
+.arm-switch header,
+.arm-switch header b,
+.arm-gates span,
+.arm-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.arm-entry,
+.arm-switch header {
+  width: 100%;
+  font-size: 15px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.arm-entry span,
+.arm-switch output {
+  color: var(--acid);
+  font: 600 13px var(--mono);
+}
+.arm-entry:hover,
+.arm-entry:focus-visible {
+  border-color: var(--acid);
+}
+.arm-gates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin: 13px 0 8px;
+  color: #8fa3b3;
+}
+.arm-gates span {
+  font-size: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid #b4cfde24;
+  background: #050e1685;
+}
+.arm-gates strong {
+  font: 700 14px var(--mono);
+}
+.arm-gates small {
+  margin-left: auto;
+  font: 500 12px var(--mono);
+}
+.arm-gates i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.4;
+}
+.arm-gates[data-level='off'] span:first-child {
+  color: #a0deff;
+  background: #2f566445;
+  border-color: #74cada9c;
+}
+.arm-gates[data-level='on'] span:last-child {
+  color: var(--acid);
+  background: #415d1433;
+  border-color: #caec4c99;
+}
+.arm-gates[data-level='off'] span:first-child i,
+.arm-gates[data-level='on'] span:last-child i {
+  box-shadow: 0 0 9px currentColor;
+  opacity: 1;
+}
+.arm-buttons {
+  margin-top: 11px;
+  flex-wrap: wrap;
+}
+.arm-buttons .secondary {
+  min-height: 36px;
+  font-size: 13px;
+}
+@media (max-width: 490px) {
+  .arm-entry,
+  .arm-switch {
+    padding: 10px;
+  }
+  .arm-gates span {
+    gap: 5px;
+    padding: 8px;
+  }
+  .arm-gates small {
+    flex-basis: 100%;
+  }
+  .arm-switch header {
+    font-size: 14px;
+  }
+}

@@ -2,7 +2,7 @@
 
 **[Fly SoarFPV on the SOARLAB website](https://www.soar-lab.org/SoarFPV/)** · Requires WebGPU · No installation
 
-English · [简体中文](README.zh-CN.md)　|　[GPL-3.0-only](LICENSE)　|　[Flight model](docs/flight-model.md)　|　[Performance](docs/performance.md)　|　[Asset credits](docs/assets.md)
+English · [简体中文](README.zh-CN.md)　|　[GPL-3.0-only](LICENSE)　|　[Flight model](docs/flight-model.md)　|　[Dynamics Lab](docs/dynamics.md)　|　[Performance](docs/performance.md)　|　[Asset credits](docs/assets.md)
 
 ![Concept illustration for SoarFPV](public/art/cover.webp)
 
@@ -29,7 +29,7 @@ npm ci
 npm run dev
 ```
 
-Open the [flight lobby](http://127.0.0.1:8787/soarfpv/). Choose **MICA 3**, **Hangar Zero** and the guided practice mode. At zero throttle press Enter. Wait for the armed indication, then hold W to climb. In assist mode releasing W eases into a hover. Tap ↑ to pitch forward. Press C to follow the aircraft from behind and P to pause.
+Open the [flight lobby](http://127.0.0.1:8787/soarfpv/). Choose **MICA 3**, **Hangar Zero** and the guided practice mode. At zero throttle press **E** or **Enter** for immediate arming, then hold **W** to climb. In assist mode releasing W eases into a hover. Tap ↑ to pitch forward. Press C to follow the aircraft from behind and P to pause.
 
 The interface follows the browser language by default. Chinese locales use Simplified Chinese and other locales use English. Select System, 简体中文 or English in the flight settings. The browser remembers the selection and you can change it without leaving a flight.
 
@@ -77,7 +77,7 @@ All eight cards use in-engine renders. Both indoor sites accept MICA 3, OmniNxt 
 
 | Input | Action |
 | --- | --- |
-| Enter / B / E / K | Auto start / power / arm toggle / disarm |
+| Enter / B / E / K | Instant start / optional cold start / arm or disarm / motor cut |
 | 1 / 2 / 3 | Angle / Horizon (quads) / Acro or manual |
 | W, S / 0, 5 | Increase or decrease throttle or collective / zero or centre |
 | A, D / ←, → | Yaw left or right / roll left or right |
@@ -97,7 +97,7 @@ Pair Bluetooth devices with the operating system or connect a USB controller. A 
 1. Pick the device. Disable spring return for a non-centring radio and lower its throttle. Centre all other axes.
 2. Choose **Detect axes**. Raise throttle, yaw right, pull pitch back and roll right in turn. Hold each movement briefly and return to the starting position when prompted. For manual mapping, choose the axes and polarity and click **Capture center**.
 3. Sweep both sticks to their limits, finish calibration and check the live values. Assign buttons, then save the profile. Cancelling detection leaves the original mapping intact.
-4. Keep the throttle low through arming and spool-up. Disconnecting pauses solo flight and neutralizes online inputs. Another identical radio on a different port cannot take over mid-flight. Select your device again if its index changes on reconnection.
+4. Arm at idle. For a full cold start press **B**, wait for self-test and arm with **E**. Keep the throttle low throughout that sequence. Disconnecting pauses solo flight and neutralizes online inputs. Another identical radio on a different port cannot take over mid-flight. Select your device again if its index changes on reconnection.
 
 Radio calibration starts with zero deadband and zero expo. With a non-centering throttle the input stage uses only endpoints, centers and axis reversal. Spring gamepads can opt into trim. Per-aircraft curves are separate.
 
@@ -107,15 +107,29 @@ Training shows range, horizontal error and signed vertical error. A plumb line m
 
 - **AURA 3S** brakes when you release the sticks in Assist. Press **Z** to use the onboard camera and **[** or **]** to tilt from −90° to +45°. On **OmniNxt**, **Z** cycles through virtual front, front right, rear right, rear left and front left. Press **C** for chase.
 - **RIFT 580 / ZEN** each remember five collective pitch points. Open **Flight settings → Pitch curve**, then drag or type angles. Assist commands a climb rate. Press **3** for manual collective. The 580 starts with a symmetric curve and zero pitch at center. Use negative pitch when inverted. **1** returns to Assist.
-- **ZMO** has a four-step lesson at Green Valley. Press **Enter** for a cold start, climb to 12 m with **W** and release to hold. When prompted press **T**. The two forward nacelles tilt from 0° to 90°. Press **T** again with room to slow down, then **S** to descend. A two-position AUX switch can bind to **VTOL / fixed wing**. Forward transition is locked on the pad and below 2.1 m. Air starts use cruise.
+- **ZMO** has a four-step lesson at Green Valley. Press **Enter** to arm, climb to 12 m with **W** and release to hold. When prompted press **T**. The two forward nacelles tilt from 0° to 90°. Press **T** again with room to slow down, then **S** to descend. A two-position AUX switch can bind to **VTOL / fixed wing**. Forward transition is locked on the pad and below 2.1 m. Air starts use cruise.
+
+### Dynamics Lab
+
+![RIFT 580 collective, thrust and head speed on the live bench](docs/images/collective.png)
+
+Open **Dynamics Lab** in the navigation bar or from the selected aircraft in the hangar. The [interactive bench](docs/dynamics.md) runs all 13 aircraft through the flight solver. Compare stock and edited curves, step the throttle, drag a collective knot, or measure the response to a control pulse. **Save & fly** opens free flight. **P → Dynamics Lab** brings the aircraft back to the bench. Closing the bench resumes the pause menu. A new test flight applies any saved physical changes.
+
+- **Helicopters** enter throttle hold on **K**, **E** or a switch to DISARM. The main rotor freewheels. In Assist, release **W** for mid-stick, then hold **W** at the flare cue to raise collective. Arm in flight to re-engage the governor. Manual mode uses the full pitch curve. The FPV lens sits ahead of the canopy.
+- **ZMO Rate** uses a density-corrected hover thrust at mid-stick. The transition controller hands lift and control to the wing as airspeed builds. After the nacelles return upright the aircraft still has forward momentum. Leave braking room.
+- **STRIX T85** models turbine spool, inlet losses, variable fuel mass and airflow separation. Watch RPM, exhaust temperature and fuel flow. Switch the power bench to **Step response** to see how quickly thrust follows a throttle change.
+
+Physical changes apply to solo flights on this device. Custom aircraft have a separate ghost and best-time category. Multiplayer loads the common stock airframe. Bench curves and simulated flight data are intended for the game only.
 
 ### Radio switches and Acro
 
-Open **Controls**. Click a key to reassign it. Used keys swap places. On a transmitter, route your switches to USB joystick outputs. Calibrate the primary sticks first, then use **Buttons & AUX → Learn** on Arm and Assist. Choose a button, a positive or negative AUX axis, a two-position latch or a three-position mode switch. Only axes and buttons exposed by the OS are available. A high ARM switch at connection will not start the motors. Lower the switch and throttle before arming. Dropping a latched ARM switch while paused disarms the aircraft on resume. Online rooms arm automatically.
+Open **Controls** and select the radio. Calibrate the primary axes first. In **Buttons & AUX → Two-position ARM switch** set the physical switch to motor off and click **Record DISARM**. Flip it and click **Record ARM**. Verify the two indicators, swap the positions if needed, return to DISARM and save. This works with a single AUX axis, one held button or a pair of USB contacts. A conventional push button can use **Toggle on press**. Only channels exposed to the OS are visible.
+
+With a latched switch, lower the throttle and go from DISARM to ARM. A high switch on connection, reload or reset never starts a grounded aircraft. Releasing the switch while paused cuts drive on resume. The keyboard cut remains available. Online rooms arm automatically. Use **Learn** for Assist and the other actions. Reassigning an occupied keyboard key swaps the two bindings.
 
 Press **M** to toggle assist, **2** for Horizon or **3** for Acro. In Acro the sticks command body rates. Release to hold attitude, manage throttle manually and press **1** to recover to Angle. Try a VOLT 5 roll at altitude with left Shift and an arrow key. The on-screen buttons show your active bindings.
 
-**Sticks & rates** saves settings per airframe. Set travel and stick expo before adjusting Actual Rates center sensitivity, max rate and expo on each axis. The graph shows the combined target, distinct from the physical response of the motors. Set stick expo to zero when your transmitter already shapes the signal. Throttle mid and expo apply to manual throttle. Fixed wings use direct surfaces. See [EdgeTX inputs](https://manual.edgetx.org/bw-radios/model-select/inputs-mixes-and-outputs/inputs), [Betaflight AUX](https://betaflight.com/docs/wiki/app/auxiliary-tab) and [Actual Rates](https://betaflight.com/docs/wiki/guides/current/Rate-Calculator).
+**Sticks & rates** saves settings per airframe. Set travel and stick expo before adjusting Actual Rates center sensitivity, max rate and expo on each axis. The graph shows the combined target, distinct from the physical response of the motors. Set stick expo to zero when your transmitter already shapes the signal. Throttle mid and expo apply to manual throttle. Conventional wings use direct surface inputs. The ZMO has a separate body-rate controller. See [EdgeTX inputs](https://manual.edgetx.org/bw-radios/model-select/inputs-mixes-and-outputs/inputs), [Betaflight AUX](https://betaflight.com/docs/wiki/app/auxiliary-tab) and [Actual Rates](https://betaflight.com/docs/wiki/guides/current/Rate-Calculator).
 
 ### Camera and soundtrack
 
@@ -128,7 +142,7 @@ Open **P → Flight settings** to adjust the camera and mix in flight. Select a 
 
 ## Activities
 
-- **Free flight** supports a cold start or an airborne start, wind, rates, camera angle and field of view.
+- **Free flight** supports instant arming, a full cold start or an airborne start, wind, rates, camera angle and field of view.
 - **Training** uses different tasks for rotorcraft and fixed wings. Practice hovering, translation and landing, or fly a circuit back to the runway.
 - **Time trials** track directional gate crossings. Lime marks the current gate and cyan the next. Personal times, stars and best-run ghosts stay in local storage. **Target runs** require ten hits before timeout.
 - **Online** rooms host 2–8 pilots. Choose a site, airframe and ruleset, then share the six-character room code. The host can start when every player has loaded. Race for three laps or score ten aerial eliminations. One host computes flight dynamics, line of sight, hits, respawns and scores for all pilots. Opening the menu keeps the match running.

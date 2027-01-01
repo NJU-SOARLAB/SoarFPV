@@ -1,4 +1,43 @@
 export const english: Readonly<Record<string, string>> = {
+  动力学试验台: 'Dynamics Lab',
+  已调校: 'Tuned',
+  电机开: 'Motor on',
+  电机停: 'Motor off',
+  电机两段开关: 'Two-position ARM switch',
+  '拨到解锁端，然后记录 ARM。': 'Flip to the motor-on position and record ARM.',
+  '拨动开关检查两端，再保存。进入飞行后从上锁端拨到解锁端。':
+    'Check both positions, then save. In flight, switch from DISARM to ARM to start.',
+  '先将开关拨到上锁端，记录 DISARM。再拨到另一端记录 ARM。':
+    'Set the switch to motor off and record DISARM. Flip it to the other end and record ARM.',
+  未设置: 'Unassigned',
+  松开: 'Released',
+  按下: 'Pressed',
+  '记录 ARM': 'Record ARM',
+  '记录 DISARM': 'Record DISARM',
+  '重新记录 DISARM': 'Relearn DISARM',
+  对调两端: 'Swap positions',
+  请重新记录两段开关: 'Record both switch positions again.',
+  '请只拨动一个两段开关，保持在解锁端再记录': 'Move one switch only. Leave it at ARM and record again.',
+  '已记录两端。拨回上锁端，确认指示后保存。':
+    'Positions recorded. Return to DISARM and check the indicator before saving.',
+  电机已停: 'Motor off',
+  自旋下滑: 'Autorotation',
+  恢复动力: 'Bail out',
+  旋翼滑转: 'Freewheel',
+  提总距: 'Raise collective',
+  '电机已停，保持旋翼转速': 'Motor off. Maintain head speed.',
+  '将开关拨回 DISARM，再拨到 ARM': 'Switch to DISARM, then back to ARM.',
+  '油门最低，拨到 ARM 即可启动': 'Lower throttle fully and flip to ARM.',
+  '立即启动，手动通电可体验完整自检': 'Arm immediately. Use manual power for the full self-test.',
+  '保持低油门，解锁即可启动': 'Keep throttle low and arm to start.',
+  '油门到底即可一键启动。手动通电保留完整的冷启动。自稳多旋翼松杆悬停，手动模式松杆保持油门。':
+    'Lower throttle and arm for an instant start. Manual power keeps the cold-start sequence. In Angle, quads hover on release. Manual mode holds throttle.',
+  '直升机空中上锁后仍可控总距。自稳时中杆下滑，近地提总距收尾，空中再次解锁可恢复动力。':
+    'Disarming a helicopter cuts drive while keeping collective control. In Angle, descend at mid-stick and raise collective to flare. Arm again in flight to re-engage the governor.',
+  '连接 USB 或蓝牙遥控器，选择设备并标定。打开“按键与开关”，先记录 DISARM，拨到另一端记录 ARM。保存后在低油门从 DISARM 拨到 ARM。':
+    'Select and calibrate your USB or Bluetooth radio. In Buttons & switches record DISARM, then flip the switch and record ARM. Save, lower throttle and flip from DISARM to ARM.',
+  地面起飞: 'Ground start',
+  关闭时从地面一键启动或手动通电: 'Turn off to start on the ground with instant arming or manual power.',
   时域抗锯齿: 'Temporal anti-aliasing',
   '均衡与极高画质下，结合多帧画面减轻远处细线、树叶和屋顶的闪烁。':
     'On Balanced and Ultra, combine frames to reduce shimmer on thin lines, leaves and distant roofs.',

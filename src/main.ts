@@ -1,3 +1,4 @@
+import { configuredFrame } from './sim/airframe-tuning'
 import { shutterReadout } from './view/exposure'
 import { Music, cues, soundtrack } from './view/music'
 import { keyFor, keyText } from './sim/keys'
@@ -150,7 +151,65 @@ async function setupStudio(id: number) {
     }
   }
 }
+let lab: { close: () => void } | undefined
+let loadingLab = false
+
+async function openLab() {
+  if (lab || loadingLab || pending || game?.net) return
+  loadingLab = true
+  const launchId = epoch
+  const initial = game ? frameById(game.site.frame.id)! : page === 'fleet' ? current : f
+  const from = modal
+  try {
+    const { mountDynamics } = await import('./ui/dynamics/index')
+    if (launchId !== epoch || pending || modal !== from || game?.net) return
+    if (!game) {
+      ++epoch
+      disposeStudio()
+    }
+    dismiss()
+    const panel = document.createElement('div')
+    panel.id = 'dynamics'
+    document.body.append(panel)
+    let dispose = () => {}
+    const close = () => {
+      lab = undefined
+      dispose()
+      panel.remove()
+      app.inert = false
+      document.title = title
+    }
+    const backTo = () => {
+      close()
+      if (game) showMenu(from as Menu)
+      else render()
+    }
+    const fly = (original: Frame) => {
+      close()
+      if (game) leave()
+      changePlane(original)
+      navigate('home')
+      void start('go', true)
+    }
+    const title = document.title
+    document.title = tr('动力学试验台') + ' · SoarFPV'
+    app.inert = true
+    lab = { close }
+    try {
+      dispose = mountDynamics(panel, initial, backTo, fly)
+    } catch (e) {
+      backTo()
+      throw e
+    }
+  } catch (err) {
+    console.error(err)
+    notify(tr('载入失败'))
+  } finally {
+    loadingLab = false
+  }
+}
 function render() {
+  if (lab) return
   const id = ++epoch
   disposeStudio()
   app.innerHTML =
@@ -241,12 +300,14 @@ function showMenu(menu: Menu) {
     <button data-do="help" class="secondary">${icon('help', 18)} ${tr('操作指南')}</button>`
         : ''
     }
+    ${g.net ? '' : `<button data-do="dynamics" class="secondary">${icon('activity', 18)} ${tr('动力学试验台')}</button>`}
     <button data-do="retry" class="${failed || result ? 'primary' : 'secondary'}">${icon('restart', 18)} ${g.net ? tr('复位') : result ? tr('再飞一次') : tr('重新开始')} <kbd>${keyText(input.keymap.reset)}</kbd></button>
     <button data-do="leave" class="secondary">${icon('exit', 18)} ${g.net ? tr('退出房间') : tr('返回大厅')}</button>
   </div>`,
   )
 }
 function leave() {
+  lab?.close()
   const multiplayer = !!game?.net || !!net.state || page === 'online'
   epoch++
   pending = false
@@ -331,7 +392,7 @@ function getAudio() {
   }
   return audio
 }
-async function start(action: 'go' | 'create' | 'join') {
+async function start(action: 'go' | 'create' | 'join', testFlight = false) {
   if (pending || game) return
   if (input.device === 'gamepad' && !input.gp) {
     openControls()
@@ -402,10 +463,10 @@ async function start(action: 'go' | 'create' | 'join') {
     progress(loc.dem ? tr('读取地形高程') : tr('准备飞行场地'))
     await loadTerrain(loc)
     if (id !== epoch) return
-    const site = new Site(loc, frame)
+    const site = new Site(loc, multi ? frame : configuredFrame(frame))
     site.windSpeed = multi ? 0 : prefs.wind
     site.windDirection = prefs.windDirection
-    const g = (game = new Game(device, site, input, prefs.mode, multi ? net : undefined, ctx))
+    const g = (game = new Game(device, site, input, testFlight ? 'free' : prefs.mode, multi ? net : undefined, ctx))
     device = undefined
     g.onMenu = showMenu
     g.onVolume = syncScore
@@ -464,6 +525,10 @@ function action(key: string) {
     return
   }
   if (pending) return
+  if (key === 'dynamics') {
+    void openLab()
+    return
+  }
   if (key === 'match') {
     net.start()
     return
@@ -540,6 +605,7 @@ function action(key: string) {
 }
 
 document.addEventListener('click', (ev) => {
+  if (lab) return
   const target = (ev.target as Element).closest<HTMLButtonElement>('button')
   if (!target || target.disabled) return
   const d = target.dataset
@@ -641,6 +707,17 @@ document.addEventListener('pointerdown', unlock, { capture: true })
 document.addEventListener('keydown', unlock, { capture: true })
 document.addEventListener('touchend', unlock, { passive: true })
 document.addEventListener('keydown', (e) => {
+  if (lab) {
+    if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as Element)?.closest?.('#dynamics')) {
+      e.preventDefault()
+      document
+        .querySelector<HTMLButtonElement>(
+          '#dynamics dialog[open] [data-act=dismiss], #dynamics .lab:has(dialog:not([open])) [data-act=back]',
+        )
+        ?.click()
+    }
+    return
+  }
   if (controlsPanel?.captureKey(e)) return
   if (e.repeat || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
   const edit = (e.target as Element)?.matches?.('input,textarea,select')
@@ -706,6 +783,7 @@ document.addEventListener('fullscreenchange', () => {
   if (!game && !pending && !modal) render()
 })
 window.addEventListener('pagehide', () => {
+  lab?.close()
   score?.dispose()
   score = undefined
   net.leave()
@@ -713,7 +791,7 @@ window.addEventListener('pagehide', () => {
   disposeStudio()
 })
 input.onCommand = (a) => {
-  if (!game?.ready || pending) return
+  if (lab || !game?.ready || pending) return
   if (!modal) game.act(a)
   else if (a === 'pause' && modal === 'pause') action('resume')
   else if (a === 'reset' && ['pause', 'result', 'crash', 'timeout'].includes(modal)) action('retry')

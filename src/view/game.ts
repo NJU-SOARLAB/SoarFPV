@@ -173,7 +173,7 @@ export class Game {
       () =>
         (this.ship.f.kind !== 'wing' || (isTiltrotor(this.ship.f) && !this.controls.stick.cruise)) &&
         prefs.assist &&
-        this.ship.phase === 'live',
+        (this.ship.phase === 'live' || this.ship.autoRotating),
     )
     const trigger = $<HTMLButtonElement>('[data-hold=fire]')
     const brake = $<HTMLButtonElement>('[data-hold=brake]')
@@ -276,7 +276,11 @@ export class Game {
       f.kind === 'heli'
         ? collectivePosition(dyn.collective * pitchLimit, this.tuning.collective, this.controls.stick.throttle)
         : throttlePosition(output, this.tuning)
-    this.controls.setMode(mode, f.kind !== 'wing' && !dyn.onGround, manual)
+    this.controls.setMode(
+      mode,
+      (f.kind !== 'wing' || (isTiltrotor(f) && !this.controls.stick.cruise)) && !dyn.onGround,
+      isTiltrotor(f) ? 0.5 : manual,
+    )
     if (
       mode !== 'angle' &&
       f.kind !== 'wing' &&
@@ -345,14 +349,16 @@ export class Game {
         if (cmd === 'disarm' || (cmd === 'arm' && live)) {
           a.disarm()
           this.audio?.event('switch')
-          notify(tr('动力已上锁'), 1.2)
+          notify(tr(a.autoRotating ? '电机已停，保持旋翼转速' : '动力已上锁'), 1.2)
         } else if (!live) {
+          if (cmd !== 'armOn' && this.controls.armPosition !== undefined) {
+            notify(tr('将开关拨回 DISARM，再拨到 ARM'), 1.9)
+            return
+          }
           const throttle = this.controls.armThrottle()
-          if (!Number.isFinite(throttle) || throttle > 0.04) {
-            if (a.phase === 'off') a.power()
+          if (!a.quickArm(throttle)) {
             notify(tr('油门归零后重新解锁'), 1.6)
           } else {
-            a.arm(throttle)
             this.audio?.event('switch')
           }
         }
@@ -507,6 +513,8 @@ export class Game {
         a.dyn.separation = pose.separation ?? 0
         a.dyn.load = pose.load ?? 1
         a.dyn.power = pose.power ?? 0
+        a.dyn.egt = pose.egt ?? 20
+        a.dyn.fuelFlow = pose.fuelFlow ?? 0
         a.dyn.energy = pose.energy
         a.dyn.omega.fromArray(pose.w)
         a.dyn.bodyAir.copy(a.vel).applyQuaternion(this.aircraft.quaternion.copy(a.q).invert())
@@ -601,7 +609,7 @@ export class Game {
     this.camera.follow(a, dt, prefs, this.aiming, this.mission?.hoverTarget?.goal)
     this.aircraft.position.copy(a.pos)
     this.aircraft.quaternion.copy(a.q)
-    this.aircraft.visible = (prefs.camera !== 'fpv' || a.f.kind !== 'quad') && !this.net?.me?.respawn
+    this.aircraft.visible = (prefs.camera !== 'fpv' || a.f.kind === 'wing') && !this.net?.me?.respawn
     this.aircraft.move(
       dt,
       a.dyn.rotor,
