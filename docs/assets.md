@@ -77,9 +77,9 @@ diff -u src/sim/omninxt.json build/omninxt.json
 
 ## Blender
 
-启动开发服务器并安装 Playwright 的 Chromium 后，在仓库根目录执行以下命令。首条命令导出十三架完整停放状态的飞机。第二条命令把它们转成使用米制单位的 Blender 文件，保存贴图和独立的旋翼、轮架、机轮及舵面转轴，再逐个重开校验。原始机架和机场道具仍使用下文中的 Blender 制作脚本。
+启动开发服务器并安装 Playwright 的 Chromium 后，在仓库根目录执行以下命令。首条命令导出十四架完整停放状态的飞机。第二条命令把它们转成使用米制单位的 Blender 文件，保存贴图和独立的旋翼、轮架、机轮及舵面转轴，再逐个重开校验。原始机架和机场道具仍使用下文中的 Blender 制作脚本。
 
-[Download the hangar](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.2) to edit all thirteen airframes directly. The GLB and Blender pairs share the same object transforms. The packed projects were reopened with Blender 5.3.1. The camera and light rig are in a separate collection. The Shading workspace uses a relative file browser path.
+[Download the hangar](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.4) to edit all fourteen airframes directly. The GLB and Blender pairs share the same object transforms. The packed projects were reopened with Blender 5.3.1. The camera and light rig are in a separate collection. The Shading workspace uses a relative file browser path.
 
 With the development server running, use the [fleet exporter](../tools/export-fleet.mjs) to write full-scale GLBs. The optional [Blender importer](../tools/blender_fleet.py) requires bpy or Blender with its glTF importer. It creates editable metric scenes with packed images and a separate Studio collection for lighting. The parked models retain named control pivots. Controller logic, motor physics and the high-speed shutter effect remain in the game code.
 
@@ -165,6 +165,10 @@ These scans, material maps and skies are [CC0 assets from Poly Haven](https://po
 | `asphalt_02` | [asphalt_02](https://polyhaven.com/a/asphalt_02) | Rob Tuytel |
 | `corrugated_iron_02` | [corrugated_iron_02](https://polyhaven.com/a/corrugated_iron_02) | Jenelle van Heerden, Sergej Majboroda |
 | `metal_plate` | [metal_plate](https://polyhaven.com/a/metal_plate) | Rob Tuytel |
+
+### Sailplane and convective weather
+
+The [CIRRUS 26](../src/view/models/sailplane.ts) uses original procedural geometry, shared [wing dimensions](../src/sim/planform.ts) and generated liveries. The [cloud atlas generator](../tools/cloud-atlas.mjs) produces eight original RG8 volume fields. Run `node tools/cloud-atlas.mjs` to rebuild `public/sky/cumulus.gz`. The [WebGPU shader](../src/view/clouds.ts) integrates their density and sunlight in the active weather layer. [Meridian Airpark](meadow.md) uses original terrain and [procedural farmland](../src/view/meadow-farms.ts). These assets ship under the project license.
 
 ### HDR sky panoramas
 

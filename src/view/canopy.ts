@@ -14,6 +14,7 @@ import {
 } from 'three/tsl'
 import type { Prop } from '../world/objects'
 import type { Locale } from '../world/terrain'
+import { treeProfile } from '../world/tree-profile'
 import { clamp, random, smooth } from '../sim/math'
 import type { ModelPart } from './model-lod-draw'
 import type { Visibility } from './visibility'
@@ -22,38 +23,25 @@ import type { Visibility } from './visibility'
 // Crop out the photographed stem. Its offset from the axis would otherwise
 // create four more trunks, especially visible at grazing angles.
 const species = {
-  fir: { bottom: 0.406, top: 0.997, width: 1.21, skirt: 0.36, threshold: 0.155 },
-  pine: { bottom: 0.264, top: 0.997, width: 1.12, skirt: 0.245, threshold: 0.225 },
-  island_tree_01: { bottom: 0.189, top: 0.983, width: 1.15, skirt: 0.18, threshold: 0.232 },
-  island_tree_02: { bottom: 0.358, top: 0.914, width: 1.075, skirt: 0.269, threshold: 0.216 },
+  fir: { bottom: 0.406, top: 0.997, threshold: 0.155 },
+  pine: { bottom: 0.264, top: 0.997, threshold: 0.225 },
+  island_tree_01: { bottom: 0.189, top: 0.983, threshold: 0.232 },
+  island_tree_02: { bottom: 0.358, top: 0.914, threshold: 0.216 },
 }
 export type Species = keyof typeof species
 
 export function canopyShape(p: Prop, place: Locale) {
   const id = Math.floor(p.seed * 1000)
   const coast = place.id === 'islands'
-  const young = !coast && p.h < 8
-  const image: Species = coast ? (id % 2 ? 'island_tree_01' : 'island_tree_02') : !young && id % 2 ? 'fir' : 'pine'
-  const profile = species[image]
-  const foot = (young ? 0.164 : profile.skirt) + 0.077 * (p.seed - 0.5)
-  const treeWidth = p.w * profile.width
-  const crownHeight = p.h * (1 - foot)
-  const stemHeight = p.h * foot + crownHeight * 0.36
-  const stemWidth = p.w * (coast ? 0.097 : young ? 0.066 : 0.081)
   const palette = place.night
     ? ['#8ea5bf', '#a29681', '#7a92b6', '#828ba4', '#8ba2b9']
     : place.id === 'sierra'
       ? ['#d9e7de', '#d0e5db', '#ecebcf', '#cbdedc', '#f1f4de']
       : ['#e9edc8', '#ebf2e8', '#d2e8d6', '#fff0cc', '#e2efcf']
   return {
-    image,
-    treeWidth,
-    crownHeight,
-    stemHeight,
-    stemWidth,
+    ...treeProfile(p, place),
     tint: palette[id % palette.length],
     bark: coast ? '#827a64' : ['#705d4c', '#5f554a', '#746454'][id % 3],
-    yaw: p.seed * 6.28,
   }
 }
 

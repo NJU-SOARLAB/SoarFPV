@@ -59,6 +59,29 @@ export function course(place: Locale, frame: Frame, height: (x: number, z: numbe
         [-3, 2.2, 26],
       ]
     radius = low ? 1.17 : 1.32
+  } else if (place.id === 'meadow') {
+    // A left-hand circuit over the grass side. Line up the last two gates
+    // with the extended centreline before crossing the threshold.
+    const fast = wing && (frame.engine === 'jet' || frame.engine === 'edf')
+    const scale = wing ? (fast ? 1.72 : 1) : frame.id === 'atlas7' ? 0.48 : frame.id === 'whoop3' ? 0.13 : 0.25
+    radius = wing ? (fast ? 34 : 23) : frame.id === 'atlas7' ? 6 : frame.id === 'whoop3' ? 2.32 : 4
+    points = [
+      [0, 43, -76],
+      [0, 54, -205],
+      [-41, 65, -309],
+      [-141, 71, -355],
+      [-243, 75, -324],
+      [-298, 80, -220],
+      [-301, 77, -61],
+      [-301, 72, 112],
+      [-278, 66, 256],
+      [-191, 60, 336],
+      [-83, 55, 322],
+      [-13, 49, 248],
+      [0, 44, 160],
+      [0, 42, 60],
+    ]
+    points = points.map(([x, y, z]) => [x * scale, wing ? y * (fast ? 1.28 : 1) : (y * radius) / 30, z * scale])
   } else if (wing) {
     const factor = frame.engine === 'jet' ? 1.35 : frame.engine === 'edf' ? 1.1 : 0.78
     points = [

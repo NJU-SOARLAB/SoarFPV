@@ -2,6 +2,34 @@
 // No keyframed aircraft motion: after an initial spawn, every position,
 // attitude, gate crossing and motor speed comes from the flight integrator.
 export const sorties = [
+  {
+    id: 'under',
+    map: 'field',
+    type: 'spark5',
+    camera: 'fpv',
+    mount: 9,
+    start: [101.663, 1.799, 195.322, 0, 16],
+    duration: 4.5,
+    still: 2.37,
+  },
+  {
+    id: 'clearance',
+    map: 'field',
+    type: 'spark5',
+    camera: 'chase',
+    start: [-15.6, 6, -89, 0, 16],
+    duration: 4.5,
+    still: 2.36,
+  },
+  {
+    id: 'soar',
+    map: 'meadow',
+    type: 'cirrus',
+    start: [0, 160, -46, 0, 8.08],
+    duration: 19,
+    still: 11.95,
+    weather: { wind: 1, windDirection: 90, turbulence: 0.21, thermals: 3.6, mixingHeight: 975, cloudBase: 675 },
+  },
   { id: 'hangar', map: 'hangar', type: 'whoop3', mode: 'trial', camera: 'fpv', mount: 5, duration: 5, still: 1.08 },
   { id: 'runway', map: 'field', type: 'trainer', cold: true, orbit: 4.58, duration: 10, still: 9.65 },
   {
@@ -49,13 +77,23 @@ export const sorties = [
 export function position(s, shot) {
   if (!shot.start) return
   const [x, y, z, heading, speed] = shot.start
-  s.place(x, z, heading).launch(y, speed ?? s.f.cruise)
+  if (shot.weather) s.world.air.configure(shot.weather)
+  s.place(x, z, heading).launch(y, speed ?? s.f.cruise, shot.id === 'soar')
 }
 const bell = (time, start, duration) =>
   time > start && time < start + duration ? Math.sin(((time - start) * Math.PI) / duration) : 0
 export function pilot(s, shot, t) {
   const input = { throttle: 0.5, pitch: 0, roll: 0, yaw: 0, assist: true }
   switch (shot.id) {
+    case 'under':
+    case 'clearance':
+      input.pitch = -0.159
+      break
+    case 'soar':
+      input.throttle = 0
+      input.roll = 0.44 * bell(t, 7.8, 9.2)
+      input.yaw = 0.12 * bell(t, 8, 8.1)
+      break
     case 'tilt':
       if (t > 0.1 && s.phase === 'off') s.arm(0)
       input.throttle = s.phase !== 'live' ? 0 : t < 6.85 ? 0.85 : 0.5

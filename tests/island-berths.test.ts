@@ -111,12 +111,31 @@ test('island ships leave every gate and restart corridor clear and block the sam
       for (let slot = 0; slot < 8; slot++) assert.ok(!grid.test(site.race(slot, i).pos, gate.center, radius))
     }
     for (const p of ships) {
-      for (const z of [p.z - 33.9, p.z, p.z + 33.9, p.z + 35]) {
-        const from = new Vector3(p.x - 10, 0, z)
-        const to = new Vector3(p.x + 10, 0, z)
-        const blocked = Math.abs(p.z - z) < p.d / 2
-        assert.equal(site.grid.test(from, to, 0), blocked)
-        assert.equal(arena.obstructed(from.toArray(), to.toArray()), blocked)
+      // At y=0 both ends are above the sloping hull and clear of the
+      // superstructure. Lower the ray to meet the real bow and stern.
+      const stern = Math.floor(1000 * p.seed) % 2 ? -1 : 1
+      for (const [along, y, blocked] of [
+        [-35, 0, false],
+        [-33.9, 0, false],
+        [-31, -2, true],
+        [-29, 0, true],
+        [0, 0, true],
+        [29, 0, true],
+        [33.9, -3, true],
+        [33.9, 0, false],
+        [35, 0, false],
+        [0, p.y + p.h / 2 + 0.25, false],
+      ] as const) {
+        const z = p.z + stern * along
+        const from = new Vector3(p.x - 10, y, z)
+        const to = new Vector3(p.x + 10, y, z)
+        for (const [a, b] of [
+          [from, to],
+          [to, from],
+        ]) {
+          assert.equal(site.grid.test(a, b, 0), blocked)
+          assert.equal(arena.obstructed(a.toArray(), b.toArray()), blocked)
+        }
       }
     }
   }

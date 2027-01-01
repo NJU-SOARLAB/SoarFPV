@@ -64,6 +64,7 @@ fn roadPaint(st:vec2f,spec:vec3f,grit:vec2f,scuff:vec2f,stone:f32)->vec4f{
 type Strip = { ink: string; x: number; z: number; w: number; d: number; yaw: number; style: number }
 
 export function panelHeight(s: Scenery, x: number) {
+  if (s.site.place.id === 'meadow') return x < -11 ? 0 : x < 11 ? 0.006 : 0.004
   return s.site.indoor ? 0 : Math.abs(x) < 8.75 ? 0.006 : 0.004
 }
 

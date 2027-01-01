@@ -1,15 +1,25 @@
 import './dynamics.css'
+import './wing.css'
 import { airframeTune, applyAirframeTune, saveAirframeTune, type AirframeTune } from '../../sim/airframe-tuning'
-import { initialSetup, landmark, solveBench, type BenchTest, type Sweep } from '../../sim/bench-solver'
+import {
+  initialSetup,
+  landmark,
+  solveBench,
+  derivativeSpecs,
+  type Derivative,
+  type BenchTest,
+  type Sweep,
+} from '../../sim/bench-solver'
 import { fleet, frameById, type Frame } from '../../sim/fleet'
 import { clamp } from '../../sim/math'
 import { curves, preset, rotationAxes, storeTune, validTune, type Tune } from '../../sim/rates'
 import { icon, tuneFor } from '../common'
 import { Scope } from './chart'
-import { bindFields, type Draft } from './fields'
+import { bindFields, isStabilityKey, type Draft } from './fields'
 import { instrument } from './instrument'
-import { channel, format, l, pages, probeValue, tabName } from './labels'
+import { channel, format, l, pages, probeLabel, probeValue, tabName } from './labels'
 import { dialogBody, help, layout, picker, renderScope } from './layout'
+import { derivativePicker, wingReadout } from './wing'
 
 function equalAirframe(a: AirframeTune, b: AirframeTune) {
   return (
@@ -50,11 +60,15 @@ export function mountDynamics(
   let savedAir: AirframeTune, savedRadio: Tune
   let fields: ReturnType<typeof bindFields>
   let dial: ReturnType<typeof instrument>
+  let wing: ReturnType<typeof wingReadout>
   let scope: Scope
   let current: Sweep,
     reference: Sweep,
     referenceKey = ''
   let mark = 0,
+    secondary = 1,
+    zoom = false,
+    end = 0,
     point = 0,
     compare = true,
     dirty = false
@@ -91,23 +105,56 @@ export function mountDynamics(
     }
     get('[data-mass]').textContent = (airframe.mass ?? Math.round(f.mass * 1000)) + ' g'
   }
-  function setPoint(i: number) {
+  function drawPlot() {
+    end = current.points.length - 1
+    const focus = button('zoom')
+    focus.hidden = !current.glide
+    if (current.glide) {
+      // Both traces retain exactly the same airspeed grid. Keep both
+      // optima in view and retain access to the full sweep in the form.
+      const best = Math.max(
+        current.glide.bestGlide,
+        reference.glide!.bestGlide,
+        current.glide.minSink,
+        reference.glide!.minSink,
+      )
+      const limit = Math.min(end, Math.ceil((best + 10) * 0.15) * 10 - 10)
+      focus.hidden = best < 0 || limit >= end
+      if (focus.hidden || point > limit) zoom = false
+      if (zoom) end = limit
+      focus.setAttribute('aria-pressed', String(zoom))
+      focus.title = zoom ? l('显示全速域', 'Show full speed range') : l('放大滑翔区', 'Zoom to glide speeds')
+      focus.setAttribute('aria-label', focus.title)
+    }
+    get<HTMLInputElement>('#lab-probe').max = String(end)
+    const view = (s: Sweep) => (zoom ? { ...s, points: s.points.slice(0, end + 1) } : s)
+    scope.update(view(current), compare ? view(reference) : undefined, point, secondary)
+  }
+  function setPoint(i: number, source?: HTMLInputElement) {
     if (!Number.isFinite(i)) return
     point = clamp(Math.round(i), 0, current.points.length - 1)
+    if (point > end) drawPlot()
     const p = current.points[point]
+    if (current.glide) {
+      draft.setup.speed = p.x
+      fields.refresh(source)
+    }
     const x = probeValue(current, p.x)
     const range = get<HTMLInputElement>('#lab-probe')
     range.value = String(point)
-    range.style.setProperty('--filled', (point * 100) / (current.points.length - 1) + '%')
+    range.style.setProperty('--filled', (point * 100) / end + '%')
     range.setAttribute('aria-valuetext', x)
     get('.lab-transport output').textContent = x
     rows.forEach(({ value, stock }, k) => {
       const precision = channel(current.channels[k])[2]
-      value.textContent = format(p.values[k], precision)
-      stock.textContent = format(reference.points[point].values[k], precision)
+      value.textContent = p.untrimmed ? '—' : format(p.values[k], precision)
+      stock.textContent = reference.points[point].untrimmed
+        ? '—'
+        : format(reference.points[point].values[k], precision)
       stock.classList.toggle('is-different', stock.textContent !== value.textContent)
     })
-    dial(p, current.separation?.[point])
+    dial(p, current.separation?.[point], current)
+    wing?.(p)
     scope.probe(point)
   }
   function seek(index: number) {
@@ -134,7 +181,7 @@ export function mountDynamics(
   }
   function preview(rebuild = false) {
     const { setup: b, f, tune, airframe } = draft
-    const key = JSON.stringify([f.id, b])
+    const key = JSON.stringify([f.id, b.study === 'glide' ? { ...b, speed: 0 } : b])
     if (referenceKey !== key) {
       reference = solveBench(f, preset(f), b)
       referenceKey = key
@@ -144,6 +191,8 @@ export function mountDynamics(
         ? reference
         : solveBench(applyAirframeTune(f, airframe), tune, b, f)
     if (rebuild) {
+      secondary = 1
+      zoom = false
       renderScope(page, current, f, b)
       rows = Array.from(page.querySelectorAll('.lab-stat')).map((el) => ({
         value: el.querySelector('b')!,
@@ -156,13 +205,14 @@ export function mountDynamics(
           : b.test === 'aero' && f.kind !== 'wing'
             ? 0.45
             : 0.65
-      point = Math.round((current.points.length - 1) * middle)
+      point = current.glide ? Math.round(b.speed * 10) - 10 : Math.round((current.points.length - 1) * middle)
       showPlay(false)
     }
+    wing = wingReadout(page, current)
     locate()
     button('compare').setAttribute('aria-pressed', String(compare))
     page.classList.toggle('lab-comparing', compare)
-    scope.update(current, compare ? reference : undefined, point)
+    drawPlot()
     setPoint(point)
   }
   function refresh() {
@@ -187,7 +237,7 @@ export function mountDynamics(
   }
   function play() {
     if (playRequest) return pause()
-    const last = current.points.length - 1
+    const last = end
     const start = point === last ? 0 : point / last
     const begin = performance.now()
     const duration = current.variable === 'time' ? Math.max(1500, current.points[last].x * 1000) : 6000
@@ -202,6 +252,20 @@ export function mountDynamics(
   }
   function changeField(key: string, value?: number, input?: HTMLInputElement, commit = true) {
     if (!fields.edit(key, value, input, commit)) return
+    if (current.derivative && isStabilityKey(key) && key !== draft.setup.derivative) {
+      // Follow the edited coefficient without replacing a captured slider.
+      pause()
+      draft.setup.derivative = key
+      fields.refresh(commit ? undefined : input)
+      preview(true)
+      updateState()
+      return
+    }
+    if (key === 'speed' && current.glide) {
+      pause()
+      setPoint(Math.round(draft.setup.speed * 10) - 10, commit ? undefined : input)
+      return
+    }
     // Drag area is directional. Show the axis that was just edited without
     // rebuilding the form or dropping the user's pointer capture.
     if (key === 'dragX' || key === 'dragY' || key === 'dragZ') {
@@ -322,6 +386,7 @@ export function mountDynamics(
     } else if (key === 'direction' && (value === 'forward' || value === 'side' || value === 'up'))
       b.direction = value
     else if (key === 'flaps') b.flaps = value === '1'
+    else if (key === 'gear') b.gear = value === '1'
     else return
     resetPanel(false)
   }
@@ -329,16 +394,80 @@ export function mountDynamics(
   page.onclick = (e) => {
     const el = (e.target as Element).closest('button')
     if (!el || el.disabled) return
-    const { act, aircraft, tab, restore, pick, option } = el.dataset
+    const { act, aircraft, tab, restore, pick, option, study, derivative, plot } = el.dataset
     const { f, setup: b } = draft
     if (tab && pages(f).includes(tab as BenchTest) && tab !== b.test) {
       draft.setup = initialSetup(f, tab as BenchTest)
       resetPanel()
     }
     if (aircraft) choose(frameById(aircraft))
+    if (f.kind === 'wing' && b.test === 'aero') {
+      if (plot && ['1', '2', '3'].includes(plot)) {
+        secondary = Number(plot)
+        for (const entry of page.querySelectorAll<HTMLElement>('[data-plot]'))
+          entry.setAttribute('aria-pressed', String(entry.dataset.plot === plot))
+        get('.lab-plot svg').setAttribute(
+          'aria-label',
+          [0, secondary].map((k) => channel(current.channels[k])[0]).join(' / ') + ' · ' + probeLabel(current, b, f),
+        )
+        drawPlot()
+        return
+      }
+      if (study && study !== b.study && (study === 'polar' || study === 'derivatives' || study === 'glide')) {
+        b.study = study
+        resetPanel()
+        return
+      }
+      if (derivative && Object.hasOwn(derivativeSpecs, derivative)) {
+        dismiss()
+        b.derivative = derivative as Derivative
+        resetPanel(false)
+        button('coefficient').focus({ preventScroll: true })
+        return
+      }
+    }
     if (restore) changeField(restore)
     if (pick && option) chooseOption(pick, option)
     switch (act) {
+      case 'coefficient':
+        dialog(l('气动导数与舵效', 'Aerodynamic derivatives'), derivativePicker(current), true)
+        break
+      case 'zoom':
+        if (current.glide) {
+          pause()
+          zoom = !zoom
+          if (zoom) point = current.glide.bestGlide
+          drawPlot()
+          setPoint(point)
+        }
+        break
+      case 'bestGlide':
+      case 'minSink':
+        if (current.glide && current.glide[act] >= 0) {
+          pause()
+          zoom = true
+          point = current.glide[act]
+          drawPlot()
+          setPoint(point)
+        }
+        break
+      case 'trim': {
+        const p = current.points[point]
+        if (!current.glide || p.untrimmed) return
+        Object.assign(b, {
+          study: 'derivatives',
+          derivative: 'Cmq',
+          incidence: +p.values[2].toFixed(2),
+          elevator: +p.values[3].toFixed(2),
+          slip: 0,
+          aileron: 0,
+          rudder: 0,
+        })
+        resetPanel()
+        seek((current.points.length - 1) / 2)
+        news(l('已载入配平迎角与升降舵。', 'Trim incidence and elevator applied.'))
+        break
+      }
       case 'transient':
       case 'sweep':
         if (b.transient !== (act === 'transient')) {

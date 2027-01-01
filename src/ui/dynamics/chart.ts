@@ -1,7 +1,7 @@
 import type { Sweep } from '../../sim/bench-solver'
 import { clamp } from '../../sim/math'
 import { pitchLimit } from '../../sim/rates'
-import { channel, probeValue } from './labels'
+import { plotUnit, probeValue } from './labels'
 
 function nice(step: number) {
   if (step < 1e-7) return 1
@@ -11,12 +11,12 @@ function nice(step: number) {
 }
 
 // Zero lines always coincide. Channels in the same unit share a single scale.
-function scales(s: Sweep, reference?: Sweep) {
+function scales(s: Sweep, secondary: number, reference?: Sweep) {
   const pitch = s.channels[0] === 'angle'
-  const shared = channel(s.channels[0])[1] === channel(s.channels[1])[1]
+  const shared = plotUnit(s, 0) === plotUnit(s, secondary)
   const points = reference ? [...s.points, ...reference.points] : s.points
-  const ranges = [0, 1].map((i) => {
-    const data = points.map((p) => p.values[i])
+  const ranges = [0, secondary].map((i) => {
+    const data = points.filter((p) => !p.untrimmed).map((p) => p.values[i])
     return { hi: Math.max(0, ...data), lo: Math.max(0, ...data.map((v) => -v)) }
   })
   const below = Math.round(4 * Math.max(...ranges.map((r) => r.lo / (r.hi + r.lo || 1))))
@@ -29,7 +29,8 @@ function scales(s: Sweep, reference?: Sweep) {
   if (pitch) units[0] = pitchLimit / 2
   return { zero, units }
 }
-const tick = (n: number) => String(+n.toFixed(3))
+const tick = (n: number) =>
+  n !== 0 && (Math.abs(n) < 0.001 || Math.abs(n) >= 10000) ? n.toExponential(1) : String(+n.toFixed(3))
 const color = ['var(--acid)', 'var(--lab-cyan)']
 
 export class Scope {
@@ -38,6 +39,7 @@ export class Scope {
   private current?: Sweep
   private stock?: Sweep
   private index = 0
+  private secondary = 1
   private x = (_i: number) => 0
   private y = (_v: number, _channel: number) => 0
   private knob?: number
@@ -86,10 +88,11 @@ export class Scope {
     this.observer.disconnect()
     this.svg.onpointerdown = this.svg.onpointermove = this.svg.onlostpointercapture = null
   }
-  update(current: Sweep, stock: Sweep | undefined, index: number) {
+  update(current: Sweep, stock: Sweep | undefined, index: number, secondary = 1) {
     this.current = current
     this.stock = stock
     this.index = index
+    this.secondary = secondary
     this.draw()
   }
   probe(index: number) {
@@ -109,20 +112,29 @@ export class Scope {
       B = h - 32
     const span = R - L
     const last = s.points.length - 1
-    const { units, zero } = scales(s, this.stock)
+    const axis = [0, this.secondary]
+    const { units, zero } = scales(s, this.secondary, this.stock)
     const x = (this.x = (i) => L + (span * i) / last)
     const y = (this.y = (v, i) => B - ((B - T) * (zero + v / units[i])) / 4)
     const path = (run: Sweep, j: number) =>
-      run.points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(2)} ${y(p.values[j], j).toFixed(2)}`).join('')
+      run.points
+        .map((p, i) =>
+          p.untrimmed
+            ? ''
+            : `${i && !run.points[i - 1].untrimmed ? 'L' : 'M'}${x(i).toFixed(2)} ${y(p.values[axis[j]], j).toFixed(2)}`,
+        )
+        .join('')
     const unitsText = [0, 1]
       .map(
         (j) =>
-          `<text fill="${color[j]}" text-anchor="${j ? 'start' : 'end'}" x="${j ? R + 9 : L - 9}" y="11">${channel(s.channels[j])[1]}</text>`,
+          `<text fill="${color[j]}" text-anchor="${j ? 'start' : 'end'}" x="${j ? R + 9 : L - 9}" y="11">${plotUnit(s, axis[j])}</text>`,
       )
       .join('')
     let marks = ''
     const count =
-      s.variable === 'alpha' || (s.variable === 'time' && Math.abs(s.points[last].x - 1.5) < 0.001)
+      s.variable === 'alpha' ||
+      s.variable === 'angularRate' ||
+      (s.variable === 'time' && Math.abs(s.points[last].x - 1.5) < 0.001)
         ? compact
           ? 3
           : 6
@@ -141,7 +153,12 @@ export class Scope {
         const text =
           s.variable === 'time'
             ? +pxValue.toFixed(3) + 's'
-            : tick(pxValue) + (s.variable === 'alpha' ? '°' : s.variable === 'stick' ? '%' : '')
+            : tick(pxValue) +
+              (s.variable === 'alpha' || s.variable === 'beta'
+                ? '°'
+                : s.variable === 'stick' || s.variable === 'surface'
+                  ? '%'
+                  : '')
         marks += `<text class="lab-tick" x="${px}" y="${B + 22}" text-anchor="middle">${text}</text>`
       }
     }
@@ -155,6 +172,15 @@ export class Scope {
       }
     }
     let areas = ''
+    if (s.glide) {
+      for (let i = 0; i <= last; i++) {
+        if (!s.points[i].untrimmed) continue
+        const start = x(Math.max(0, i - 0.5))
+        while (i < last && s.points[i + 1].untrimmed) i++
+        const end = x(Math.min(last, i + 0.5))
+        areas += `<rect data-no-trim x="${start}" y="${T}" width="${end - start}" height="${B - T}" fill="#ff9945" opacity=".12"/>`
+      }
+    }
     if (s.separation) {
       for (let i = 0; i < last; i++) {
         const sep = s.separation[i]
@@ -165,11 +191,25 @@ export class Scope {
     let traces = ''
     for (const j of [1, 0]) {
       const d = path(s, j)
-      if (this.stock && this.stock.points.some((p, i) => Math.abs(p.values[j] - s.points[i].values[j]) > 1e-6)) {
+      const k = axis[j]
+      if (
+        this.stock &&
+        this.stock.points.some(
+          (p, i) =>
+            !!p.untrimmed !== !!s.points[i].untrimmed || Math.abs(p.values[k] - s.points[i].values[k]) > 1e-6,
+        )
+      ) {
         traces += `<path d="${path(this.stock, j)}" stroke="${color[j]}" opacity=".63" stroke-width="1.65" stroke-dasharray="5 5"/>`
       }
-      traces += `<path d="${d}" stroke="${color[j]}" stroke-width="${j ? 2 : 2.5}"/>`
-      if (!j) areas += `<path d="${d}L${R} ${y(0, j)}H${L}Z" fill="url(#lab-fade)"/>`
+      traces += `<path data-trace="${s.channels[k]}" d="${d}" stroke="${color[j]}" stroke-width="${j ? 2 : 2.5}"/>`
+      if (s.glide) {
+        const i = j ? (k === 1 ? s.glide.bestGlide : -1) : s.glide.minSink
+        if (i >= 0) {
+          const px = x(i),
+            py = y(s.points[i].values[j], j)
+          traces += `<path data-optimum="${j ? 'bestGlide' : 'minSink'}" stroke="${color[j]}" stroke-dasharray="3 4" d="M${px} ${B}V${py}"/><path fill="${color[j]}" stroke="#10151a" stroke-width="1.5" d="M${px} ${py - 6}l6 6-6 6-6-6Z"/>`
+        }
+      } else if (!j) areas += `<path d="${d}L${R} ${y(0, j)}H${L}Z" fill="url(#lab-fade)"/>`
     }
     const knots = s.channels[0] === 'angle'
     this.svg.classList.toggle('lab-draggable', knots)
@@ -199,7 +239,10 @@ export class Scope {
           Math.abs(x(this.index) - x((i * last) / count)) < (compact ? 51 : 57) ? 'hidden' : 'visible'
       })
       cursor.setAttribute('transform', `translate(${x(this.index)},0)`)
-      for (const j of [0, 1]) dots[1 - j].setAttribute('transform', `translate(0,${y(p.values[j], j)})`)
+      for (const j of [0, 1]) {
+        dots[1 - j].setAttribute('visibility', p.untrimmed ? 'hidden' : 'visible')
+        dots[1 - j].setAttribute('transform', `translate(0,${y(p.values[axis[j]], j)})`)
+      }
       text.textContent = probeValue(s, p.x)
     }
     this.drawProbe()

@@ -1,7 +1,15 @@
-import { primeJet } from './turbojet'
-import { jetPolar } from './jet-wing'
+import { jetMass, primeJet } from './turbojet'
+import {
+  idleDrag,
+  wingDerivatives,
+  wingForces,
+  wingPolar,
+  wingTrim,
+  type WingCondition,
+  type WingDerivatives,
+} from './wing-model'
 import { governedSpeed } from './autorotation'
-import { Dynamics, G, neutral, polar, SEA_LEVEL } from './aero'
+import { Dynamics, G, neutral, SEA_LEVEL } from './aero'
 import type { Sticks } from './arena'
 import { type Frame, isTiltrotor, type Wing } from './fleet'
 import { type Airspace, Flight, STEP } from './flight'
@@ -10,6 +18,40 @@ import { pitchLimit, preset, rotationAxes, type Rotation, type Tune, tuneSticks,
 import { packReading } from './telemetry'
 
 export type BenchTest = 'power' | 'aero' | 'pitch' | 'rates'
+// Every derivative drives a sweep of its independent variable. The second
+// output is a coupled load from the same force evaluation, not a fitted line.
+export const derivativeSpecs = {
+  Cmq: ['q', 'cm', 'cl'],
+  CLq: ['q', 'cl', 'cm'],
+  Cmadot: ['alphaDot', 'cm', 'cl'],
+  CLadot: ['alphaDot', 'cl', 'cm'],
+  Cmalpha: ['alpha', 'cm', 'cl'],
+  CLalpha: ['alpha', 'cl', 'cm'],
+  Clp: ['p', 'clRoll', 'cn'],
+  Clr: ['r', 'clRoll', 'cn'],
+  Cnr: ['r', 'cn', 'cy'],
+  Cnp: ['p', 'cn', 'clRoll'],
+  CYbeta: ['beta', 'cy', 'cn'],
+  Clbeta: ['beta', 'clRoll', 'cy'],
+  Cnbeta: ['beta', 'cn', 'cy'],
+  CYp: ['p', 'cy', 'clRoll'],
+  CYr: ['r', 'cy', 'cn'],
+  CYbdot: ['betaDot', 'cy', 'cn'],
+  Clbdot: ['betaDot', 'clRoll', 'cy'],
+  Cnbdot: ['betaDot', 'cn', 'cy'],
+  Cmde: ['elevator', 'cm', 'cl'],
+  CLde: ['elevator', 'cl', 'cm'],
+  Clda: ['aileron', 'clRoll', 'cn'],
+  Cnda: ['aileron', 'cn', 'clRoll'],
+  Cndr: ['rudder', 'cn', 'cy'],
+  CYdr: ['rudder', 'cy', 'cn'],
+  Cldr: ['rudder', 'clRoll', 'cn'],
+  CLdf: ['flap', 'cl', 'cm'],
+  Cmdf: ['flap', 'cm', 'cl'],
+} as const satisfies Partial<Record<keyof WingDerivatives, readonly [keyof WingCondition, string, string]>>
+export type Derivative = keyof typeof derivativeSpecs
+export type Perturbation = (typeof derivativeSpecs)[Derivative][0]
+export type WingStudy = 'polar' | 'derivatives' | 'glide'
 export type BenchSetup = {
   test: BenchTest
   transient: boolean
@@ -17,6 +59,14 @@ export type BenchSetup = {
   direction: 'forward' | 'side' | 'up'
   cruise: boolean
   flaps: boolean
+  study: WingStudy
+  derivative: Derivative
+  incidence: number
+  slip: number
+  elevator: number
+  aileron: number
+  rudder: number
+  gear: boolean
   elevation: number
   clearance: number
   energy: number
@@ -33,6 +83,14 @@ export function initialSetup(f: Frame, test: BenchTest = 'power'): BenchSetup {
     direction: 'forward',
     cruise: false,
     flaps: false,
+    study: 'polar',
+    derivative: 'Cmq',
+    incidence: 0,
+    slip: 0,
+    elevator: 0,
+    aileron: 0,
+    rudder: 0,
+    gear: false,
     elevation: 0,
     clearance: 10,
     energy: 100,
@@ -61,6 +119,18 @@ export type Signal =
   | 'travel'
   | 'speed'
   | 'height'
+  | 'deltaLift'
+  | 'deltaSide'
+  | 'deltaPitch'
+  | 'deltaRoll'
+  | 'deltaYaw'
+  | 'localSlope'
+  | 'angularAccel'
+  | 'linearAccel'
+  | 'sink'
+  | 'glideRatio'
+  | 'trimAlpha'
+  | 'trimElevator'
 export type Channels = [Signal, Signal, Signal, Signal]
 export type Sample = {
   x: number
@@ -68,11 +138,20 @@ export type Sample = {
   // The upper instrument follows the same sample as the traces.
   dial: number
   egt?: number
+  untrimmed?: 'lift' | 'control' | 'drag' | 'balance'
 }
 export type Sweep = {
   channels: Channels
   points: Sample[]
-  variable: 'time' | 'stick' | 'speed' | 'alpha'
+  variable: 'time' | 'stick' | 'speed' | 'alpha' | 'beta' | 'angularRate' | 'surface'
+  derivative?: {
+    key: Derivative
+    basis: number
+    design: WingDerivatives
+    pressure: number
+    mass: number
+  }
+  glide?: { minSink: number; bestGlide: number; mass: number }
   // Settled force under the post-step command, used to measure response time.
   targetThrust?: number
   // 0–1 separation from the polar, for the wing chart only.
@@ -97,6 +176,14 @@ function conditions(f: Frame, setup: BenchSetup): BenchSetup {
     direction: ['up', 'side'].includes(setup.direction) ? setup.direction : 'forward',
     cruise,
     flaps: setup.flaps === true,
+    study: setup.study === 'derivatives' || setup.study === 'glide' ? setup.study : 'polar',
+    derivative: Object.hasOwn(derivativeSpecs, setup.derivative) ? setup.derivative : 'Cmq',
+    incidence: bounded(setup.incidence, -30, 30, 0),
+    slip: bounded(setup.slip, -20, 20, 0),
+    elevator: bounded(setup.elevator, -100, 100, 0),
+    aileron: bounded(setup.aileron, -100, 100, 0),
+    rudder: bounded(setup.rudder, -100, 100, 0),
+    gear: setup.gear === true,
     transient: (setup.test === 'power' || setup.test === 'rates') && setup.transient === true,
     elevation: bounded(setup.elevation, 0, 4000, 0),
     clearance: bounded(setup.clearance, f.clearance, 10, 10),
@@ -216,12 +303,138 @@ function wingSweep(f: Wing, b: BenchSetup): Sweep {
   const q = 0.5 * density(b) * b.speed ** 2
   for (let i = -120; i <= 120; ++i) {
     const x = i / 4
-    const p =
-      f.engine === 'jet' ? jetPolar(f, x * DEG, b.flaps ? 1 : 0, b.clearance) : polar(f, x * DEG, b.flaps ? 1 : 0)
+    const p = wingPolar(f, x * DEG, b.flaps ? 1 : 0, f.engine === 'jet' ? b.clearance : Infinity)
     points.push({ x, values: [q * f.area * p.cl, q * f.area * p.cd, p.cl, p.cd], dial: x })
     separation.push(p.separation)
   }
   return { channels: ['lift', 'drag', 'cl', 'cd'], points, separation, variable: 'alpha' }
+}
+
+function wingState(f: Wing, b: BenchSetup) {
+  return {
+    rho: density(b),
+    mass: f.engine === 'jet' ? jetMass(f, b.energy / 100) : f.mass,
+    gear: b.gear && f.engine !== 'prop' ? 1 : 0,
+    flap: b.flaps ? 1 : 0,
+    extraDrag: idleDrag(f, false, 0),
+  }
+}
+
+const loads = {
+  cm: ['pitchMoment', 'deltaPitch', 0],
+  cn: ['yawMoment', 'deltaYaw', 1],
+  clRoll: ['rollMoment', 'deltaRoll', 2],
+  cy: ['side', 'deltaSide', null],
+  cl: ['lift', 'deltaLift', null],
+} as const
+
+function derivativeSweep(f: Wing, b: BenchSetup): Sweep {
+  const key = b.derivative
+  const [input, output, coupled] = derivativeSpecs[key]
+  const [force, signal, inertia] = loads[output]
+  const [other, secondary] = loads[coupled]
+  const design = wingDerivatives(f)
+  const { mass, ...config } = wingState(f, b)
+  const state: WingCondition = {
+    ...config,
+    speed: b.speed,
+    alpha: b.incidence * DEG,
+    beta: b.slip * DEG,
+    elevator: b.elevator / 100,
+    aileron: b.aileron / 100,
+    rudder: b.rudder / 100,
+  }
+  const read = (x: number) => {
+    state[input] = x
+    return wingForces(f, state, design)
+  }
+  const neutral = read(0)
+  const surface = input === 'elevator' || input === 'aileron' || input === 'rudder' || input === 'flap'
+  const variable = surface ? 'surface' : input === 'alpha' || input === 'beta' ? input : 'angularRate'
+  const extent = surface ? 100 : input === 'alpha' ? 30 : input === 'beta' ? 20 : input === 'p' ? 240 : 120
+  const unit = surface ? 0.01 : DEG
+  const length = input === 'q' || input === 'alphaDot' ? design.chord : f.span
+  const basis = variable === 'angularRate' ? length / (2 * Math.max(1.5, b.speed)) : 1
+  // A small perturbation of the *normalised* input. At servo stops use a
+  // one-sided difference to stay within the physically attainable travel.
+  const h = 1e-5 / basis
+  const points: Sample[] = [],
+    separation: number[] = []
+  const n = surface ? 100 : 120
+  for (let i = input === 'flap' ? 0 : -n; i <= n; i++) {
+    const x = (extent * i) / n
+    const v = x * unit
+    const point = read(v)
+    const a = surface ? Math.max(input === 'flap' ? 0 : -1, v - h) : v - h
+    const z = surface ? Math.min(1, v + h) : v + h
+    const local = (read(z)[output] - read(a)[output]) / ((z - a) * basis)
+    const delta = point[force] - neutral[force]
+    const acceleration = inertia === null ? delta / mass : delta / f.inertia[inertia] / DEG
+    points.push({ x, dial: v * basis, values: [delta, point[other] - neutral[other], local, acceleration] })
+    separation.push(point.separation)
+  }
+  return {
+    channels: [signal, secondary, 'localSlope', inertia === null ? 'linearAccel' : 'angularAccel'],
+    points,
+    separation,
+    variable,
+    derivative: { key, basis, design, pressure: neutral.qbar, mass },
+  }
+}
+
+// Solve a straight, power-off descent in still air. The steady normal load
+// is cos(gamma), with sin(gamma) = D/W. Do not connect an infeasible
+// low-speed branch to the valid polar or use it for either optimum.
+function glideSweep(f: Wing, b: BenchSetup): Sweep {
+  const options = { ...wingState(f, b), load: 1 }
+  const weight = options.mass * G
+  const points: Sample[] = []
+  let bestGlide = -1,
+    minSink = -1
+  for (let i = 10; i <= 10 * speedLimit(f); i++) {
+    const speed = i / 10
+    options.load = 1
+    let trim = wingTrim(f, speed, options)
+    let residual = Math.hypot(trim.lift, trim.drag) - weight
+    // A direct normal-load correction converges quickly near best glide.
+    // Bound each successive estimate by the measured force residual. If a
+    // steep descent oscillates between bounds, bisect the remaining range.
+    let low = 0,
+      high = 1
+    for (let j = 0; j < 22 && Math.abs(residual) > weight * 1e-6; j++) {
+      if (residual > 0) high = options.load
+      else low = options.load
+      if (high - low < 1e-8) break
+      const next = Math.sqrt(Math.max(0, 1 - (trim.drag / weight) ** 2))
+      options.load = j < 5 && next >= low && next <= high && next !== options.load ? next : (low + high) / 2
+      trim = wingTrim(f, speed, options)
+      residual = Math.hypot(trim.lift, trim.drag) - weight
+    }
+    if (!trim.valid || trim.glide <= 0 || Math.abs(residual) > 0.0001 * weight) {
+      const untrimmed =
+        Math.abs(trim.elevator) > 0.999
+          ? 'control'
+          : trim.drag >= weight
+            ? 'drag'
+            : trim.lift < weight * options.load * 0.995
+              ? 'lift'
+              : 'balance'
+      points.push({ x: speed, dial: 0, values: [0, 0, 0, 0], untrimmed })
+      continue
+    }
+    const angle = Math.atan2(trim.drag, trim.lift)
+    const sink = speed * Math.sin(angle)
+    const index = points.length
+    if (minSink < 0 || sink < points[minSink].values[0]) minSink = index
+    if (bestGlide < 0 || trim.glide > points[bestGlide].values[1]) bestGlide = index
+    points.push({ x: speed, dial: angle / DEG, values: [sink, trim.glide, trim.alpha / DEG, 100 * trim.elevator] })
+  }
+  return {
+    channels: ['sink', 'glideRatio', 'trimAlpha', 'trimElevator'],
+    points,
+    variable: 'speed',
+    glide: { minSink, bestGlide, mass: options.mass },
+  }
 }
 
 function rotorSweep(f: Frame, t: Tune, b: BenchSetup): Sweep {
@@ -294,13 +507,19 @@ function response(f: Frame, t: Tune, b: BenchSetup): Sweep {
 export function solveBench(frame: Frame, tune: Tune, setup: BenchSetup, stock = frame): Sweep {
   const b = conditions(frame, setup)
   const t = validTune(tune) ? tune : preset(frame)
-  if (b.test === 'aero') return frame.kind === 'wing' ? wingSweep(frame, b) : rotorSweep(frame, t, b)
+  if (b.test === 'aero') {
+    if (frame.kind !== 'wing') return rotorSweep(frame, t, b)
+    if (b.study === 'derivatives') return derivativeSweep(frame, b)
+    if (b.study === 'glide') return glideSweep(frame, b)
+    return wingSweep(frame, b)
+  }
   if (b.test === 'rates') return response(frame, t, b)
   return drive(frame, stock, t, b)
 }
 
 // All shortcuts point to measured samples, including non-monotone collective curves.
 export function landmark(s: Sweep, f: Frame) {
+  if (s.derivative || s.glide) return
   const { points, channels, targetThrust } = s
   const best = (metric: (p: Sample) => number) =>
     points.reduce((i, p, j) => (metric(p) > metric(points[i]) ? j : i), 0)

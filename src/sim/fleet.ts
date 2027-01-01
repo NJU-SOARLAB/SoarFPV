@@ -53,7 +53,9 @@ export type Heli = Base & {
   cyclic: number
   aerobatic?: boolean
 }
+export type StabilityKey = 'Cmq' | 'Clp' | 'Cnr' | 'Clbeta' | 'Cnbeta' | 'Cnda'
 export type Wing = Base & {
+  derivatives?: Partial<Record<StabilityKey, number>>
   kind: 'wing'
   engine: 'prop' | 'edf' | 'jet'
   area: number
@@ -65,6 +67,7 @@ export type Wing = Base & {
   dihedral: number
   stability: number
   tip: number
+  sailplane?: boolean
   tiltrotor?: boolean
   induced?: number
 }
@@ -472,6 +475,42 @@ export const fleet: Frame[] = [
     dihedral: 0.054,
     stability: 0,
     tip: 0.534,
+  },
+  {
+    id: 'cirrus',
+    name: 'CIRRUS 26',
+    title: '卷云',
+    role: '电动热气流滑翔机',
+    kind: 'wing',
+    engine: 'prop',
+    sailplane: true,
+    paint: '#ff5633',
+    notes: '2.6 米上反翼、折叠桨与 T 形尾翼。收油后用升降表找热气流，沿迎风坡滑翔。',
+    mass: 1.46,
+    span: 2.6,
+    length: 1.28,
+    clearance: 0.086,
+    thrust: 13.2,
+    inertia: [0.108, 0.512, 0.427],
+    maxRPM: 8450,
+    power: 328,
+    capacity: 24.4,
+    cells: 3,
+    spool: 0.19,
+    startTime: 2.1,
+    tilt: 0,
+    drag: [0.037, 0.077, 0.014],
+    rates: [66, 52, 104],
+    cruise: 12,
+    area: 0.505,
+    cl0: 0.31,
+    slope: 5.05,
+    stall: 14,
+    cd0: 0.019,
+    efficiency: 0.845,
+    dihedral: 0.085,
+    stability: 0.93,
+    tip: 0.46,
   },
 ]
 export const types = { quad: '多旋翼', wing: '固定翼', heli: '直升机' }

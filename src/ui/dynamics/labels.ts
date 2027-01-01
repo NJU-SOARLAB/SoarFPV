@@ -1,5 +1,6 @@
 import type { Frame } from '../../sim/fleet'
 import type { BenchSetup, BenchTest, Signal, Sweep } from '../../sim/bench-solver'
+import { derivativeSpecs, type Perturbation } from '../../sim/bench-solver'
 import { isEnglish } from '../i18n'
 
 export const l = (zh: string, en: string) => (isEnglish() ? en : zh)
@@ -53,13 +54,56 @@ export function channel(signal: Signal): [string, string, number] {
       return [l('空速', 'Airspeed'), 'm/s', 1]
     case 'height':
       return [l('高度变化', 'Height change'), 'm', 2]
+    case 'deltaLift':
+      return [l('升力变化', 'Δ Lift'), 'N', 3]
+    case 'deltaSide':
+      return [l('侧力变化', 'Δ Side'), 'N', 3]
+    case 'deltaPitch':
+      return [l('俯仰力矩变化', 'Δ Pitch moment'), 'N·m', 3]
+    case 'deltaRoll':
+      return [l('滚转力矩变化', 'Δ Roll moment'), 'N·m', 3]
+    case 'deltaYaw':
+      return [l('偏航力矩变化', 'Δ Yaw moment'), 'N·m', 3]
+    case 'localSlope':
+      return [l('局部导数', 'Local slope'), '', 4]
+    case 'angularAccel':
+      return [l('角加速度变化', 'Δ Angular accel.'), '°/s²', 1]
+    case 'linearAccel':
+      return [l('加速度变化', 'Δ Accel.'), 'm/s²', 3]
+    case 'sink':
+      return [l('下沉率', 'Sink rate'), 'm/s', 3]
+    case 'glideRatio':
+      return [l('滑翔比', 'Glide ratio'), 'L/D', 2]
+    case 'trimAlpha':
+      return [l('配平迎角', 'Trim α'), '°', 2]
+    case 'trimElevator':
+      return [l('升降舵配平', 'Elevator'), '%', 2]
   }
 }
 export const stickName = (f: Frame) =>
   f.kind === 'heli' ? l('总距杆', 'Collective stick') : l('油门杆', 'Throttle')
+export function plotUnit(s: Sweep, k: number) {
+  if (s.channels[k] !== 'localSlope') return channel(s.channels[k])[1]
+  return s.variable === 'alpha' || s.variable === 'beta' ? 'rad⁻¹' : s.variable === 'surface' ? '/δ' : ''
+}
 export const axisName = (b: BenchSetup) =>
   ({ roll: l('横滚', 'Roll'), pitch: l('俯仰', 'Pitch'), yaw: l('偏航', 'Yaw') })[b.axis]
+export const perturbation = (x: Perturbation) =>
+  ({
+    q: l('俯仰角速度 q', 'Pitch rate q'),
+    p: l('滚转角速度 p', 'Roll rate p'),
+    r: l('偏航角速度 r', 'Yaw rate r'),
+    alpha: l('迎角 α', 'Angle of attack α'),
+    beta: l('侧滑角 β', 'Sideslip β'),
+    alphaDot: l('迎角变化率 α̇', 'AoA rate α̇'),
+    betaDot: l('侧滑变化率 β̇', 'Slip rate β̇'),
+    elevator: l('升降舵 δe', 'Elevator δe'),
+    aileron: l('副翼 δa', 'Aileron δa'),
+    rudder: l('方向舵 δr', 'Rudder δr'),
+    flap: l('襟翼 δf', 'Flaps δf'),
+  })[x]
 export function probeLabel(s: Sweep, b: BenchSetup, f: Frame) {
+  if (s.derivative) return perturbation(derivativeSpecs[s.derivative.key][0])
   if (s.variable === 'alpha') return l('迎角', 'Angle of attack')
   if (s.variable === 'speed') return l('空速', 'Airspeed')
   if (s.variable === 'time') return l('时间', 'Time')
@@ -72,12 +116,23 @@ export function format(value: number, digits: number) {
 }
 
 export function probeValue(s: Sweep, x: number) {
+  if (s.variable === 'angularRate') return +x.toFixed(2) + '°/s'
   if (s.variable === 'time') return x.toFixed(3) + ' s'
   if (s.variable === 'speed') return +x.toFixed(2) + ' m/s'
-  return +x.toFixed(2) + (s.variable === 'alpha' ? '°' : '%')
+  return +x.toFixed(2) + (s.variable === 'alpha' || s.variable === 'beta' ? '°' : '%')
 }
 
 export function testNote(f: Frame, b: BenchSetup) {
+  if (f.kind === 'wing' && b.test === 'aero' && b.study === 'derivatives')
+    return l(
+      'Δ 为相对扫描量为零时的变化。局部导数取自游标所在工况。',
+      'Δ is the change from zero input. The local slope follows the cursor.',
+    )
+  if (f.kind === 'wing' && b.test === 'aero' && b.study === 'glide')
+    return l(
+      '无风、停机、直线滑翔。橙色区间未配平，不参与最优点计算。',
+      'Still air with power off. Amber speeds have no trim solution and are excluded.',
+    )
   if (b.test === 'rates')
     return b.transient
       ? l('手动飞行，打杆 0.5 秒后回中。', 'Manual flight with a 0.5 s stick pulse.')
@@ -133,6 +188,48 @@ export function testDetail(f: Frame, b: BenchSetup) {
             '摇杆先经过舵量和 Expo，再经 Actual Rates 转成角速度指令。飞控、动力余量和惯量决定实际响应。',
             'Travel and stick expo feed Actual Rates. The controller, available thrust and inertia determine how closely the aircraft follows the target.',
           ),
+    )
+  } else if (b.test === 'aero' && f.kind === 'wing' && b.study === 'derivatives') {
+    detail.push(
+      l(
+        '点击导数名称选择 27 项中的一项。点击读数标题可把蓝色曲线换成局部导数或初始加速度变化。橙色表示气流分离。',
+        'Open the derivative picker to choose from 27 terms. Select a reading to plot its local slope or initial acceleration change in cyan. Amber marks separation.',
+      ),
+      l(
+        'L、Y 对应升力和侧力，ℓ、m、n 分别对应滚转、俯仰、偏航力矩。p、q、r 正方向依次为右滚、抬头、机头向右。',
+        'L and Y denote lift and side force. ℓ, m and n denote roll, pitch and yaw moments. Positive p, q and r roll right, pitch up and yaw right.',
+      ),
+      l(
+        '绿色调校项可保存并用于单机试飞。调整俯仰阻尼时，尾翼产生的升力和下洗也会改变。停机阻力、襟翼和气流分离都可能让局部导数偏离洁净构型的模型值。',
+        'Green settings can be saved for solo flight. Pitch damping also changes tail lift and downwash. Stopped-engine drag, flaps and separation can shift local slopes away from the clean model values.',
+      ),
+      l(
+        'α 与 β 的导数按弧度计算。角速度先转为 rad/s。q、α̇ 乘以平均弦长 c̄/(2V)，p、r、β̇ 乘以翼展 b/(2V)。V 为真空速，归一化时下限 1.5 m/s。',
+        'Angular derivatives use radians. Convert rates to rad/s, then multiply q and α̇ by c̄/(2V), and p, r and β̇ by b/(2V). Here c̄ is mean chord, b span and V true airspeed, floored at 1.5 m/s for normalization.',
+      ),
+      l(
+        '舵效按单位舵面行程计算，100% 对应 1。正升降舵抬头，正副翼右滚，正方向舵右偏。基准是洁净构型的模型参数，游标读数取当前工况的数值微分。',
+        'Surface derivatives use normalized travel, with 100% equal to 1. Positive elevator pitches up, aileron rolls right and rudder yaws right. Reference values are clean model parameters. Local slopes come from numerical differences at the cursor.',
+      ),
+      l(
+        '扫描以停机、无地效为条件。Δ 力矩除以相应轴的转动惯量得到角加速度变化，Δ 力除以质量得到线加速度变化。完整时间响应见操控响应。',
+        'The sweep assumes power off and no ground effect. Divide moment changes by axis inertia or force changes by mass for instantaneous acceleration changes. Open Controls for full time responses.',
+      ),
+    )
+  } else if (b.test === 'aero' && f.kind === 'wing' && b.study === 'glide') {
+    detail.push(
+      l(
+        '以 0.1 m/s 间隔扫描真空速。每个速度点联合求解迎角、升降舵和下降角 γ，使俯仰力矩归零，L = W cos γ，D = W sin γ。',
+        'True airspeed is sampled every 0.1 m/s. At each speed the solver adjusts angle of attack, elevator and descent angle γ for zero pitching moment, L = W cos γ and D = W sin γ.',
+      ),
+      l(
+        '最小下沉让留空时间最长，最佳滑翔让相同高度下的静风航程最远。点击标记跳到相应速度，再选择将配平值带入动导数试验。',
+        'Minimum sink maximizes time aloft. Best glide maximizes still-air range per unit height. Jump to either speed, then carry its trim values into a derivative sweep.',
+      ),
+      l(
+        '无风、无地效、零推力，计入停机阻力及所选襟翼和起落架状态。空速过低、舵面到限或气动力不平衡时留空。',
+        'The glide uses still air, no ground effect and zero thrust, including stopped-engine drag and the selected flap and gear settings. Infeasible points are omitted.',
+      ),
     )
   } else if (b.test === 'aero') {
     detail.push(

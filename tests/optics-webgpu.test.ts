@@ -262,7 +262,7 @@ test('all haze layers have finite height, positive extinction and a clear near f
     assert.ok(extinction(p.vis, 0) > 0.5)
     assert.ok(extinction(p.vis, 0) > extinction(p.vis, 2 * h))
   }
-  assert.equal(ids.size, 8)
+  assert.equal(ids.size, 9)
 })
 
 test('the flight canvas has one final colour attachment and preserves the browser display configuration', (t) => {

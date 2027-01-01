@@ -60,6 +60,8 @@ export function progress(a: Flight, controls: Inputs) {
   const low = a.throttle <= 0.04
   const keys = controls.device === 'keyboard'
   if (a.phase === 'crashed' || a.phase === 'cut' || a.autoRotating) return ''
+  if (f.kind === 'wing' && !f.tiltrotor && a.flown && !a.dyn.onGround && (a.phase === 'ready' || a.phase === 'off'))
+    return ''
   if (a.phase === 'live') {
     // A low indoor hover is already airborne. Keep the half-metre
     // threshold for mission scoring independent from the takeoff tip.
@@ -131,6 +133,9 @@ export function instrumentText(a: Flight, control: Inputs, mission?: Mission, ne
   const status = gear === 1 ? tr('已放下') : gear === 0 ? tr('已收起') : Math.round(gear * 100) + '%'
   const f = a.f
   let mechanics = ''
+  if (!state && !a.world.indoor && (!a.world.stillAir || (f.kind === 'wing' && f.sailplane))) {
+    mechanics += `<button data-do="airflow" aria-pressed="${prefs.airflow}" title="${tr('显示 / 隐藏气流')}">${icon('wind', 16)} ${tr('气流')} ${hint('airflow')}</button>`
+  }
   if (f.kind === 'wing') {
     if (f.tiltrotor) {
       const tilt = a.dyn.nacelle,

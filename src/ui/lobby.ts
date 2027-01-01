@@ -37,7 +37,7 @@ export function header(page: Page, controls: Inputs) {
     )
     .join(
       '',
-    )}<button class="lab-nav" data-do="dynamics" aria-label="${tr('动力学试验台')}" title="${tr('动力学试验台')}">${icon('activity', 18)}<span>${tr('动力学试验台')}</span></button></nav>
+    )}<button class="lab-nav" data-do="dynamics" aria-label="${tr('动力学试验台')}" title="${tr('动力学试验台')}">${icon('activity', 18)}<span>${tr('动力学试验台')}</span></button>${page === 'home' ? `<button class="lab-nav wx-nav" data-do="weather" aria-label="${tr('风场与滑翔')}" title="${tr('风场与滑翔')}">${icon('wind', 18)}<span>${tr('风场')}</span></button>` : ''}</nav>
   <div class="tools">
   <button class="device-btn" data-do="controls" title="${tr('控制器与标定')}">${icon('gamepad', 21)} <span>${controls.device === 'gamepad' ? tr('遥控器') : tr(devices[controls.device])}</span></button>
   ${button(prefs.muted ? 'mute' : 'volume', 'mute', prefs.muted ? tr('开启声音') : tr('静音'))}
@@ -51,7 +51,7 @@ const subtitle = (p: Locale) =>
 export function setupCards(f: Frame, p: Locale, online = false) {
   return `<button class="setup vehicle" data-do="fleet"><span class="eyebrow">${tr('飞行器')}${!online && hasAirframeTune(f) ? ` <em class="tune-flag">${tr('已调校')}</em>` : ''}</span><b>${f.name}</b><small>${planeLabel(f)}</small>${img(f.id)}${icon('open', 16)}</button>
     <button class="setup location" data-do="maps">${img(p.id)}<span class="eyebrow">${tr('飞行场地')}</span><b>${tr(p.name)}</b><small>${subtitle(p)}</small>${icon('open', 16)}</button>
-    ${online ? '' : `<button class="setup conditions" data-do="options"><span class="eyebrow">${tr('飞行设置')}</span><b>${prefs.assist ? tr('自稳') : flightMode(prefs, f) === 'horizon' ? 'HORIZON' : f.kind === 'quad' ? 'ACRO' : tr('手动')} · ${prefs.camera === 'fpv' ? 'FPV' : tr(views[prefs.camera])}</b><small>${prefs.mode === 'free' ? (prefs.air ? tr('空中起飞') : tr('地面起飞')) : prefs.mode === 'school' ? tr('地面起飞') : tr('空中起飞')}　${!p.indoor && prefs.wind ? prefs.wind + ' m/s' : tr('无风')}</small>${icon('open', 16)}</button>`}`
+    ${online ? '' : `<button class="setup conditions" data-do="options"><span class="eyebrow">${tr('飞行设置')}</span><b>${prefs.assist ? tr('自稳') : flightMode(prefs, f) === 'horizon' ? 'HORIZON' : f.kind === 'quad' ? 'ACRO' : tr('手动')} · ${prefs.camera === 'fpv' ? 'FPV' : tr(views[prefs.camera])}</b><small>${prefs.mode === 'free' ? (prefs.air ? tr('空中起飞') : tr('地面起飞')) : prefs.mode === 'school' ? tr('地面起飞') : tr('空中起飞')}　${p.indoor ? tr('无风') : prefs.thermals && !p.night ? tr('热气流') + ' · ' + prefs.wind + ' m/s' : prefs.wind ? prefs.wind + ' m/s' : prefs.turbulence ? tr('湍流') : tr('无风')}</small>${icon('open', 16)}</button>`}`
 }
 export function home(f: Frame, p: Locale, controls: Inputs) {
   const mode = prefs.mode
@@ -134,11 +134,12 @@ export function maps(p: Locale) {
     <div class="bottom-action"><p>${tr(p.notes)} ${p.indoor ? tr('室内可选 MICA 3、OmniNxt 和 VOLT 5。') : ''}</p><button class="primary" data-do="select">${tr('选择场地')} ${icon('check', 19)}</button></div>
   </section>`
 }
-export function settings(f: Frame, p: Locale, inGame = false) {
+export function settings(f: Frame, p: Locale, inGame = false, online = false) {
   const quality = { low: tr('性能'), medium: tr('均衡'), high: tr('极高') }
   return `<div class="settings">
     <h3>${tr('语言')}</h3>
     ${choices('language', language, { auto: tr('跟随系统'), zh: '简体中文', en: 'English' })}
+    ${online ? `<p class="muted">${tr('联机使用统一静风')}</p>` : p.indoor ? `<p class="muted">${tr('室内场地无风')}</p>` : `<button class="secondary wide tuning-link" data-do="weather">${icon('wind', 18)}${tr('风场与滑翔')} · ${prefs.wind.toFixed(1)} m/s ${icon('right', 16)}</button>`}
     <h3>${tr('视角与操纵')}</h3>
     ${choices('camera', prefs.camera, views)}
     <button class="secondary wide tuning-link vr-settings-link" data-do="vr">${icon('vr', 18)} ${tr('VR 飞行')}</button>
@@ -159,7 +160,6 @@ export function settings(f: Frame, p: Locale, inGame = false) {
       !inGame
         ? `<h3>${tr('画面与环境')}</h3>
       ${choices('quality', prefs.quality, quality)}
-      ${p.indoor ? `<div class="muted">${tr('室内场地无风')}</div>` : slider('wind', tr('风速'), prefs.wind, 0, 10, ' m/s', 0.5) + slider('windDirection', tr('风吹向'), prefs.windDirection, 0, 355, '°', 5)}
       ${toggle('ghost', tr('个人最佳影子'), prefs.ghost, tr('穿门计时中显示同场地、同机型的最佳航迹'))}`
         : ''
     }
@@ -200,6 +200,9 @@ export function manual(input: Inputs) {
   <p>${tr('直升机空中上锁后仍可控总距。自稳时中杆下滑，近地提总距收尾，空中再次解锁可恢复动力。')}</p>
   <p><kbd>${k('angle')}</kbd> ${tr('自稳')} · <kbd>${k('horizon')}</kbd> Horizon · <kbd>${k('acro')}</kbd> Acro · <kbd>${k('assist')}</kbd> ${tr('自稳 / 手动')}</p>
   <p>${tr('Horizon 中杆回平，大杆可翻滚。Acro 松杆保持姿态，需反向打杆改平。两者都手动控制油门。')}</p>
+  <h3>${tr('风场与滑翔')}</h3>
+  <p>${tr('从大厅打开风场，选择“积云热气流”或“山脊滑翔”，点“配置滑翔练习”。收油滑翔，橙色表示上升，蓝色表示下沉。')}</p>
+  <p><kbd>${k('airflow')}</kbd> ${tr('切换气流箭头和升沉地图。TE 显示总能量升降率，气流显示空气的垂直速度。上升提示音越快，净爬升越强。')}</p>
   <h3>${tr('专用操纵')}</h3>
   <p><kbd>${k('transition')}</kbd> ${tr('ZMO 离地 2.1 m 后可切入固定翼，切回垂起要留出减速距离。')}</p>
   <p><kbd>${k('sensor')}</kbd> ${tr('切换 AURA 的 1× / 3× 镜头或 OmniNxt 的四角鱼眼。')} <kbd>${k('gimbalDown')}</kbd> <kbd>${k('gimbalUp')}</kbd> ${tr('调整云台俯仰。')}</p>

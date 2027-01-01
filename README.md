@@ -6,7 +6,7 @@ English · [简体中文](README.zh-CN.md)　|　[GPL-3.0-only](LICENSE)　|　[
 
 ![Concept illustration for SoarFPV](public/art/cover.webp)
 
-Fly a three-inch quad between warehouse racks, practice a landing circuit in a high-wing trainer, or start a race with friends. SoarFPV is an open browser simulator by SOAR Lab with thirteen aircraft, eight sites, four solo activities and two online game modes. The public site supports solo flight and WebRTC rooms. The self-hosted build includes a WebSocket server.
+Fly a three-inch quad between warehouse racks, practice a landing circuit in a high-wing trainer, or start a race with friends. SoarFPV is an open browser simulator by SOAR Lab with fourteen aircraft, nine sites, four solo activities and two online game modes. The public site supports solo flight and WebRTC rooms. The self-hosted build includes a WebSocket server.
 
 ## In flight
 
@@ -30,7 +30,7 @@ Chinese browser locales start in Simplified Chinese and others in English. You c
 
 ### Run locally
 
-For a ready-to-run copy, download **SoarFPV-Offline.zip** from the [preview release](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.3). Extract it, open the SoarFPV folder and run `node play.mjs`. Open [the local lobby](http://127.0.0.1:8787/soarfpv/). The archive includes source, client assets and the local server. [Preview 2](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.2) includes the editable Blender hangar and a standalone comparison viewer. The [first preview](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.1) also archives a 42-second bilingual flight tour, audio examples and benchmark data.
+For a ready-to-run copy, download **SoarFPV-Offline.zip** from the [preview release](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.4). Extract it, open the SoarFPV folder and run `node play.mjs`. Open [the local lobby](http://127.0.0.1:8787/soarfpv/). The archive includes source, client assets and the local server. The same release includes the editable Blender hangar and a flight demonstration. [Preview 2](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.2) includes the standalone comparison viewer. The [first preview](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.1) also archives a 42-second bilingual flight tour, audio examples and benchmark data.
 
 Both the archive and the development checkout require Node.js 22.14 or newer. Node.js 24 is recommended. No asset-service keys are required. To work on the source directly, run the following commands.
 
@@ -54,6 +54,7 @@ Open the [local lobby](http://127.0.0.1:8787/soarfpv/). Use HTTPS for remote acc
 | ATLAS 7 | Stretched 7″, 6S, 148 Wh | Mountain cruising and energy management |
 | AURA 3S | 724 g camera quad, stabilized dual focal lengths | Tracking, slow passes and top-down composition |
 | OmniNxt | 3.5″ guarded pushers, four fisheyes, 6S | Indoor research platform and sensor views |
+| CIRRUS 26 | 2,600 mm electric sailplane, folding prop, T-tail, 3S | Thermal centring and ridge soaring |
 | SCOUT 1200 | 1,200 mm high wing, 3S | Takeoff, coordinated turns and landing |
 | VECTOR 80 | 80 mm electric ducted fan, 6S | High-speed turns and stall recovery |
 | STRIX T85 | 85 N turbine, 1,650 mm span | ECU start, throttle lag and fast circuits |
@@ -71,6 +72,20 @@ Open the [local lobby](http://127.0.0.1:8787/soarfpv/). Use HTTPS for remote acc
 
 The [six-degree-of-freedom model](docs/flight-model.md) integrates at 120 Hz. Main features include individual ESCs, rotor drag, differential thrust, control surface lag, wing polars with stall blending, governor response, ground contact, wind and air density. Selected airframes draw on open hardware, published dimensions or reference flight data. Coefficients and controllers are game approximations. Do not use simulator data for real-world navigation, flight setup or safety decisions.
 
+## Soaring and wind
+
+| [CIRRUS 26](docs/wing-aerodynamics.md) | [Meridian Airpark](docs/meadow.md) |
+| --- | --- |
+| ![Polyhedral wing and T-tail](public/previews/cirrus.webp) | ![Runway, clear western circuit and eastern apron](public/previews/meadow.webp) |
+
+Open the [cumulus preview](https://www.soar-lab.org/SoarFPV/#soaring) or [ridge preview](https://www.soar-lab.org/SoarFPV/#ridge), choose **Set up soaring**, then fly with throttle at idle. The sailplane starts airborne with its prop folded. Use **Y** for a local lift map and airflow arrows. Orange marks lift, blue marks sink. TE is total energy change in metres per second. The separate Flow reading measures vertical air motion.
+
+**Weather** offers Beaufort 0–6 shortcuts, independent turbulence, vertical shear, thermal strength, mixing height, cloud base and terrain effects. Pick a point and altitude to inspect the horizontal map and the west–east section. **P → Wind & soaring** changes conditions during a solo flight. [Weather guide](docs/weather.md) · [Frame-time measurements](docs/weather-performance.md) · [Collision geometry](docs/collisions.md)
+
+[Ridge forecast](docs/images/wind-ridge.png) · [One-minute power-off flight traces](docs/weather.md#one-minute-with-the-motor-disarmed)
+
+In **Dynamics Lab → Aerodynamics**, inspect [stability derivatives and trim](docs/wing-bench.md). Compare a damping adjustment with the stock airframe, or find the speeds for minimum sink and best glide.
+
 ## Sites
 
 | Hangar Zero | Neon Circuit |
@@ -83,7 +98,7 @@ The [six-degree-of-freedom model](docs/flight-model.md) integrates at 120 Hz. Ma
 | **Port Meridian** | **Night Grid** |
 | ![Harbour](public/previews/docks.webp) | ![City at night](public/previews/metro.webp) |
 
-All eight cards use in-engine renders. Both indoor sites accept MICA 3, OmniNxt and VOLT 5. The Yosemite and Utah sites use USGS 3DEP heights and USDA NAIP imagery from 2024. Runways and obstacle layouts are fictional. See [the terrain comparison](docs/terrain-comparison.md), [sources and licences](docs/assets.md), and the [Meshy and Blender comparison](docs/mesh-comparison.md).
+All nine site previews use in-engine renders. Both indoor sites accept MICA 3, OmniNxt and VOLT 5. The Yosemite and Utah sites use USGS 3DEP heights and USDA NAIP imagery from 2024. Runways and obstacle layouts are fictional. See [the terrain comparison](docs/terrain-comparison.md), [sources and licences](docs/assets.md), and the [Meshy and Blender comparison](docs/mesh-comparison.md).
 
 ## Pilot controls
 
@@ -95,6 +110,7 @@ All eight cards use in-engine renders. Both indoor sites accept MICA 3, OmniNxt 
 | A, D / ←, → | Yaw left or right / roll left or right |
 | ↑, ↓ / left Shift | Pitch forward or pull up / temporary full rates |
 | M / F / hold G | Assist or manual / flaps / wheel brakes |
+| Y | Toggle airflow arrows and lift on the map |
 | T | ZMO hover or wing flight |
 | Z | AURA 1× / 3× or cycle OmniNxt views |
 | [ / ] | Tilt AURA gimbal down / up by 5° |
@@ -131,7 +147,7 @@ Open the game in a WebGPU and immersive WebXR browser. Choose **Fly in VR** in t
 
 ![RIFT 580 collective, thrust and head speed on the live bench](docs/images/collective.png)
 
-Open **Dynamics Lab** in the navigation bar or from the selected aircraft in the hangar. The [interactive bench](docs/dynamics.md) runs all 13 aircraft through the flight solver. Compare stock and edited curves, step the throttle, drag a collective knot, or measure the response to a control pulse. **Save & fly** opens free flight. **P → Dynamics Lab** brings the aircraft back to the bench. Closing the bench resumes the pause menu. A new test flight applies any saved physical changes.
+Open **Dynamics Lab** in the navigation bar or from the selected aircraft in the hangar. The [interactive bench](docs/dynamics.md) runs all 14 aircraft through the flight solver. Compare stock and edited curves, step the throttle, drag a collective knot, or measure the response to a control pulse. **Save & fly** opens free flight. **P → Dynamics Lab** brings the aircraft back to the bench. Closing the bench resumes the pause menu. A new test flight applies any saved physical changes.
 
 - **Helicopters** enter throttle hold on **K**, **E** or a switch to DISARM. The main rotor freewheels. In Assist, release **W** for mid-stick, then hold **W** at the flare cue to raise collective. Arm in flight to re-engage the governor. Manual mode uses the full pitch curve. The FPV lens sits ahead of the canopy.
 - **ZMO Rate** uses a density-corrected hover thrust at mid-stick. The transition controller hands lift and control to the wing as airspeed builds. After the nacelles return upright the aircraft still has forward momentum. Leave braking room.
@@ -167,9 +183,9 @@ Open **P → Flight settings** to adjust the camera and mix in flight. Select a 
 
 ## Models and artwork
 
-[Slide between matched views](https://www.soar-lab.org/SoarFPV/compare.html) of all eight sites or choose **Meshy & studio** for the aircraft and forklifts. Zoom to 2× or 4× to compare small details.
+[Slide between matched views](https://www.soar-lab.org/SoarFPV/compare.html) of the original eight sites or choose **Meshy & studio** for the aircraft and forklifts. Zoom to 2× or 4× to compare small details.
 
-Compare [the eight sites from matched viewpoints](docs/scenery.md). See the [20 Meshy samples](docs/meshy-gallery.md) and [five studio comparisons](docs/mesh-comparison.md) for asset selection and geometry checks. You can [export all 13 airframes to Blender](docs/assets.md#blender) with separate surface, wheel and rotor pivots.
+Compare [the eight sites from matched viewpoints](docs/scenery.md). See the [20 Meshy samples](docs/meshy-gallery.md) and [five studio comparisons](docs/mesh-comparison.md) for asset selection and geometry checks. You can [export all 14 airframes to Blender](docs/assets.md#blender) with separate surface, wheel and rotor pivots.
 
 [Rebuild the scenery](docs/art-pipeline.md) from the optional [source archive](https://github.com/NJU-SOARLAB/SoarFPV/releases/download/scenery-sources-v1/SoarFPV-Scenery-Sources-v1.zip). It includes the 15 original scenery masters and the pre-compression inputs. The in-game loader uses instanced glTF meshes, screen-space LODs and streamed KTX2 mip levels. [The asset report](docs/art-survey.json) lists budgets and silhouette checks.
 

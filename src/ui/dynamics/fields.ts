@@ -1,6 +1,7 @@
-import { airframeSpecs, type AirframeField, type AirframeTune } from '../../sim/airframe-tuning'
-import { initialSetup, speedLimit, type BenchSetup } from '../../sim/bench-solver'
-import type { Frame } from '../../sim/fleet'
+import { airframeSpecs, applyAirframeTune, type AirframeField, type AirframeTune } from '../../sim/airframe-tuning'
+import { initialSetup, speedLimit, derivativeSpecs, type BenchSetup } from '../../sim/bench-solver'
+import type { Frame, StabilityKey } from '../../sim/fleet'
+import { wingDerivatives } from '../../sim/wing-model'
 import { clamp } from '../../sim/math'
 import { curves, pitchLimit, preset, rateLimit, rotationAxes, type Tune } from '../../sim/rates'
 import { icon } from '../common'
@@ -22,8 +23,20 @@ type Field = {
   step: number
   read: () => number
   write: (v: number) => void
+  adjusted?: () => boolean
 }
-type NumericSetup = 'speed' | 'elevation' | 'clearance' | 'stick' | 'pulse' | 'energy'
+type NumericSetup =
+  | 'speed'
+  | 'elevation'
+  | 'clearance'
+  | 'stick'
+  | 'pulse'
+  | 'energy'
+  | 'incidence'
+  | 'slip'
+  | 'elevator'
+  | 'aileron'
+  | 'rudder'
 
 function airframeLabel(field: AirframeField) {
   return {
@@ -39,6 +52,12 @@ function airframeLabel(field: AirframeField) {
     cd0: l('寄生阻力系数', 'Parasite drag'),
     slope: l('升力线斜率', 'Lift curve slope'),
     stall: l('失速迎角参数', 'Stall reference'),
+    Cmq: l('俯仰阻尼', 'Pitch damping'),
+    Clp: l('滚转阻尼', 'Roll damping'),
+    Cnr: l('偏航阻尼', 'Yaw damping'),
+    Clbeta: l('上反角效应', 'Dihedral effect'),
+    Cnbeta: l('航向稳定性', 'Directional stability'),
+    Cnda: l('副翼偏航耦合', 'Aileron yaw'),
   }[field]
 }
 
@@ -66,7 +85,20 @@ export function controlsFor({ f, airframe, tune, setup: b }: Draft) {
       ...spec,
       key: field,
       label: airframeLabel(field),
-      read: () => airframe[field] ?? spec.stock,
+      read: () => {
+        if (airframe[field] !== undefined) return airframe[field]!
+        // Unless explicitly overridden, roll damping follows the wing
+        // polar. Keep the unpinned readout in step with the actual model.
+        if (
+          field === 'Clp' &&
+          (airframe.slope !== undefined || airframe.cl0 !== undefined || airframe.cd0 !== undefined)
+        ) {
+          const tuned = applyAirframeTune(f, airframe)
+          if (tuned.kind === 'wing') return +wingDerivatives(tuned).Clp.toFixed(6)
+        }
+        return spec.stock
+      },
+      adjusted: () => airframe[field] !== undefined,
       write: (v) => {
         if (v === spec.stock) delete airframe[field]
         else airframe[field] = v
@@ -102,8 +134,16 @@ export function controlsFor({ f, airframe, tune, setup: b }: Draft) {
       )
       .join('')}</div>`
   const stick = () => testInput('stick', stickName(f), '%', 0, 100)
+  const analysis = f.kind === 'wing' && b.test === 'aero' && b.study !== 'polar'
   const speed = () =>
-    testInput('speed', l('空速', 'Airspeed'), 'm/s', b.test === 'aero' ? 1 : b.cruise ? 14 : 0, speedLimit(f), 0.5)
+    testInput(
+      'speed',
+      l('空速', 'Airspeed'),
+      'm/s',
+      b.test === 'aero' ? 1 : b.cruise ? 14 : 0,
+      speedLimit(f),
+      analysis ? 0.1 : 0.5,
+    )
   const clearance = () =>
     testInput('clearance', l('离地高度', 'Ground clearance'), 'm', Math.ceil(f.clearance * 100) / 100, 10, 0.01)
   const energy = () => testInput('energy', l('剩余电量', 'State of charge'), '%', 5, 100)
@@ -180,16 +220,37 @@ export function controlsFor({ f, airframe, tune, setup: b }: Draft) {
     if (wing) {
       name = l('机翼参数', 'Wing polar')
       params = air('cl0') + air('slope') + air('cd0') + air('stall')
-      tests =
-        choose(
-          'flaps',
+      tests = choose(
+        'flaps',
+        [
+          ['0', l('收襟翼', 'Flaps up')],
+          ['1', l('放襟翼', 'Flaps down')],
+        ],
+        b.flaps ? '1' : '0',
+      )
+      if (analysis && f.engine !== 'prop')
+        tests += choose(
+          'gear',
           [
-            ['0', l('收襟翼', 'Flaps up')],
-            ['1', l('放襟翼', 'Flaps down')],
+            ['0', l('收起落架', 'Gear up')],
+            ['1', l('放起落架', 'Gear down')],
           ],
-          b.flaps ? '1' : '0',
-        ) + speed()
-      if (f.engine === 'jet') tests += clearance()
+          b.gear ? '1' : '0',
+        )
+      tests += speed()
+      if (analysis) {
+        name = l('机体参数', 'Airframe')
+        params = air('mass') + params
+        tests += testInput('elevation', l('海拔', 'Elevation'), 'm', 0, 4000, 10)
+        if (f.engine === 'jet') tests += testInput('energy', l('剩余燃油', 'Fuel remaining'), '%', 5, 100)
+        if (b.study === 'derivatives') {
+          tests += testInput('incidence', l('迎角 α', 'Angle of attack α'), '°', -30, 30, 0.01)
+          tests += testInput('slip', l('侧滑角 β', 'Sideslip β'), '°', -20, 20, 0.1)
+          tests += testInput('elevator', l('升降舵 δe', 'Elevator δe'), '%', -100, 100, 0.01)
+          tests += testInput('aileron', l('副翼 δa', 'Aileron δa'), '%', -100, 100, 1)
+          tests += testInput('rudder', l('方向舵 δr', 'Rudder δr'), '%', -100, 100, 1)
+        }
+      } else if (f.engine === 'jet') tests += clearance()
     } else {
       name = l('等效阻力面积', 'Drag area')
       params = air('dragZ') + air('dragX') + air('dragY')
@@ -240,10 +301,21 @@ export function controlsFor({ f, airframe, tune, setup: b }: Draft) {
     tests = stick()
     if (b.transient) tests += testInput('pulse', l('脉冲杆量', 'Stick pulse'), '%', -100, 100)
   }
-  tests += testInput('elevation', l('海拔', 'Elevation'), 'm', 0, 4000, 10)
-  const html =
-    group(name, params + radio, f.kind !== 'wing' && b.test === 'rates' ? 'Actual Rates' : '') +
-    group(l('试验条件', 'Test conditions'), tests, l('仅预览', 'Preview only'), true)
+  if (!analysis) tests += testInput('elevation', l('海拔', 'Elevation'), 'm', 0, 4000, 10)
+  const parameters = group(name, params + radio, f.kind !== 'wing' && b.test === 'rates' ? 'Actual Rates' : '')
+  const conditions = group(l('试验条件', 'Test conditions'), tests, l('仅预览', 'Preview only'), true)
+  const stability =
+    analysis && b.study === 'derivatives'
+      ? group(
+          l('气动导数调校', 'Derivative tuning'),
+          specs
+            .filter((s) => Object.hasOwn(derivativeSpecs, s.field))
+            .map((s) => air(s.field))
+            .join(''),
+          '±25%',
+        )
+      : ''
+  const html = analysis ? stability + conditions + parameters : parameters + conditions
   return { html, fields }
 }
 
@@ -257,15 +329,21 @@ export function bindFields(draft: Draft, host: HTMLElement) {
     return { field, row, range, number }
   })
   const presets = host.querySelectorAll<HTMLElement>('[data-pick="curve"]')
+  const flaps = host.querySelector<HTMLElement>('[data-pick="flaps"]')?.parentElement
   function refresh(source?: HTMLInputElement) {
+    const scanning = draft.setup.study === 'derivatives' ? derivativeSpecs[draft.setup.derivative][0] : undefined
+    if (flaps) flaps.hidden = scanning === 'flap'
     for (const { field, row, number, range } of entries) {
+      const variable = field.key === 'incidence' ? 'alpha' : field.key === 'slip' ? 'beta' : field.key
+      row.hidden = variable === scanning
+      row.classList.toggle('lab-measuring', !!scanning && draft.setup.derivative === field.key)
       const v = field.read()
       const current = String(v)
       if (source !== number && number.value !== current) number.value = current
       if (range.value !== current) range.value = current
       range.setAttribute('aria-valuetext', current + ' ' + field.unit)
       row.style.setProperty('--filled', ((v - field.min) / (field.max - field.min)) * 100 + '%')
-      row.classList.toggle('is-adjusted', v !== field.stock)
+      row.classList.toggle('is-adjusted', field.adjusted?.() ?? v !== field.stock)
     }
     for (const el of presets) {
       const match = curves[el.dataset.option as keyof typeof curves].every((v, i) => draft.tune.collective[i] === v)
@@ -281,11 +359,18 @@ export function bindFields(draft: Draft, host: HTMLElement) {
       if (commit) refresh()
       return false
     }
-    const n = clamp(+(Math.round(v / f.step) * f.step).toFixed(6), f.min, f.max)
-    const changed = n !== f.read()
+    // Derived stock values such as Clp can lie between slider detents.
+    // Restoring or blurring an untouched value must preserve that precision.
+    const n =
+      v === f.stock || v === f.read() ? v : clamp(+(Math.round(v / f.step) * f.step).toFixed(6), f.min, f.max)
+    const changed = n !== f.read() || (value === undefined && f.adjusted?.() === true)
     if (changed) f.write(n)
     refresh(commit ? undefined : source)
     return changed
   }
   return { edit, refresh }
+}
+
+export function isStabilityKey(key: string): key is StabilityKey {
+  return key === 'Cmq' || key === 'Clp' || key === 'Cnr' || key === 'Clbeta' || key === 'Cnbeta' || key === 'Cnda'
 }

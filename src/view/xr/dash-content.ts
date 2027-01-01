@@ -99,7 +99,7 @@ export function advisory(s: XRInstrumentState, en: boolean): Strip | undefined {
       value: en ? 'Throttle low' : '保持低油门',
       progress: clamp(a.elapsed / (phase === 'check' ? 1.2 : f.startTime)),
     }
-  if (phase !== 'live') {
+  if (phase !== 'live' && !(f.kind === 'wing' && f.sailplane && !d.onGround)) {
     let detail: string
     if (xr) detail = en ? 'Lower left stick fully, then press A' : '左杆拉到底，再按 A 解锁'
     else if (c.armPosition !== undefined)
@@ -130,6 +130,16 @@ export function advisory(s: XRInstrumentState, en: boolean): Strip | undefined {
       value: percent(d.energy),
       warning: true,
     }
+  if (f.kind === 'wing' && f.sailplane && !d.onGround && d.rotor < 0.07 && !s.net) {
+    const rate = a.vario.rate
+    const text = (v: number) => (v >= 0.05 ? '+' : '') + (Math.abs(v) < 0.05 ? 0 : v).toFixed(1) + ' m/s'
+    return {
+      label: 'TE',
+      value: text(rate),
+      detail: (en ? 'Air ' : '气流 ') + text(a.wind.y),
+      warning: rate < -1.45,
+    }
+  }
 }
 
 export function objective(s: XRInstrumentState, en: boolean): Strip {

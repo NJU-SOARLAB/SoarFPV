@@ -42,12 +42,17 @@ export class TerrainPins {
   // Only visit objects in newly selected patches. Using the resident vertex
   // data also works on a cache hit when a coarser patch becomes visible again.
   apply(tile: Patch, n: number, data: Float32Array, base: number) {
-    const first = (tile.x + 2560) / 40 + 128 * ((tile.z + 2560) / 40)
-    const rows = tile.size / 40
+    // All anchored props lie inside the ground-cover atlas. The distant
+    // landscape can extend past it. Never alias its cells into another row.
+    const xa = Math.max(0, (tile.x + 2560) / 40)
+    const xb = Math.min(128, (tile.x + tile.size + 2560) / 40)
+    const za = Math.max(0, (tile.z + 2560) / 40)
+    const zb = Math.min(128, (tile.z + tile.size + 2560) / 40)
+    if (xa >= xb || za >= zb) return
     const scale = n / tile.size
-    for (let j = 0; j < rows; j++)
-      for (let i = 0; i < rows; i++) {
-        const bin = this.cells.get(first + j * 128 + i)
+    for (let j = za; j < zb; j++)
+      for (let i = xa; i < xb; i++) {
+        const bin = this.cells.get(j * 128 + i)
         if (!bin) continue
         for (const k of bin) {
           const p = this.site.props[k]

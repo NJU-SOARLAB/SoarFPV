@@ -4,6 +4,7 @@ import { AssetError } from '../ui/errors'
 import { cargoLight, cargoWaves, reflectedStructures } from './water-light'
 import { moorings } from './cargo-water'
 import { groundCover } from './ground-light'
+import { farmland } from './meadow-farms'
 import { horizon } from '../world/load'
 import { TilePool, quadtree } from './terrain-grid'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
@@ -28,10 +29,15 @@ import {
   positionLocal,
 } from 'three/tsl'
 import type { Site } from '../world/site'
-import { random } from '../sim/math'
+import { random, smooth } from '../sim/math'
 import { horizonSize, type Locale } from '../world/terrain'
 
 export type Quality = 'low' | 'medium' | 'high'
+// The horizon bake and ground cover span the central 5120 m even where
+// the terrain extends beyond them. Blend to unoccluded before clamping.
+const shadeSpan = 5120,
+  fadeStart = 2290,
+  fadeEnd = shadeSpan / 2 - shadeSpan / horizonSize
 export class Resources {
   readonly decoder: KTX2Loader
   constructor(device: GPUDevice) {
@@ -56,16 +62,21 @@ export class Resources {
   private loading: Promise<void>[] = []
   private radiance: Promise<void>[] = []
   private terrainShade?: Uint8Array
+  private extended = false
   terrainLight(site: Site) {
+    this.extended = site.place.id === 'meadow'
     this.terrainShade = horizon(site.place)
     return this.keep('terrain-horizon', maskTexture(this.terrainShade, horizonSize))
   }
   sunlight(x: number, z: number) {
     if (!this.terrainShade) return 1
     const n = horizonSize
-    const i = Math.max(0, Math.min(n - 1, Math.floor((0.5 + x / 5120) * n)))
-    const j = Math.max(0, Math.min(n - 1, Math.floor((0.5 + z / 5120) * n)))
-    return this.terrainShade[j * n + i] / 255
+    const i = Math.max(0, Math.min(n - 1, Math.floor((0.5 + x / shadeSpan) * n)))
+    const j = Math.max(0, Math.min(n - 1, Math.floor((0.5 + z / shadeSpan) * n)))
+    const light = this.terrainShade[j * n + i] / 255
+    return this.extended
+      ? light + (1 - light) * smooth(fadeStart, fadeEnd, Math.max(Math.abs(x), Math.abs(z)))
+      : light
   }
   skyReady() {
     return Promise.all(this.radiance)
@@ -187,7 +198,13 @@ export function skyDome(p: Locale, assets: Resources) {
   const disk = dir.dot(vec3(...p.angle).normalize()).max(0)
   const scattering = disk.pow(66).mul(0.075).add(disk.pow(630).mul(0.24)).add(disk.pow(22000).mul(5.5))
   const radiance = texture(atlas, skyUV).rgb.mul(tint)
-  const skyLight = radiance.min(night ? 2.6 : 25).add(
+  // In soaring weather the active 3D cumulus layer replaces clouds
+  // painted into the original sky. Keep the sun aligned with the scene.
+  const convective = uniform(0)
+  const clear = mix(color(p.haze), color(p.sky), smoothstep(-0.05, 0.53, dir.y).pow(0.66))
+    .mul(1.08)
+    .add(color(p.sun).mul(disk.pow(7).mul(0.33).add(disk.pow(80000).mul(18))))
+  const skyLight = mix(radiance.min(night ? 2.6 : 25), clear, convective).add(
     color(p.sun)
       .mul(scattering)
       .mul(night ? 0.26 : 1),
@@ -196,7 +213,7 @@ export function skyDome(p: Locale, assets: Resources) {
   const sky = new T.Mesh(new T.SphereGeometry(12, 32, 24), mat)
   sky.frustumCulled = false
   sky.renderOrder = 500
-  return sky
+  return Object.assign(sky, { convective })
 }
 
 // Split the surface into independent directional swell and finer capillary
@@ -375,7 +392,15 @@ const detailNormal = wgslFn<T.Node[]>(`
   }
 `)
 
-function surface(p: Locale, assets: Resources, coverMap: T.Texture, lightMap: T.Texture, quality: Quality) {
+function surface(
+  p: Locale,
+  assets: Resources,
+  coverMap: T.Texture,
+  lightMap: T.Texture,
+  quality: Quality,
+  fields?: T.Texture,
+  cloudShade?: T.Texture,
+) {
   const mat = new T.MeshLambertNodeMaterial()
   const desert = p.id === 'canyon',
     island = p.id === 'islands',
@@ -387,7 +412,7 @@ function surface(p: Locale, assets: Resources, coverMap: T.Texture, lightMap: T.
   const other = assets.texture(
     snow ? 'snow_field_aerial' : desert ? 'dirt_aerial_02' : island ? 'aerial_rocks_02' : 'aerial_grass_rock',
   )
-  const ortho = p.dem ? assets.texture(p.id) : ground
+  const ortho = p.dem ? assets.texture(p.id) : (fields ?? ground)
   const tint = desert
     ? vec3(1.35, 0.92, 0.72)
     : island
@@ -446,6 +471,29 @@ function surface(p: Locale, assets: Resources, coverMap: T.Texture, lightMap: T.
               : `low=mix(low,cover,.19+.23*smoothstep(-.7,1.1,variation));`
       }
       var paint=mix(low*tint,rock,smoothstep(.072,.46,slope+variation*.046));
+      ${
+        fields
+          ? `
+        let q=abs(c.xz);
+        let farm=(1.-smoothstep(1520.,2390.,max(q.x,q.y)))*(1.-smoothstep(7.,70.,c.y))*
+          (1.-smoothstep(.006,.061,slope));
+        let grass=dot(low,vec3f(.28,.61,.11));
+        let parcel=mosaic*clamp(.49+2.67*grass+.77*cover.g,.62,1.41);
+        let alpine=smoothstep(.03,.26,slope)*smoothstep(26.,199.,c.y);
+        paint*=mix(vec3f(.93,.97,.90),vec3f(.68,.89,.79),alpine);
+        paint=mix(paint,parcel,farm*(.62+.26*smoothstep(18.,180.,dist)));
+        let mown=max(abs(c.x+24.)-56.,q.y-351.);
+        let stripe=sin(.952*c.x+.019*c.z)*.049+sin(.29*c.x+.012*c.z)*.03;
+        paint*=1.+(1.-smoothstep(-7.,3.,mown))*(1.-smoothstep(310.,866.,dist))*stripe;
+        let runway=max(q.x-11.,q.y-240.);
+        let apron=max(abs(c.x-67.)-19.,q.y-130.);
+        let links=max(abs(c.x-29.5)-18.5,abs(q.y-91.)-6.);
+        let margin=min(min(runway,apron),links)+fine.g*.66;
+        let sand=vec3f(.222,.182,.118)*(.56+2.6*fine.g);
+        paint=mix(paint,sand,.85*(1.-smoothstep(.22,1.78,margin)));
+      `
+          : ''
+      }
       ${
         p.dem
           ? `
@@ -519,9 +567,10 @@ function surface(p: Locale, assets: Resources, coverMap: T.Texture, lightMap: T.
     ) as T.Node<'vec3'>
     mat.normalNode = cameraViewMatrix.transformDirection(worldNormal)
   }
-  const maskUV = c.xz.div(5120).add(0.5)
+  const maskUV = c.xz.div(shadeSpan).add(0.5)
   const cover = texture(coverMap, maskUV)
-  const light = texture(lightMap, maskUV).r
+  const baked = texture(lightMap, maskUV).r
+  const light = fields ? mix(baked, float(1), smoothstep(fadeStart, fadeEnd, c.x.abs().max(c.z.abs()))) : baked
   // Fade distant shadows in as the camera's live PCF frustum fades out.
   // Under an occluding ridge there is little direct sun to block.
   const distance = cameraPosition.sub(c).length()
@@ -558,7 +607,15 @@ function surface(p: Locale, assets: Resources, coverMap: T.Texture, lightMap: T.
     joints,
     texture(ortho, orthoUV).rgb,
   ) as T.Node<'vec3'>
-  mat.colorNode = diffuse.mul(lit)
+  if (cloudShade) {
+    const sun = vec2(p.angle[0], p.angle[2]).div(p.angle[1])
+    const footprint = c.xz
+      .sub(sun.mul(c.y))
+      .div(vec2(2 * p.half, 2 * p.depth))
+      .add(0.5)
+    const transmission = texture(cloudShade, footprint).r
+    mat.colorNode = diffuse.mul(lit).mul(mix(vec3(0.11, 0.18, 0.26), vec3(1), transmission))
+  } else mat.colorNode = diffuse.mul(lit)
   return mat
 }
 
@@ -571,6 +628,7 @@ export class Terrain extends T.Group {
     readonly site: Site,
     readonly quality: Quality,
     assets: Resources,
+    cloudShade?: T.Texture,
   ) {
     super()
     const detail = quality === 'high' ? 40 : quality === 'medium' ? 24 : 14
@@ -581,19 +639,26 @@ export class Terrain extends T.Group {
       maskTexture(groundCover(site, n, this.pins.ground), n, T.RGFormat),
     )
     const sunlight = assets.terrainLight(site)
-    const material = () => surface(site.place, assets, canopy, sunlight, quality)
+    const extended = site.place.id === 'meadow'
+    const fields = extended ? assets.keep('farmland', farmland(n)) : undefined
+    const material = () => surface(site.place, assets, canopy, sunlight, quality, fields, cloudShade)
     // At the 160→320 m boundary, match the high-detail vertex spacing
     // exactly. Distant ridgelines remain legible in the pilot's long lens.
     const outer = quality === 'high' ? detail * 2 : site.place.dem ? Math.ceil(detail * 1.67) : 0
-    this.near = new TilePool(site, material(), detail, outer ? 160 : 256)
-    this.far = outer ? new TilePool(site, material(), outer, 96) : this.near
+    this.near = new TilePool(site, material(), detail, outer ? 160 : extended ? 320 : 256)
+    this.far = outer ? new TilePool(site, material(), outer, extended ? 160 : 96) : this.near
     this.add(this.near)
     if (this.far !== this.near) this.add(this.far)
   }
   focus(p: T.Vector3, frustum: T.Frustum) {
     if (this.last.distanceToSquared(p) >= 169) {
       this.last.copy(p)
-      quadtree(p, this.site.place.vis, (x, z, size) => (size >= 320 ? this.far : this.near).request(x, z, size))
+      quadtree(
+        p,
+        this.site.place.vis,
+        (x, z, size) => (size >= 320 ? this.far : this.near).request(x, z, size),
+        this.site.place.id === 'meadow',
+      )
       this.near.resolve(this.pins, p)
       if (this.far !== this.near) this.far.resolve(this.pins, p)
       this.pins.flush()
@@ -611,7 +676,8 @@ export function grass(site: Site, quality: Quality) {
   for (let i = 0; i < (quality === 'high' ? 24000 : 8300); i++) {
     const x = (rng() - 0.5) * 196,
       z = (rng() - 0.5) * 475
-    if (Math.abs(x) < 26 && Math.abs(z) < 169) continue
+    if (site.place.id === 'meadow' ? x > -70 && x < 89 && Math.abs(z) < 250 : Math.abs(x) < 26 && Math.abs(z) < 169)
+      continue
     const y = site.height(x, z) - 0.045
     if (y < (site.water ?? -Infinity) || y > 300) continue
     const size = 0.115 + rng() * 0.28

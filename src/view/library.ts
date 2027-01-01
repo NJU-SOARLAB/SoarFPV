@@ -4,6 +4,7 @@ import * as T from 'three/webgpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Prop } from '../world/objects'
 import type { Site } from '../world/site'
+import { treeProfile, treeRoots } from '../world/tree-profile'
 import type { Visibility } from './visibility'
 import { random } from '../sim/math'
 import type { Quality, Resources } from './landscape'
@@ -164,17 +165,8 @@ export class Library extends T.Group {
       )
     } else if (kind === 'tree' && this.quality !== 'low') {
       const near = this.quality === 'high' ? 47 : 33
-      const model =
-        this.site.place.id === 'islands'
-          ? id % 2
-            ? 'coastal'
-            : 'coastal2'
-          : h < 8
-            ? 'sapling'
-            : id % 2
-              ? 'fir'
-              : 'pine'
-      this.addModel(model, x, y, z, w, h, w, t * 6.28, near, 0.85 + t * 0.28, model === 'sapling' ? 11 : 8, pin)
+      const { model, yaw } = treeProfile(o, this.site.place)
+      this.addModel(model, x, y, z, w, h, w, yaw, near, 0.85 + t * 0.28, model === 'sapling' ? 11 : 8, pin)
     } else if (kind === 'boulder') {
       const pool =
         this.site.place.id === 'canyon'
@@ -269,7 +261,9 @@ export class Library extends T.Group {
           this.addModel('lamp', side * (p.half - 0.35), 6.82, j * 9.46, 0.56, 0.7, 0.6, side * turn, 95)
       }
     }
-    if (p.indoor || p.id === 'metro' || p.id === 'docks') return
+    // The glider field keeps its cross strips, taxiways and entire western
+    // outlanding area mown. Its breaks of trees are placed with the terrain.
+    if (p.indoor || p.id === 'metro' || p.id === 'docks' || p.id === 'meadow') return
     for (let i = 0; i < 3200; i++) {
       const phi = rng() * 6.28,
         distance = 38 + rng() ** 1.7 * 525
@@ -470,6 +464,14 @@ export class Library extends T.Group {
     normal
       .makeScale(1 / extent.x, 1 / extent.y, 1 / extent.z)
       .multiply(local.makeTranslation(-center.x, -box.min.y, -center.z))
+    const root = treeRoots[id]
+    if (root) {
+      // y is normalized from foot to tip. Keep the tip fixed, seat the root
+      // on the terrain pin. All index levels use the same affine instance
+      // matrix, so Three also applies its inverse transpose to the normals.
+      const [x, z] = root
+      normal.premultiply(local.set(1, x, 0, -x, 0, 1, 0, 0, 0, z, 1, -z, 0, 0, 0, 1))
+    }
     const parts: ModelPart[] = []
     src.traverse((o) => {
       if (!(o instanceof T.Mesh)) return

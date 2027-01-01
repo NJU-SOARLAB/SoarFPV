@@ -46,6 +46,7 @@ export function defaultMap(buttons = Infinity): Mapping {
       recenter: -1,
       help: -1,
       hud: -1,
+      airflow: -1,
       fullscreen: -1,
       mute: -1,
       transition: -1,

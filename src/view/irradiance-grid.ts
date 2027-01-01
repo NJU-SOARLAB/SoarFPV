@@ -2,6 +2,7 @@ import type { IrradianceInput } from './irradiance-bake'
 import type { Vec } from '../sim/arena'
 import type { ObjectKind } from '../world/objects'
 import { mix } from '../sim/math'
+import { meadowPavement } from '../world/meadow'
 
 export const sky = 255,
   glass = 254
@@ -100,7 +101,10 @@ export function voxelize(input: IrradianceInput) {
       let cell = ids.turf
       if (place.indoor) cell = garage ? ids.darkFloor : ids.floor
       else if (surface < water) cell = ids.water
-      else if (Math.abs(X) < 8.75 && Math.abs(Z) < 155) cell = ids.asphalt
+      else if (place.id === 'meadow') {
+        const pavement = meadowPavement(X, Z)
+        cell = pavement === 0.006 ? ids.asphalt : pavement ? ids.concrete : ids.turf
+      } else if (Math.abs(X) < 8.75 && Math.abs(Z) < 155) cell = ids.asphalt
       else if ((Math.abs(X) < 26.25 && Math.abs(Z + 34) < 72) || place.id === 'docks') cell = ids.concrete
       else if (place.id === 'metro') cell = ids.darkFloor
       else if (place.id === 'canyon') cell = ids.sand

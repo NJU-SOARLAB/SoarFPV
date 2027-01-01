@@ -38,7 +38,9 @@ const pick = async (page: Page, id: string) => {
   await page.click('.lab-model-name')
   await page.click('[data-aircraft="' + id + '"]')
 }
-test('lab keeps personal parameters separate across 13 models and opens from the hangar', async ({ page }) => {
+test('lab keeps personal parameters separate across the entire fleet and opens from the hangar', async ({
+  page,
+}) => {
   const bad = await setup(page)
   await proof(page, 'new-home')
   await open(page)

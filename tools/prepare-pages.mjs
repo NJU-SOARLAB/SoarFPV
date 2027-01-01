@@ -13,7 +13,7 @@ const html = await readFile(index, 'utf8')
 if (!html.includes('src="./assets/') || !html.includes('href="./mark.svg"'))
   throw Error('The Pages client must use relative asset URLs')
 const description =
-  'Fly FPV quads, camera drones, VTOLs, planes and 3D helicopters in WebGPU. Train, race and dogfight online. 免费在线飞行模拟器，支持穿越机、航拍和科研无人机、垂起固定翼与 3D 直升机。'
+  'Fly FPV quads, sailplanes, VTOLs, jets and 3D helicopters in WebGPU. Ride thermals, race and dogfight online. 免费在线飞行模拟器，支持穿越机、固定翼、滑翔机、垂起与直升机。'
 await writeFile(
   index,
   html.replace(

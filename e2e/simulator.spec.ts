@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { fleet } from '../src/sim/fleet'
 
 function report(page: Page) {
   const errors: string[] = []
@@ -106,7 +107,8 @@ test('both languages, all aircraft, indoor compatibility and maps', async ({ bro
     for (const kind of ['quad', 'wing', 'heli']) {
       await page.click('[data-choice=type][data-val=' + kind + ']')
       const rows = page.locator('[data-plane]')
-      await expect(rows).toHaveCount(kind === 'heli' ? 3 : 5)
+      await expect(rows).toHaveCount(fleet.filter((f) => f.kind === kind).length)
+      if (kind === 'wing') await expect(page.locator('[data-plane=cirrus]')).toContainText('CIRRUS 26')
       for (let i = 0; i < (await rows.count()); i++) {
         const name = await rows.nth(i).locator('b').innerText()
         await rows.nth(i).click()
@@ -126,7 +128,8 @@ test('both languages, all aircraft, indoor compatibility and maps', async ({ bro
     expect(await calls()).toBe(1)
     await page.click('[data-do=select]')
     await page.click('.location')
-    await expect(page.locator('[data-map]')).toHaveCount(8)
+    await expect(page.locator('[data-map]')).toHaveCount(9)
+    await expect(page.locator('[data-map=meadow]')).toBeVisible()
     await page.click('[data-map=hangar]')
     await page.click('[data-do=select]')
     await expect(page.locator('.vehicle')).toContainText('MICA 3')

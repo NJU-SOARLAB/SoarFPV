@@ -6,6 +6,7 @@ import { smooth } from '../sim/math'
 import type { Site } from '../world/site'
 import type { Terrain } from './landscape'
 import { TilePool } from './terrain-grid'
+import { meadowPavement } from '../world/meadow'
 
 // A small number of soft, body-space ellipsoids approximate the solid angle
 // subtended by each component. A span vector also permits swept surfaces.
@@ -161,6 +162,8 @@ function airframe(f: Frame) {
 const resolution = 72
 const stripX = [-26.25, -8.75, 8.75, 26.25, Infinity]
 const stripZ = [-155, -106, 38, 155, Infinity]
+const meadowX = [-11, 11, 48, 86, Infinity]
+const meadowZ = [-240, -130, -97, -85, 85, 97, 130, 240, Infinity]
 
 export class LandingShadow extends T.Mesh<T.BufferGeometry, T.MeshBasicNodeMaterial> {
   private readonly mask = new Float32Array(resolution ** 2)
@@ -478,17 +481,24 @@ export class LandingShadow extends T.Mesh<T.BufferGeometry, T.MeshBasicNodeMater
     if (xa >= xb || za >= zb) return
     if (site.indoor) this.patch(xa, za, xb, zb, 0)
     else {
+      const meadow = p.id === 'meadow'
+      const xs = meadow ? meadowX : stripX,
+        zs = meadow ? meadowZ : stripZ
       let left = xa
-      for (let i = 0; i < stripX.length && left < xb; i++) {
-        const right = Math.min(xb, stripX[i])
+      for (let i = 0; i < xs.length && left < xb; i++) {
+        const right = Math.min(xb, xs[i])
         if (left >= right) continue
         let top = za
-        for (let j = 0; j < stripZ.length && top < zb; j++) {
-          const bottom = Math.min(zb, stripZ[j])
+        for (let j = 0; j < zs.length && top < zb; j++) {
+          const bottom = Math.min(zb, zs[j])
           if (top >= bottom) continue
           const ax = Math.abs((left + right) * 0.5),
             az = (top + bottom) * 0.5
-          if (ax < 8.75 && Math.abs(az) < 155) this.patch(left, top, right, bottom, 0.006)
+          if (meadow) {
+            if (ax <= 110 && Math.abs(az) < 1700)
+              this.patch(left, top, right, bottom, meadowPavement((left + right) * 0.5, az))
+            else this.ground(left, top, right, bottom)
+          } else if (ax < 8.75 && Math.abs(az) < 155) this.patch(left, top, right, bottom, 0.006)
           else if (ax >= 8.75 && ax < 26.25 && az > -106 && az < 38) this.patch(left, top, right, bottom, 0.004)
           else if (
             p.id === 'metro' ||

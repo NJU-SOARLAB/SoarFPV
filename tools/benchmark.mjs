@@ -11,6 +11,11 @@ const upscale = process.env.UPSCALE ?? 'native'
 const shutter = Number(process.env.SHUTTER ?? 18)
 if (!Number.isFinite(shutter) || shutter < 0 || shutter > 100) throw Error('Invalid shutter')
 const fpv = process.env.CAMERA === 'fpv'
+const frameId = process.env.FRAME
+const forecastId = process.env.FORECAST
+if (!['0', '1'].includes(process.env.FLOW ?? '0')) throw Error('FLOW must be 0 or 1')
+const airflow = process.env.FLOW === '1'
+const live = !!(frameId || forecastId || airflow)
 const rollDps = Number(process.env.ROLL_DPS ?? 0)
 if (!Number.isFinite(rollDps) || Math.abs(rollDps) > 1450) throw Error('Invalid roll rate')
 const cycles = Number(process.env.FRAMES || 300)
@@ -25,7 +30,7 @@ if (
   sampleEvery < 0
 )
   throw Error('Invalid benchmark settings')
-if (!sites.length) sites.push('hangar', 'field', 'sierra', 'docks')
+if (!sites.length) sites.push(...(live ? ['meadow'] : ['hangar', 'field', 'sierra', 'docks']))
 const options = browserOptions()
 if (process.env.PROFILE === '1') options.args.push('--enable-precise-memory-info')
 const browser = await chromium.launch(options)
@@ -44,6 +49,9 @@ try {
       async (options) => (await import('./tools/benchmark-client.mjs')).benchmark(options),
       {
         siteId,
+        frameId,
+        forecastId,
+        airflow,
         frameTarget,
         fpv,
         rollDps,

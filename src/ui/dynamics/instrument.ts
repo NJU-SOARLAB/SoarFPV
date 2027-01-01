@@ -2,9 +2,11 @@ import type { BenchSetup, Sample } from '../../sim/bench-solver'
 import type { Frame } from '../../sim/fleet'
 import { clamp, DEG } from '../../sim/math'
 import { axisName, format, l } from './labels'
+import { wingInstrument } from './wing'
 
 // All instrument drawings use the exact sample under the scope cursor.
 export function instrument(host: HTMLElement, f: Frame, b: BenchSetup) {
+  if (f.kind === 'wing' && b.test === 'aero' && b.study !== 'polar') return wingInstrument(host, b.study === 'glide')
   if (b.test === 'rates') {
     const stick = (
       x: number,

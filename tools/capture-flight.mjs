@@ -86,6 +86,8 @@ try {
             mode: shot.mode || 'free',
             air: !shot.cold,
             assist: !['roll', 'inverted'].includes(shot.id),
+            airflow: !!shot.weather,
+            vario: true,
             tilt: shot.mount ?? null,
             hud: true,
             rates: 100,
@@ -97,6 +99,7 @@ try {
           await loadTerrain(place)
           const site = new Site(place, frame),
             controls = new Inputs()
+          if (shot.weather) site.air.configure(shot.weather)
           controls.device = 'keyboard'
           const game = new Game(device, site, controls, prefs.mode)
           position(game.ship, shot)

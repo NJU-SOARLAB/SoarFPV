@@ -45,8 +45,8 @@ export class Windsock extends T.Mesh<T.BufferGeometry, T.MeshStandardMaterial> {
     this.pose(0)
   }
   pose(time: number) {
-    if (this.calm && this.site.windSpeed === 0) return
-    this.calm = this.site.windSpeed === 0
+    if (this.calm && this.site.stillAir) return
+    this.calm = this.site.stillAir
     this.site.windAt(this.position, time, wind)
     const speed = Math.hypot(wind.x, wind.z)
     const bearing = speed > 0.001 ? Math.atan2(wind.z, wind.x) : 0

@@ -31,6 +31,11 @@ export async function loadTerrain(place: Locale) {
 export async function loadElevation(place: Locale, root = './') {
   if (place.dem && !hasDEM(place.id)) registerDEM(place.id, await download('dem', place.id, root))
 }
+export async function loadVolume() {
+  const bytes = await download('sky', 'cumulus')
+  if (bytes.byteLength !== 96 * 64 * 96 * 8 * 2) throw new AssetError(new Error('Invalid cloud volume'))
+  return bytes
+}
 async function download(folder: string, id: string, root = './') {
   const response = await fetch(root + folder + '/' + id + '.gz')
   if (!response.ok || !response.body) throw new Error('地形下载失败，请重试')

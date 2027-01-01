@@ -1,3 +1,4 @@
+import { planform, wingHeight } from '../../sim/planform'
 import * as T from 'three'
 import type { Wing } from '../../sim/fleet'
 import { bodyWrap, wings } from './livery'
@@ -28,13 +29,21 @@ export type Surface = { pivot: T.Group; rudderMix?: number; control: 'x' | 'y' |
 // Each trailing panel rotates about the actual swept and dihedral hinge
 // axis. The fixed section terminates at the hinge so there is no duplicate
 // static aileron inside the deflected one.
-function panel(parent: T.Group, p: WingPlan, s: number, height: number, from: number, to: number, mat: T.Material) {
+export function panel(
+  parent: T.Group,
+  p: WingPlan,
+  s: number,
+  height: number,
+  from: number,
+  to: number,
+  mat: T.Material,
+) {
   const chord = (u: number) => p.chord * (1 + (p.tip - 1) * u)
   const t = p.hinge!
   const line = (u: number) =>
     new T.Vector3(
       s * p.span * u,
-      height + p.rise * u + 4 * (p.camber ?? 0) * t * (1 - t) * chord(u),
+      height + wingHeight(p, u) + 4 * (p.camber ?? 0) * t * (1 - t) * chord(u),
       p.root + p.sweep * u + t * chord(u),
     )
   const origin = line(from)
@@ -299,19 +308,8 @@ export function airplane(f: Wing, main: T.Group, m: Palette, spins: Spin[], surf
     }
   }
 
-  const rootHeight = trainer ? 0.152 * l : sport ? -0.018 * l : 0
-  const plan: WingPlan = {
-    wrap: true,
-    hinge: 0.761,
-    root: (trainer ? -0.188 : sport ? -0.16 : jet ? -0.155 : -0.131) * l,
-    span: r,
-    chord: (trainer ? 0.254 : sport ? 0.242 : jet ? 0.386 : 0.362) * l,
-    tip: f.tip,
-    sweep: (trainer ? 0.017 : sport ? 0.086 : jet ? 0.287 : 0.222) * l,
-    rise: trainer ? 0.063 * r : 0.019 * r,
-    thickness: prop ? 0.135 : 0.086,
-    camber: trainer ? 0.022 : 0.003,
-  }
+  const { height: rootHeight, ...outline } = planform(f)
+  const plan: WingPlan = { ...outline, wrap: true }
   for (const s of [-1, 1]) {
     const wing = group(body, 0, rootHeight, 0)
     foil(wing, wingPaint, plan, s)
@@ -572,19 +570,8 @@ export function tiltWing(
   for (const side of [-1, 1]) {
     for (let i = 0; i < 5; i++)
       box(body, m.dark, 0.052 * side, -0.006, 0.059 + i * 0.008, 0.003, 0.016, 0.004, 0.001).rotation.x = 0.38
-    const y = 0.022
-    const plan: WingPlan = {
-      root: -0.05,
-      span: 0.6,
-      chord: 0.206,
-      tip: 0.11 / 0.206,
-      sweep: 0.041,
-      rise: 0.004,
-      thickness: 0.102,
-      camber: 0.022,
-      hinge: 0.75,
-      wrap: true,
-    }
+    const { height: y, ...outline } = planform(f)
+    const plan: WingPlan = { ...outline, wrap: true }
     foil(body, paintwork, plan, side).position.y = y
     const flap = panel(root, plan, side, y, 0.083, 0.35, paintwork)
     const aileron = panel(root, plan, side, y, 0.354, 0.946, paintwork)

@@ -1,3 +1,4 @@
+import { conditions, still, type Weather } from '../world/weather'
 import type { TrackMode } from '../view/navigation'
 import type { Cue } from '../view/music'
 import { reconstruction, type Sensor, type Upscale } from '../view/lens'
@@ -189,7 +190,7 @@ export const tooltip = (v: string) => `<span class="note">${v}</span>`
 export const devices: Record<Device, string> = { keyboard: '键盘', gamepad: '手柄 / 遥控器', touch: '触屏双摇杆' }
 export const views = { fpv: '第一人称', chase: '第三人称', pilot: '地面视角' }
 export type CameraMode = keyof typeof views
-export type Prefs = {
+export type Prefs = Weather & {
   frame: string
   place: string
   mode: 'free' | 'school' | 'trial' | 'target'
@@ -211,8 +212,8 @@ export type Prefs = {
   fov: number
   tilt: number | null
   quality: Quality
-  wind: number
-  windDirection: number
+  airflow: boolean
+  vario: boolean
   music: boolean
   track: Cue | 'auto'
   engineVolume: number
@@ -247,8 +248,9 @@ const defaults: Prefs = {
   fov: 106,
   tilt: null,
   quality: 'high',
-  wind: 0,
-  windDirection: 65,
+  ...still,
+  airflow: false,
+  vario: true,
   music: true,
   track: 'auto',
   engineVolume: 100,
@@ -262,6 +264,7 @@ const defaults: Prefs = {
   fps: false,
 }
 export const prefs: Prefs = { ...defaults, ...saved<Partial<Prefs>>('prefs', {}) }
+Object.assign(prefs, conditions(prefs))
 prefs.upscale = reconstruction(prefs.upscale)
 const profiles = new Map<string, Tune>()
 export function tuneFor(f: Frame) {

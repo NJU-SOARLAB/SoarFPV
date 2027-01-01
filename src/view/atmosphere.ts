@@ -7,6 +7,8 @@ import type { SiteLight } from './irradiance'
 // per nominal visibility distance. Elevation is relative to the runway.
 export function layer(p: Locale): [number, number, number, number] {
   switch (p.id) {
+    case 'meadow':
+      return [275, 0.5, 0.345, 2.23]
     case 'sierra':
       return [370, 0.49, 0.37, 2.21]
     case 'islands':

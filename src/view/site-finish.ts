@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
 import { attribute, fwidth, max, smoothstep, texture, uv, vec3 } from 'three/tsl'
 import { random } from '../sim/math'
+import { meadowBays } from '../world/meadow'
 import { panelHeight } from './ground-paint'
 import type { Scenery } from './props'
 import {
@@ -26,7 +27,7 @@ const tyre = '#090a0b'
 // contact shadows, even where a cut crosses a lane boundary.
 export function addSurfaceFinish(s: Scenery) {
   const id = s.site.place.id
-  if (s.quality === 'low' || (id !== 'field' && id !== 'hangar')) return
+  if (s.quality === 'low' || (id !== 'field' && id !== 'hangar' && id !== 'meadow')) return
   const indoor = id === 'hangar'
   const stamps: { tile: Tile; transform: T.Matrix4; color: T.Color }[] = []
   function stamp(tile: Tile, ink: string, x: number, z: number, w: number, d: number, yaw = 0) {
@@ -62,6 +63,24 @@ export function addSurfaceFinish(s: Scenery) {
         const dx = (u - turn[0] + w / 2) * scale - size / 2
         const dz = (v - turn[1] + h / 2) * scale - size / 2
         stamp(tile, tyre, x + side * dx, z + side * dz, w * scale, h * scale, side < 0 ? Math.PI : 0)
+      }
+    }
+  } else if (id === 'meadow') {
+    for (const [i, z] of meadowBays.entries()) {
+      stamp(bayNumbers[i], '#edb440', 57.1, z - 2.2, 2.35, 1.57)
+      stamp(grate, steel, 49.25, z + 4.5, 1.08, 0.395, quarter)
+    }
+    for (let j = -19; j <= 19; j++) stamp(joint, sealant, 67, j * 6.5, 38, 0.085)
+    for (let j = -20; j < 20; j++)
+      for (let i = 1; i < 6; i++) stamp(joint, sealant, 48 + (38 * i) / 6, 6.5 * (j + 0.5), 6.5, 0.085, quarter)
+    const rng = random(71231)
+    for (const end of [-1, 1]) {
+      for (let i = 0; i < 11; i++) {
+        const z = end * (144 + 3.4 * i + 2.1 * rng()),
+          offset = 0.75 * (rng() - 0.5)
+        const length = 5.5 + 14 * rng(),
+          yaw = (end > 0 ? Math.PI : 0) + (rng() - 0.5) * 0.05
+        for (const side of [-1, 1]) stamp(rubber, tyre, side * 1.26 + offset, z, 0.175 + 0.14 * rng(), length, yaw)
       }
     }
   } else {

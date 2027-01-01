@@ -1,10 +1,23 @@
-import type { Frame } from './fleet'
+import type { Frame, StabilityKey } from './fleet'
+import { wingDerivatives } from './wing-model'
 import { save, saved } from './mission'
 
 // Only scalar, model-specific overrides are persisted. The storage units are also
 // the editor units. In particular, this is never a serialized or networked Frame.
 export type AirframeField =
-  'mass' | 'thrust' | 'power' | 'spool' | 'dragX' | 'dragY' | 'dragZ' | 'cyclic' | 'cl0' | 'cd0' | 'slope' | 'stall'
+  | StabilityKey
+  | 'mass'
+  | 'thrust'
+  | 'power'
+  | 'spool'
+  | 'dragX'
+  | 'dragY'
+  | 'dragZ'
+  | 'cyclic'
+  | 'cl0'
+  | 'cd0'
+  | 'slope'
+  | 'stall'
 export type AirframeTune = Partial<Record<AirframeField, number>>
 export type AirframeSpec = {
   field: AirframeField
@@ -14,6 +27,15 @@ export type AirframeSpec = {
   step: number
   unit: string
 }
+
+const stabilitySettings: readonly [StabilityKey, string, number][] = [
+  ['Cmq', 'Cₘ,q', 0.01],
+  ['Clp', 'Cₗ,p', 0.001],
+  ['Cnr', 'Cₙ,r', 0.001],
+  ['Clbeta', 'Cₗ,β', 0.0001],
+  ['Cnbeta', 'Cₙ,β', 0.0001],
+  ['Cnda', 'Cₙ,δa', 0.0001],
+]
 
 export function airframeSpecs(f: Frame): AirframeSpec[] {
   const specs: AirframeSpec[] = []
@@ -32,6 +54,12 @@ export function airframeSpecs(f: Frame): AirframeSpec[] {
     add('slope', '/rad', f.slope, 0.01, f.slope * 0.75, f.slope * 1.25)
     add('cd0', 'Cᴅ₀', f.cd0, 0.001, f.cd0 * 0.55, f.cd0 * 1.8)
     add('stall', '°', f.stall, 0.1, f.stall - 4, f.stall + 4)
+    const nominal = wingDerivatives(f)
+    for (const [name, unit, step] of stabilitySettings) {
+      const v = nominal[name],
+        span = Math.abs(v) * 0.25
+      add(name, unit, v, step, v - span, v + span)
+    }
   } else {
     const axes = ['dragX', 'dragY', 'dragZ'] as const
     axes.forEach((key, i) => add(key, 'cm²', f.drag[i] * 10000, 1, f.drag[i] * 5000, f.drag[i] * 18000))
@@ -88,6 +116,10 @@ export function applyAirframeTune(original: Frame, overrides: AirframeTune): Fra
     if (t.cd0 !== undefined) f.cd0 = t.cd0
     if (t.slope !== undefined) f.slope = t.slope
     if (t.stall !== undefined) f.stall = t.stall
+    for (const [field] of stabilitySettings) {
+      const value = t[field]
+      if (value !== undefined) (f.derivatives ??= {})[field] = value
+    }
   } else {
     if (t.dragX !== undefined) f.drag[0] = t.dragX / 10000
     if (t.dragY !== undefined) f.drag[1] = t.dragY / 10000

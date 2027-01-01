@@ -44,6 +44,11 @@ Use PORT for a different port. Ctrl+C stops the local service. No npm install is
 Try MICA 3 → Hangar Zero → Training. With throttle low press E or Enter to arm, W to lift off,
 C to cycle cameras and P for the menu. Pair a controller before opening Controls & calibration.
 
+收桨滑翔练习可打开 http://127.0.0.1:8787/soarfpv/#soaring 或 #ridge，点「配置滑翔练习」后开始飞行。
+按 Y 切换气流显示，按 P 暂停后选择「风场与滑翔」。
+For the sailplane visit http://127.0.0.1:8787/soarfpv/#soaring or #ridge. Choose Set up soaring and start
+with idle throttle. Y toggles airflow. Press P and select Wind & soaring to change weather in flight.
+
 直接用浏览器打开 source/tools/review/reports.html 可对照本机与头显报告。
 同一文件夹的 compare.html 可以拖动查看场景和模型对照。
 For offline flight and art comparisons open source/tools/review/reports.html

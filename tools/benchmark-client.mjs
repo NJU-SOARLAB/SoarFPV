@@ -6,7 +6,9 @@ import { readVisibility, checkTurns } from './visibility-check.mjs'
 import { Game } from '../src/view/game.ts'
 import { requestGpu } from '../src/view/gpu.ts'
 import { Inputs } from '../src/sim/input.ts'
-import { frameById } from '../src/sim/fleet.ts'
+import { frameById, supported } from '../src/sim/fleet.ts'
+import { STEP } from '../src/sim/flight.ts'
+import { forecasts } from '../src/world/weather.ts'
 import { Site } from '../src/world/site.ts'
 import { loadTerrain } from '../src/world/load.ts'
 import { placeById } from '../src/world/terrain.ts'
@@ -21,6 +23,162 @@ const quantile = (a, p) =>
     : null
 const summary = (a) => ({ p50: quantile(a, 0.5), p95: quantile(a, 0.95), max: quantile(a, 1) })
 const raf = () => new Promise(requestAnimationFrame)
+
+// Supplying a flight scenario opts out of the legacy scripted camera path.
+// Set the weather before Game constructs the sky, flight and HUD.
+export function benchmarkScenario({ siteId, frameId, forecastId, airflow = false, rollDps = 0 }) {
+  const place = placeById(siteId)
+  if (!place) throw Error('Unknown benchmark site ' + siteId)
+  const frame = frameById(frameId ?? (place.indoor ? 'whoop3' : 'spark5'))
+  if (!frame || !supported(frame, place.indoor)) throw Error('Invalid FRAME for ' + siteId)
+  const live = !!(frameId || forecastId || airflow)
+  if (live && rollDps !== 0) throw Error('ROLL_DPS requires the scripted benchmark path')
+  const forecast = forecastId ?? 'calm'
+  if (!Object.hasOwn(forecasts, forecast)) throw Error('Unknown FORECAST ' + forecast)
+  const weather = forecasts[forecast]
+  if (live && ((place.indoor && forecast !== 'calm') || (place.night && weather.thermals)))
+    throw Error('Unavailable forecast on ' + siteId)
+  return { place, frame, live, forecast, weather, airflow }
+}
+
+// Prime the previous timestamp once. The first interval carries one
+// nanosecond of headroom for floating point subtraction at a STEP boundary.
+export const liveTimestamp = (i) => 1000 + ((i + 1) * 1000) / 60 + 1e-6
+
+export function observeFlight(game, scenario) {
+  const { site, ship, hud, scene } = game
+  const { forecast, airflow, frame, place } = scenario
+  const runway = site.height(0, 0)
+  const gliding = !!frame.sailplane
+  const expectFlow = airflow && !site.stillAir
+  const clouds = site.air.hasClouds
+  const volume = scene.clouds?.volume
+  if (clouds && !volume) throw Error('Missing cumulus volume')
+  if (forecast === 'cumulus' && !clouds) throw Error('Cumulus forecast disabled')
+  const point = () => ({
+    seconds: ship.time,
+    position: ship.pos.toArray(),
+    aboveRunway: ship.pos.y - runway,
+    clearance: ship.agl,
+    airspeed: ship.vel.distanceTo(ship.wind),
+    velocity: ship.vel.toArray(),
+    wind: ship.wind.toArray(),
+    distance: ship.distance,
+  })
+  const release = point()
+  if (
+    gliding &&
+    place.id === 'meadow' &&
+    ['calm', 'cumulus'].includes(forecast) &&
+    Math.abs(release.aboveRunway - 160) > 0.001
+  )
+    throw Error('Unexpected glider release height')
+  const saved = []
+  const count = { flow: 0, radar: 0, lift: 0, volume: 0 }
+  let sampling = false,
+    cloudTime = 0
+  function hook(owner, method, before) {
+    const prior = owner[method]
+    const original = Object.getOwnPropertyDescriptor(owner, method)
+    owner[method] = function (...args) {
+      if (sampling) before(...args)
+      return prior.apply(this, args)
+    }
+    saved.push(() => {
+      if (original) Object.defineProperty(owner, method, original)
+      else delete owner[method]
+    })
+  }
+  hook(hud.flow, 'plot', () => count.flow++)
+  hook(hud.flow, 'radar', () => count.radar++)
+  hook(hud, 'liftInstrument', () => count.lift++)
+  if (volume) {
+    hook(volume, 'onBeforeRender', () => {
+      if (volume.visible && volume.count) count.volume++
+    })
+    hook(volume, 'advance', (_eye, _frustum, clock) => {
+      cloudTime = clock
+    })
+  }
+  let start,
+    time = ship.time,
+    priorCloudDraws = 0,
+    frames = 0
+  let minAltitude = Infinity,
+    maxAltitude = -Infinity,
+    minAirspeed = Infinity,
+    maxAirspeed = 0
+  let minClouds = Infinity,
+    maxClouds = 0,
+    maxWind = 0
+  return {
+    begin(tick) {
+      sampling = tick >= 0
+      priorCloudDraws = count.volume
+      if (tick === 0) start = point()
+    },
+    sample() {
+      const d = ship.dyn
+      if (game.ship !== ship || ship.phase !== 'live' || d.onGround || !ship.flown || ship.fault)
+        throw Error('Interrupted flight at ' + ship.time)
+      if (!(Math.abs(ship.time - time - 2 * STEP) < 1e-7)) throw Error('Flight clock discontinuity at ' + ship.time)
+      time = ship.time
+      if (gliding && (ship.throttle !== 0 || d.thrust !== 0 || d.rotor !== 0 || d.power !== 0 || !(d.airspeed > 0)))
+        throw Error('Glider is not coasting under aerodynamic forces')
+      if (!sampling) return
+      frames++
+      const above = ship.pos.y - runway
+      const speed = ship.vel.distanceTo(ship.wind)
+      const n = volume?.visible ? volume.count : 0
+      minAltitude = Math.min(minAltitude, above)
+      maxAltitude = Math.max(maxAltitude, above)
+      minAirspeed = Math.min(minAirspeed, speed)
+      maxAirspeed = Math.max(maxAirspeed, speed)
+      minClouds = Math.min(minClouds, n)
+      maxClouds = Math.max(maxClouds, n)
+      maxWind = Math.max(maxWind, ship.wind.length())
+      if (clouds && (Math.abs(cloudTime - time) > 1e-7 || !n || count.volume === priorCloudDraws))
+        throw Error('Missing or stale volumetric cloud draw at ' + time)
+      if ((!clouds && n) || (!expectFlow && (count.flow || count.radar))) throw Error('Unexpected weather overlay')
+      if (expectFlow && (count.flow !== frames || count.radar !== frames))
+        throw Error('Missing airflow overlay at ' + time)
+      if (gliding && count.lift !== frames) throw Error('Missing soaring instruments')
+    },
+    result() {
+      const end = point()
+      if (
+        !start ||
+        !frames ||
+        !(end.distance > start.distance) ||
+        (!site.stillAir && !maxWind) ||
+        !(minAirspeed >= 0)
+      )
+        throw Error('No moving flight or wind sample')
+      return {
+        forecast,
+        airflow,
+        gliding,
+        weather: { ...site.air.weather },
+        release,
+        start,
+        end,
+        frames,
+        steps: 2 * frames,
+        minAltitude,
+        maxAltitude,
+        minAirspeed,
+        maxAirspeed,
+        maxWind,
+        minClouds,
+        maxClouds,
+        draws: { ...count },
+      }
+    },
+    dispose() {
+      for (const restore of saved) restore()
+    },
+  }
+}
 
 // Only the final display-referred colour changes destination. Keep the full
 // scene pipeline and the separate HUD draw, but bypass browser presentation.
@@ -80,6 +238,9 @@ async function verifyOutput(renderer, target) {
 
 export async function benchmark({
   siteId,
+  frameId,
+  forecastId,
+  airflow = false,
   frameTarget = 'canvas',
   fpv = false,
   rollDps = 0,
@@ -100,9 +261,11 @@ export async function benchmark({
   const textureMode = frameTarget === 'texture'
   const { reconstruction, renderScales } = await import('../src/view/lens.ts')
   if (reconstruction(upscale) !== upscale) throw Error('Invalid reconstruction mode')
-  const place = placeById(siteId)
-  const frame = frameById(place.indoor ? 'whoop3' : 'spark5')
+  const scenario = benchmarkScenario({ siteId, frameId, forecastId, airflow, rollDps })
+  const { place, frame, live, weather } = scenario
   Object.assign(prefs, {
+    ...weather,
+    airflow,
     quality: 'high',
     upscale,
     shutter,
@@ -122,7 +285,9 @@ export async function benchmark({
   const loading = performance.now()
   await loadTerrain(place)
   const siteReady = performance.now()
-  const game = new Game(device, new Site(place, frame), controls, 'free')
+  const site = new Site(place, frame)
+  if (live) site.air.configure(weather)
+  const game = new Game(device, site, controls, 'free')
   try {
     const built = performance.now()
     let assetsReady
@@ -206,8 +371,10 @@ export async function benchmark({
     let previous, first, last, drained, output, outputProbe, memoryMiB, profileResult, passResult
     renderer.info.autoReset = false
     const warmup = 60
+    const flight = live ? observeFlight(game, scenario) : null
     try {
       if (textureMode) output = textureOutput(game, width, height)
+      if (live) game.last = 1000
       for (let i = 0; i <= cycles + warmup; i++) {
         if (i === warmup) await device.queue.onSubmittedWorkDone()
         // Use the same two-frame queue as Game.loop. The texture diagnostic
@@ -225,21 +392,24 @@ export async function benchmark({
         }
         // Repeat a short smooth translation and bank that visits both sides
         // of the starting axis. No rendering or HUD passes are turned off.
-        const t = tick / 60
-        const s = game.ship
-        const z = place.indoor ? 13 - 12 * Math.sin(t * 0.86) : 13 - 40 * Math.sin(t * 0.56)
-        const x = (place.indoor ? 1.6 : 6) * Math.sin(t * 1.7)
-        s.pos.set(x, place.indoor ? 2.7 + Math.sin(t) * 0.47 : 9 + 3 * Math.sin(t), z)
-        s.q.setFromEuler(
-          game.aircraft.rotation.set(
-            0.035 * Math.sin(t * 2),
-            -0.18 * Math.sin(t * 1.33),
-            0.085 * Math.cos(2 * t) - (rollDps * t * Math.PI) / 180,
-            'YXZ',
-          ),
-        )
-        s.vel.set(0, 0, place.indoor ? -6 : -17)
-        s.dyn.omega.set(0, 0, (-rollDps * Math.PI) / 180)
+        if (flight) flight.begin(tick)
+        else {
+          const t = tick / 60
+          const s = game.ship
+          const z = place.indoor ? 13 - 12 * Math.sin(t * 0.86) : 13 - 40 * Math.sin(t * 0.56)
+          const x = (place.indoor ? 1.6 : 6) * Math.sin(t * 1.7)
+          s.pos.set(x, place.indoor ? 2.7 + Math.sin(t) * 0.47 : 9 + 3 * Math.sin(t), z)
+          s.q.setFromEuler(
+            game.aircraft.rotation.set(
+              0.035 * Math.sin(t * 2),
+              -0.18 * Math.sin(t * 1.33),
+              0.085 * Math.cos(2 * t) - (rollDps * t * Math.PI) / 180,
+              'YXZ',
+            ),
+          )
+          s.vel.set(0, 0, place.indoor ? -6 : -17)
+          s.dyn.omega.set(0, 0, (-rollDps * Math.PI) / 180)
+        }
         renderer.info.reset()
         const now = performance.now()
         if (tick === 0) {
@@ -255,10 +425,11 @@ export async function benchmark({
         measuring = tick >= 0 && sampleEvery > 0 && tick % sampleEvery === 0
         if (measuring) timer.begin()
         if (measuring) passes?.begin()
-        game.loop(1000 + i * (1000 / 60))
+        game.loop(flight ? liveTimestamp(i) : 1000 + i * (1000 / 60))
         if (measuring && passes) jobs.push(passes.end())
         cancelAnimationFrame(game.frameHandle)
         const end = performance.now()
+        flight?.sample()
         details?.sample()
         const { drawCalls, triangles: drawn } = renderer.info.render
         if (!culled || !hudDrawn || !(drawCalls > 20) || !(drawn > 1))
@@ -294,6 +465,7 @@ export async function benchmark({
       if (verify && output) outputProbe = await verifyOutput(renderer, output.target)
     } finally {
       passes?.dispose()
+      flight?.dispose()
       game.scene.cull = visibility
       game.hud.draw = instruments
       output?.restore()
@@ -315,6 +487,7 @@ export async function benchmark({
       camera: prefs.camera,
       rollDps,
       frame: frame.id,
+      ...(flight ? { flight: flight.result() } : {}),
       width,
       height,
       quality: prefs.quality,
@@ -340,7 +513,7 @@ export async function benchmark({
       ...(profileResult ? { profile: profileResult } : {}),
       ...(passResult ? { gpuPasses: passResult } : {}),
     }
-    if (verify) result.turns = await checkTurns(game)
+    if (verify && !flight) result.turns = await checkTurns(game)
     if (trace) Object.assign(result, { raw: { gpu, gpuDraw, compact, cpu, intervals, calls, triangles } })
     if (bundlePairs) {
       const { compareRockBundles } = await import('./bundle-check.mjs')

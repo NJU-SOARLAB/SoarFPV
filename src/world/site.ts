@@ -1,31 +1,48 @@
+import { AircraftHull } from './aircraft-hull'
 import { BridgeStays } from './stays'
 import { Vector3 } from 'three'
 import { neutral } from '../sim/aero'
 import type { ArenaFactory, Vec } from '../sim/arena'
-import { Flight, surfaceHeight, type Airspace } from '../sim/flight'
+import { Flight, surfaceHeight, type Airspace, type SweepPose } from '../sim/flight'
 import { frameById, supported, type Frame } from '../sim/fleet'
 import { course, launchLead, touchesGate, type Gate } from './course'
 import { Grid, objects, type Prop } from './objects'
 import { placeById, terrain, type Locale } from './terrain'
-import { DEG } from '../sim/math'
+import { WindField } from './weather'
 
 export class Site implements Airspace {
   readonly height: (x: number, z: number) => number
   readonly gates: Gate[]
   readonly props: Prop[]
   readonly grid: Grid
+  private readonly hull: AircraftHull
   readonly stays: BridgeStays
   readonly indoor: boolean
   readonly elevation: number
   readonly water: number | undefined
   activeCourse = false
-  windSpeed = 0
-  windDirection = 65
+  readonly air: WindField
+  get windSpeed() {
+    return this.air.weather.wind
+  }
+  set windSpeed(wind: number) {
+    this.air.configure({ ...this.air.weather, wind })
+  }
+  get windDirection() {
+    return this.air.weather.windDirection
+  }
+  set windDirection(windDirection: number) {
+    this.air.configure({ ...this.air.weather, windDirection })
+  }
+  get stillAir() {
+    return this.air.calm
+  }
 
   constructor(
     readonly place: Locale,
     readonly frame: Frame,
   ) {
+    this.hull = new AircraftHull(frame)
     this.indoor = place.indoor
     this.elevation = place.elevation
     this.water = place.water
@@ -34,19 +51,18 @@ export class Site implements Airspace {
     this.gates = course(place, frame, this.height)
     const { props, solids } = objects(place, this.height, this.gates, frame)
     this.props = props
+    this.air = new WindField(place, this.height, undefined, props)
     this.grid = new Grid(solids, this.indoor ? 4 : 24)
   }
   windAt(p: Vector3, t: number, out: Vector3) {
-    if (!this.windSpeed || this.indoor) {
-      out.setScalar(0)
-      return
-    }
-    const gust = 0.18 * Math.sin(0.77 * t + p.z * 0.042) + 0.09 * Math.sin(t * 2.71 + 0.31 * p.x)
-    const strength = this.windSpeed * (1 + gust)
-    const dir = this.windDirection * DEG + gust * 0.34
-    out.set(Math.sin(dir) * strength, 0.085 * strength * Math.sin(p.x * 0.23 + t * 1.9), -Math.cos(dir) * strength)
+    this.air.sample(p.x, p.y, p.z, t, out)
   }
-  collision(a: Vector3, b: Vector3, r: number) {
+  collision(a: Vector3, b: Vector3, r: number, pose?: SweepPose) {
+    if (!pose) return this.contact(a, b, r)
+    if (!this.contact(a, b, this.hull.radius)) return null
+    return this.hull.sweep(a, b, pose, this.contact)
+  }
+  private readonly contact = (a: Vector3, b: Vector3, r: number) => {
     if (Math.abs(b.x) + r > this.place.half || Math.abs(b.z) + r > this.place.depth || b.y + r > this.place.ceiling)
       return this.indoor ? '触碰墙面或天花板' : '飞出空域'
     if (this.grid.test(a, b, r) || this.stays.touches(a, b, r)) return '碰撞障碍物'
@@ -97,8 +113,18 @@ export class Site implements Airspace {
       .place(x, z, side > 0 ? 0 : Math.PI)
       .launch(this.indoor ? 2.2 : f.kind === 'wing' ? 55 : 9, f.kind === 'wing' ? f.cruise : 0)
   }
-  airborne() {
+  airborne(soaring = false) {
     const f = this.frame
+    if (soaring && f.kind === 'wing' && f.sailplane) {
+      // A winch-height release, with no sustained external force. The
+      // electric motor remains armed and is available for a climb-out.
+      const { x, y: altitude, z, ridge, agl, eastward } = this.air.sailplaneRelease()
+      const speed = ridge
+        ? Math.max(f.cruise, this.air.speed(agl) * 1.32)
+        : 7.85 * Math.exp((this.elevation + altitude) / 18000)
+      const heading = ridge ? -Math.asin(Math.min(0.78, (eastward * this.air.speed(agl)) / speed)) : 0
+      return new Flight(f, this).place(x, z, heading).launch(altitude, speed, true)
+    }
     return this.cold().launch(this.indoor ? 2.1 : f.kind === 'wing' ? 42 : 6, f.kind === 'wing' ? f.cruise : 0)
   }
 }

@@ -511,7 +511,8 @@ export class Game {
       this.netSync(0)
     } else {
       const air = this.mode === 'target' || (this.mode === 'free' && prefs.air)
-      this.ship = this.mode === 'trial' ? this.site.race() : air ? this.site.airborne() : this.site.cold()
+      this.ship =
+        this.mode === 'trial' ? this.site.race() : air ? this.site.airborne(this.mode === 'free') : this.site.cold()
       this.mission = new Mission(this.site, this.mode, this.ship)
       if (this.mode === 'trial' && prefs.ghost && this.mission.record?.ghost && !this.ghost) {
         this.ghost = new Aircraft(this.ship.f, '#57faff', true)
@@ -519,6 +520,8 @@ export class Game {
       }
     }
     this.controls.reset(this.site.frame, this.ship.flown, prefs.assist)
+    if (!this.net && this.mode === 'free' && this.ship.flown && this.ship.f.kind === 'wing' && this.ship.f.sailplane)
+      this.controls.stick.throttle = this.controls.touch.throttle = 0
     this.syncMode(flightMode(prefs, this.ship.f))
     this.refreshTouch()
     this.goal = -1
@@ -780,6 +783,14 @@ export class Game {
         this.onVolume()
         notify(prefs.muted ? tr('已静音') : tr('已开启声音'), 1.2)
         break
+      case 'airflow':
+        if (this.net || this.site.indoor) notify(tr(this.net ? '联机使用统一静风' : '室内场地无风'))
+        else {
+          prefs.airflow = !prefs.airflow
+          if (prefs.airflow) prefs.hud = true
+          notify(tr(prefs.airflow ? '已显示气流，暖色上升、蓝色下沉' : '已隐藏气流'), 1.7)
+        }
+        break
       case 'hud':
         prefs.hud = !prefs.hud
         break
@@ -972,6 +983,7 @@ export class Game {
         motors: a.dyn.motors,
         phase: a.phase,
         airspeed: a.dyn.bodyAir.length(),
+        vario: !this.net && prefs.vario ? a.vario.rate : undefined,
         radialSpeed:
           prefs.camera === 'pilot'
             ? a.vel.dot(this.sightline.subVectors(a.pos, this.camera.position).normalize())

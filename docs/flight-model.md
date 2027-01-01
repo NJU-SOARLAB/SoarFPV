@@ -9,7 +9,7 @@ Some aircraft use public reference dimensions or coefficients estimated from fli
 - [Flight](../src/sim/flight.ts) advances at **120 Hz**. The world frame is right handed. At zero attitude, +X is right, +Y is up and forward is −Z. Rates are body-frame radians per second. The orientation quaternion maps body to world. Each step updates velocities before position and normalizes the incremental quaternion.
 - [Dynamics](../src/sim/aero.ts) subtracts the local wind, transforms velocity into body axes and applies gravity after rotating aerodynamic and propulsive forces back to world axes. Principal-axis Euler equations include inertia cross coupling. Sea-level density is 1.225 kg/m³ and the density approximation decays exponentially with altitude. High terrain changes available thrust and dynamic pressure.
 - [Site](../src/world/site.ts) uses shared terrain heights and deterministic obstacle placements. A spatial grid filters swept segment tests. The bridge stays use finite segment-to-capsule sweeps with the same endpoints as the visible cables. Course crossings use the sign of the distance to the gate plane and the radial distance of the interpolated crossing. In multiplayer the server carries out these checks, scoring and hit tests.
-- 飞行器的碰撞包络和复杂地物采用简化外形。高空树冠、细管、路面装饰和桨尖不会逐三角形判碰。轮胎接地按质心高度、姿态、下沉速度和简化侧向摩擦求解，未模拟每根减震支柱。渲染帧卡顿时，本地单次追赶限于 250 ms，联机服务端限于 100 ms。
+- [场景碰撞](collisions.md)按树干、树冠和模型局部体积分开检测，飞行器的机翼、机身和桨盘随姿态扫掠。高空树冠、细管、路面装饰和桨尖不会逐三角形判碰。轮胎接地按质心高度、姿态、下沉速度和简化侧向摩擦求解，未模拟每根减震支柱。渲染帧卡顿时，本地单次追赶限于 250 ms，联机服务端限于 100 ms。
 
 ## 动力启动 · Start interlocks
 
@@ -27,7 +27,11 @@ AURA commands speed in Assist, damps drift using ground velocity and levels the 
 
 ## 固定翼 · Fixed wings
 
-For the wing section, (q=ρ(V_y²+V_z²)/2). Lift and drag use (qSC_L) and (qSC_D). Attached lift is linear in angle of attack plus a flap increment. A smooth transition around the configured stall angle blends into a separated flat-plate curve. The induced term is (C_L²/(πeAR)), where (AR=b²/S). Lateral force depends on sideslip. Rolling, pitching and yawing moments include rate damping, dihedral, static pitch stability and control authority.
+The [wing model](wing-aerodynamics.md) evaluates two lifting panels with separate local wind, rate effects, downwash and separation lag. Dynamic pressure uses air-relative speed. Aspect ratio, efficiency, flap, gear, ground clearance and separation affect drag. [The bench](wing-bench.md) exposes the coefficients, trims the same solver and reports glide speed and sink. Six stability and cross-coupling terms can be changed per aircraft in solo flight. Values are simulation estimates. The implementation uses public aerodynamic literature and original code.
+
+[The wind field](weather.md) combines height-dependent flow, turbulent eddies, local shelter, ridge lift, lee waves and thermals. For a glider the [total-energy instrument](../src/sim/telemetry.ts) differentiates height plus airspeed squared divided by twice gravity. The separate air reading comes directly from the local vertical wind.
+
+左右翼在实际翼展位置单独采样来流，分别计算分离与再附着。动导数、下洗迟滞和滚偏耦合作用于真实积分的力和力矩。俯仰、滚转及偏航阻尼等六项参数支持单机调校。盘升时，TE 显示总能量变化，「气流」单独显示垂直风。
 
 固定翼区分螺旋桨、涵道和小型涡喷的响应与前进速度修正。自稳模式使用配平估计、坡度保持和协调转弯辅助。手动模式保留失速后舵效下降和气动阻尼。副翼、升降舵、方向舵和襟翼都有响应时间。起飞滑跑时有前轮转向、滚动阻力和刹车。机库的失速值是海平面洁净构型估算。瞬时失速指示结合分离程度和空速。
 

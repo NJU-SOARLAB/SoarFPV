@@ -1,13 +1,14 @@
 import { turbojet } from './turbojet'
+import { flyWing } from './wing-flight'
+import { G, SEA_LEVEL, type WingLoads } from './wing-model'
 import { helicopter } from './autorotation'
 import { tiltrotor } from './tiltrotor'
 import { Quaternion, Vector3 } from 'three'
 import { clamp, DEG, mix, smooth, track } from './math'
-import { idleRotor, retractable, motorArms, wingspeed, type Frame, type Heli, type Quad, type Wing } from './fleet'
+import { idleRotor, motorArms, type Frame, type Heli, type Quad, type Wing } from './fleet'
 import type { Sticks } from './arena'
 
-export const G = 9.80665
-export const SEA_LEVEL = 1.225
+export { G, SEA_LEVEL, wingPolar as polar } from './wing-model'
 export const neutral = (f: Frame): Sticks => ({
   throttle: f.kind === 'wing' && !f.tiltrotor ? (f.engine === 'jet' ? 0.53 : f.engine === 'edf' ? 0.63 : 0.59) : 0.5,
   pitch: 0,
@@ -25,20 +26,12 @@ export function attitude(q: Quaternion) {
   return { pitch, roll, heading }
 }
 
-// Static coefficients blended into a separated-flow flat plate. Evaluate both
-// positive and negative stalls, with a symmetric response for deep post-stall.
-export function polar(f: Wing, alpha: number, flap = 0) {
-  const separation = smooth((f.stall - 2) * DEG, (f.stall + 6) * DEG, Math.abs(alpha))
-  const cl = mix(f.cl0 + alpha * f.slope + flap * 0.37, 0.88 * Math.sin(2 * alpha), separation)
-  const induced = cl * cl * (f.induced ?? f.area / (Math.PI * f.efficiency * f.span * f.span))
-  const cd = f.cd0 + induced + 1.32 * Math.sin(alpha) ** 2 * separation + 0.048 * flap
-  return { cl, cd, separation }
-}
-
 export class Dynamics {
   readonly force = new Vector3()
   readonly torque = new Vector3()
   readonly bodyAir = new Vector3()
+  // Body coordinates, right minus left wind at +/- 0.35 span.
+  readonly wingWind = new Vector3()
   readonly omega = new Vector3()
   readonly motors = [0, 0, 0, 0]
   readonly surfaces = new Vector3()
@@ -52,6 +45,11 @@ export class Dynamics {
   rotor = 0
   alpha = 0
   beta = 0
+  alphaDot = 0
+  betaDot = 0
+  airspeed = 0
+  downwash = 0
+  wingLoads?: WingLoads
   separation = 0
   flap = 0
   gear = 1
@@ -185,71 +183,17 @@ export class Dynamics {
 
   fixed(f: Wing, s: Sticks, dt: number) {
     if (f.engine === 'jet') return turbojet(this, f, s, dt)
-    const v = this.bodyAir,
-      om = this.omega,
-      speed = v.length()
+    const v = this.bodyAir
     const prop = f.engine === 'prop'
-    const target = this.running ? s.throttle : 0
+    const target = this.running && this.energy > 0 ? clamp(s.throttle) : 0
     this.rotor = track(this.rotor, target, dt, f.spool * (target < this.rotor ? 0.74 : 1))
+    if (target === 0 && this.rotor < 0.005) this.rotor = 0
     const advance = clamp(1 - Math.max(0, -v.z) / (f.cruise * (prop ? 1.95 : 3.3)), 0.06, 1)
     this.thrust = (f.thrust * this.rotor ** 2 * advance * (0.9 + 0.1 * this.energy) * this.rho) / SEA_LEVEL
-    this.power = f.power * this.rotor ** 3
-    this.alpha = speed < 0.1 ? 0 : Math.atan2(-v.y, -v.z)
-    this.beta = speed < 0.1 ? 0 : Math.asin(clamp(v.x / speed, -1, 1))
-    const { cl, cd, separation } = polar(f, this.alpha, this.flap)
-    this.separation = separation
-    const qs = 0.5 * this.rho * (v.y * v.y + v.z * v.z) * f.area
-    const lift = qs * cl,
-      drag = qs * (cd + (retractable(f) ? 0.017 * this.gear : 0))
-    const a = this.alpha
-    // Lift is perpendicular to the *air-relative* velocity, even at high AoA.
-    this.force.set(
-      -0.5 * this.rho * f.area * v.x * (Math.abs(v.x) * 0.55 + 0.48 * speed),
-      lift * Math.cos(a) + drag * Math.sin(a),
-      -lift * Math.sin(a) + drag * Math.cos(a) - this.thrust,
-    )
-    const chord = f.area / f.span
-    const speedRef = Math.max(4, speed)
-    const dyn = qs + (prop ? this.thrust * 0.52 : 0)
-    const rollRate = (-om.z * f.span) / (2 * speedRef),
-      pitchRate = (om.x * chord) / (2 * speedRef),
-      yawRate = (-om.y * f.span) / (2 * speedRef)
-    const trim = ((f.mass * G) / Math.max(qs, 1) - f.cl0 - 0.37 * this.flap) / f.slope
-    const tr = clamp(trim, -0.055, 0.152)
-    const liftOff = wingspeed(f)
-    const low = this.onGround && speed < liftOff * 0.88
-    const rotate =
-      0.16 * smooth(0.69, 0.9, s.throttle) * (1 - smooth(3, 14, this.clearance)) * (1 - Math.abs(s.pitch))
-    const demand = s.pitch * DEG * 30 + tr + rotate + (this.onGround ? 0.04 : 0)
-    const elevator = s.assist
-      ? clamp(
-          (demand - this.pitch) * 2.86 - 0.34 * om.x - 0.115 * this.vertical + ((tr - 0.03) * f.stability) / 0.39,
-          -1,
-          1,
-        )
-      : s.pitch
-    const aileron = s.assist ? clamp((s.roll * 0.98 - this.roll) * 1.8 + 0.23 * om.z, -1, 1) : s.roll
-    const coordinated = this.onGround ? 0 : (Math.sin(this.roll) * G) / speedRef
-    const rudder = s.yaw + (s.assist ? 0.34 * (om.y + coordinated) + 0.93 * this.beta : 0)
-    this.surfaces.x = track(this.surfaces.x, low ? 0 : elevator, dt, 0.062)
-    this.surfaces.y = track(this.surfaces.y, clamp(rudder, -1, 1), dt, 0.077)
-    this.surfaces.z = track(this.surfaces.z, aileron, dt, 0.052)
-    const ctrl = 1 - separation * 0.67
-    const aerobatic = f.id === 'pattern'
-    const cm = f.stability * (0.03 - Math.sin(a)) - (aerobatic ? 6 : 9.4) * pitchRate
-    const cr = -f.dihedral * this.beta - 0.53 * rollRate + 0.081 * yawRate
-    const cn = 0.135 * this.beta - 0.23 * yawRate - 0.012 * this.surfaces.z
-    this.torque.set(
-      chord * (qs * cm + dyn * (aerobatic ? 0.52 : 0.39) * this.surfaces.x * ctrl),
-      -f.span * (qs * cn + dyn * 0.091 * this.surfaces.y * ctrl),
-      -f.span * (qs * cr + dyn * (aerobatic ? 0.195 : 0.132) * this.surfaces.z * ctrl),
-    )
-    if (prop) this.torque.z += this.thrust * 0.004
-    // Avoid integrating very stiff angular damping explicitly at high q.
-    const [ix, iy, iz] = f.inertia
-    this.torque.x /= 1 + (dt * qs * chord * chord * 4.7) / (ix * speedRef)
-    this.torque.y /= 1 + (dt * qs * f.span * f.span * 0.115) / (iy * speedRef)
-    this.torque.z /= 1 + (dt * qs * f.span * f.span * 0.265) / (iz * speedRef)
+    // During coast-down the rotor can still deliver a little thrust
+    // from its stored energy, without drawing power from the motor bus.
+    this.power = target > 0 ? f.power * this.rotor ** 3 : 0
+    flyWing(this, f, s, dt)
   }
 
   integrateRates(dt: number) {

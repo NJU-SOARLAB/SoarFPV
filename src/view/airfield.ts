@@ -1,5 +1,6 @@
 import { microSurface } from './pavement'
 import { stayRadius } from '../world/stays'
+import { meadowBays, meadowLinks } from '../world/meadow'
 import * as T from 'three/webgpu'
 import { cameraPosition, positionWorld, texture, float, wgslFn } from 'three/tsl'
 import { streets } from './streets'
@@ -181,6 +182,99 @@ function arrow(s: Scenery, x: number, z: number, c: string, yaw = 0) {
       dir * 0.72 + yaw,
     )
 }
+
+function meridian(s: Scenery) {
+  const white = '#efeee3',
+    yellow = '#f7ba3c'
+  // Flat white cloth markers delineate the 30 × 450 m grass lane.
+  // No freestanding boards, cones or lamps on this side of the field.
+  for (const side of [-1, 1]) {
+    for (const end of [-1, 1]) {
+      stripe(s, white, -42 + side * 12, end * 225, 6.8, 1.2)
+      stripe(s, white, -42 + side * 14.8, end * 220, 1.2, 8.9)
+    }
+    for (let j = -2; j <= 2; j++) stripe(s, white, -42 + side * 14.8, j * 75, 1.05, 4.8)
+  }
+  panel(s, 'asphalt_02', '#989a9b', 22, 480, 0, 0.006, 0, -Math.PI / 2, 0, 9)
+  panel(s, 'hangar_concrete_floor', '#f4e6ce', 38, 260, 67, 0.004, 0, -Math.PI / 2, 0, 8)
+  runwayLights(s)
+  for (const z of meadowLinks) {
+    panel(s, 'hangar_concrete_floor', '#f4e6ce', 37, 12, 29.5, 0.004, z, -Math.PI / 2, 0, 8)
+    stripe(s, yellow, 33, z, 42, 0.17)
+    for (const side of [-1, 1]) stripe(s, yellow, 29.5, z + side * 5.57, 37, 0.13)
+    // Stop bars at the eastern limit of the protected runway strip.
+    for (const x of [33.2, 33.53]) {
+      stripe(s, yellow, x, z, 0.16, 10.8)
+      for (let i = -4; i <= 4; i++) stripe(s, yellow, x - 0.65, z + i * 1.2, 0.16, 0.64)
+    }
+  }
+  stripe(s, yellow, 54, 0, 0.17, 232)
+  for (const z of meadowBays) {
+    stripe(s, yellow, 61.75, z, 15.5, 0.14)
+    stripe(s, yellow, 67.3, z, 0.14, 3.6)
+    for (const side of [-1, 1]) {
+      stripe(s, white, 64.5, z + side * 9.95, 11, 0.14)
+      stripe(s, white, 59, z + side * 8.66, 0.14, 2.72)
+    }
+  }
+  for (const side of [-1, 1]) {
+    // Interrupt the eastern edge line at the two runway exits.
+    if (side < 0) stripe(s, white, -10.15, 0, 0.26, 476)
+    else {
+      stripe(s, white, 10.15, 0, 0.26, 170)
+      for (const end of [-1, 1]) stripe(s, white, 10.15, end * 167.5, 0.26, 141)
+    }
+    stripe(s, white, 0, 238 * side, 20.5, 0.54)
+    for (let i = 1; i <= 4; i++)
+      for (const wing of [-1, 1]) stripe(s, white, wing * (2.07 * i - 0.25), side * 229, 1.07, 12.5)
+    for (const x of [-6, 6]) {
+      stripe(s, white, x, side * 159, 2.33, 15)
+      for (const bar of [-1, 1]) stripe(s, white, x + 0.64 * bar, side * 190, 0.7, 9)
+    }
+    // Runway identifiers use the same abraded paint as the piano keys.
+    const digit = (x: number, segments: string) => {
+      for (const [i, k] of ['a', 'g', 'd'].entries())
+        if (segments.includes(k)) stripe(s, white, side * x, side * (211 + 4 * (i - 1)), 3.62, 0.75)
+      for (const [i, k] of ['f', 'b', 'e', 'c'].entries())
+        if (segments.includes(k))
+          stripe(s, white, side * (x + (i % 2 ? 1.44 : -1.44)), side * (211 + (i < 2 ? -2 : 2)), 0.74, 3.37)
+    }
+    if (side > 0) {
+      digit(-2.42, 'abgcd')
+      digit(2.42, 'afgecd')
+    } else {
+      stripe(s, white, 1.78, -211, 0.75, 8.75)
+      stripe(s, white, 2.58, -207.55, 0.75, 2.01, 0.81)
+      digit(2.42, 'abgcdfe')
+    }
+  }
+  for (let j = -12; j <= 12; j++) if (j !== 2) stripe(s, white, 0, j * 16, 0.3, 8)
+  pad(s, 0, 32, 1.52, yellow)
+  // Eight-point compass on the stand beside the tower, north up. The
+  // survey ring and needle share the same paint batch as the runway.
+  for (let i = 0; i < 32; i++) {
+    const a = (Math.PI * i) / 16
+    const offset = (distance: number) => [64 + distance * Math.sin(a), 106 - distance * Math.cos(a)]
+    const [x, z] = offset(5.4)
+    stripe(s, white, x, z, 0.83, 0.14, -a)
+    if (i % 4) continue
+    const length = i % 8 ? 2.75 : 4.9
+    for (const side of [-1, 1]) {
+      const [u, v] = offset(length * 0.5)
+      stripe(
+        s,
+        !i ? yellow : white,
+        u + side * 0.29 * Math.cos(a),
+        v + side * 0.29 * Math.sin(a),
+        0.21,
+        length,
+        -a + side * Math.atan(0.58 / length),
+      )
+    }
+  }
+  sign(s, 'MERIDIAN', 64, 0.005, 116, 14.5, 4.65, 0, '', white, true)
+}
+
 export function airfield(s: Scenery) {
   const p = s.site.place,
     rng = random(14281)
@@ -189,6 +283,7 @@ export function airfield(s: Scenery) {
     steel = '#536378'
   const b = s.block.bind(s),
     beam = s.beam.bind(s)
+  if (p.id === 'meadow') return meridian(s)
   if (p.indoor) {
     const car = p.id === 'garage',
       w = p.half,

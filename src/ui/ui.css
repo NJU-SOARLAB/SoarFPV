@@ -2114,3 +2114,50 @@ summary {
     sans-serif;
   color: #adc4d4;
 }
+
+.topbar nav button.wx-nav {
+  color: #95e0ff;
+}
+.topbar nav:has(.wx-nav) {
+  gap: clamp(10px, 2.5vw, 50px);
+}
+@media (max-width: 1180px) {
+  .topbar nav:has(.wx-nav) {
+    gap: clamp(7px, 1.65vw, 26px);
+  }
+  .topbar nav button.wx-nav span {
+    display: none;
+  }
+}
+@media (max-width: 970px) {
+  .topbar nav:has(.wx-nav) .lab-nav span {
+    display: none;
+  }
+}
+@media (max-width: 570px) {
+  .topbar nav:has(.wx-nav) {
+    gap: 6px;
+  }
+  .topbar:has(.wx-nav) .brand b {
+    display: none;
+  }
+  .topbar:has(.wx-nav) .tools {
+    gap: 1px;
+  }
+  .topbar:has(.wx-nav) .tools button {
+    max-width: 30px;
+  }
+}
+@media (max-width: 410px) {
+  .topbar:has(.wx-nav) .brand {
+    display: none;
+  }
+  .topbar:has(.wx-nav) {
+    padding-inline: 6px;
+  }
+}
+@media (min-width: 1051px) {
+  .map-grid:has(.map-card:nth-child(9)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

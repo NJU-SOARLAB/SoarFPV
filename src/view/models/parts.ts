@@ -1,3 +1,4 @@
+import { wingHeight } from '../../sim/planform'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -196,6 +197,7 @@ export type WingPlan = {
   rise: number
   thickness: number
   camber?: number
+  bend?: { station: number; rise: number }
 }
 export function foilUV(side: number, start: number, end: number, leading: number, trailing: number) {
   return (u: number, v: number, upper: boolean): [number, number] => {
@@ -223,7 +225,7 @@ export function foil(g: T.Object3D, m: T.Material, p: WingPlan, side: number, u0
         const h =
           (v < 0.5 ? 1 : -1) * (Math.max(0, thick) * chord * cap + inflate) * cut +
           4 * (p.camber ?? 0) * t * (1 - t) * chord
-        return [side * p.span * u, p.rise * u + h, p.root + p.sweep * u + t * chord]
+        return [side * p.span * u, wingHeight(p, u) + h, p.root + p.sweep * u + t * chord]
       },
       p.wrap ? foilUV(side, u0, u1, 0, p.hinge ?? 1) : undefined,
     ),
@@ -260,6 +262,7 @@ export function blade(
 }
 export type Spin = {
   pitchGrips?: T.Group[]
+  folding?: T.Group[]
   hub: T.Group
   blades: T.Group
   disc: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>

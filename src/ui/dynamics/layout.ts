@@ -2,7 +2,8 @@ import type { BenchSetup, BenchTest, Sweep } from '../../sim/bench-solver'
 import { fleet, types, type Frame } from '../../sim/fleet'
 import { esc, icon, img, planeLabel } from '../common'
 import { tr } from '../i18n'
-import { channel, l, pages, probeLabel, tabName, testDetail, testNote } from './labels'
+import { channel, l, pages, plotUnit, probeLabel, tabName, testDetail, testNote } from './labels'
+import { wingSummary } from './wing'
 
 const icons: Record<BenchTest, string> = { power: 'zap', aero: 'wind', pitch: 'heli', rates: 'radio' }
 const flat = (action: string, glyph: string, label: string, extra = '') =>
@@ -57,6 +58,7 @@ export function layout(f: Frame, b: BenchSetup) {
         <div class="lab-plot"><svg role="img"></svg></div>
         <div class="lab-transport">
           <button class="lab-icon" data-act="play"></button>
+          <button class="lab-icon" data-act="zoom" hidden>${icon('focus', 17)}</button>
           <label for="lab-probe"></label>
           <input type="range" id="lab-probe" min="0" step="1">
           <output for="lab-probe"></output>
@@ -83,7 +85,7 @@ export function layout(f: Frame, b: BenchSetup) {
   <div class="lab-alert" role="status"></div>`
 }
 
-export function toolbar(f: Frame, b: BenchSetup) {
+export function toolbar(f: Frame, b: BenchSetup, s: Sweep) {
   const choices =
     b.test === 'power'
       ? [l('稳态输出', 'Steady state'), l('阶跃响应', 'Step response')]
@@ -96,18 +98,35 @@ export function toolbar(f: Frame, b: BenchSetup) {
         ? l('升力与阻力', 'Lift & drag')
         : l('阻力与功率', 'Drag & power')
       : l('总距与推力', 'Pitch & thrust')
-  return `${choices ? `<div class="lab-switch">${choices.map((name, i) => `<button data-act="${i ? 'transient' : 'sweep'}" aria-pressed="${!!i === b.transient}">${name}</button>`).join('')}</div>` : `<h2>${title}</h2>`}
+  const study = f.kind === 'wing' && b.test === 'aero'
+  const studies = {
+    polar: l('升阻力', 'Lift & drag'),
+    derivatives: l('动导数与舵效', 'Derivatives'),
+    glide: l('配平与滑翔', 'Trim & glide'),
+  }
+  const tabs = study
+    ? `<div class="lab-switch lab-studies">${Object.entries(studies)
+        .map(([key, name]) => `<button data-study="${key}" aria-pressed="${b.study === key}">${name}</button>`)
+        .join('')}</div>`
+    : ''
+  return `${tabs || (choices ? `<div class="lab-switch">${choices.map((name, i) => `<button data-act="${i ? 'transient' : 'sweep'}" aria-pressed="${!!i === b.transient}">${name}</button>`).join('')}</div>` : `<h2>${title}</h2>`)}
     <button class="lab-locate" data-act="locate">${icon('focus', 15)}<span></span><b></b></button>
     <button class="lab-compare" data-act="compare"><i></i>${l('原厂对照', 'Stock overlay')}</button>
-    ${flat('help', 'help', l('试验说明', 'How this test works'), 'aria-haspopup="dialog"')}`
+    ${flat('help', 'help', l('试验说明', 'How this test works'), 'aria-haspopup="dialog"')}${wingSummary(s)}`
 }
 
 export function stats(s: Sweep) {
   return s.channels
     .map((signal, i) => {
-      const [label, unit] = channel(signal)
+      const [label] = channel(signal)
+      const unit = plotUnit(s, i)
+      const plot = l('切换右轴曲线', 'Plot on right axis')
+      const header =
+        (s.glide || s.derivative) && i > 0
+          ? `<button data-plot="${i}" aria-pressed="${i === 1}" title="${plot}"><i></i>${label}${icon('activity', 14)}</button>`
+          : `${i < 2 ? '<i></i>' : ''}${label}`
       return `<div class="lab-stat" data-signal="${signal}">
-      <div>${i < 2 ? '<i></i>' : ''}${label}</div>
+      <div>${header}</div>
       <strong><b></b> <small>${unit}</small></strong>
       <span>${l('原厂', 'Stock')} <em></em></span>
     </div>`
@@ -117,7 +136,8 @@ export function stats(s: Sweep) {
 
 export function renderScope(host: HTMLElement, s: Sweep, f: Frame, b: BenchSetup) {
   host.querySelector('.lab-stats')!.innerHTML = stats(s)
-  host.querySelector('.lab-toolbar')!.innerHTML = toolbar(f, b)
+  host.querySelector('.lab-toolbar')!.innerHTML = toolbar(f, b, s)
+  host.classList.toggle('lab-wing', !!s.derivative || !!s.glide)
   host.querySelector('.lab-hint')!.innerHTML = `${icon('activity', 17)}<span>${testNote(f, b)}</span>`
   const name = probeLabel(s, b, f)
   host.querySelector('.lab-transport label')!.textContent = name
@@ -130,7 +150,6 @@ export function renderScope(host: HTMLElement, s: Sweep, f: Frame, b: BenchSetup
       ' · ' +
       name,
   )
-  host.querySelector<HTMLInputElement>('#lab-probe')!.max = String(s.points.length - 1)
 }
 
 export function picker(f: Frame) {

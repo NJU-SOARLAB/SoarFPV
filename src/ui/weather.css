@@ -1,0 +1,490 @@
+dialog[data-kind='weather'] {
+  width: 1112px;
+  max-height: min(94dvh, 1010px);
+  background: #10171d;
+}
+dialog[data-kind='weather'] .dialog-content {
+  padding: 0;
+}
+dialog[data-kind='weather'] .dialog-header {
+  padding-block: 10px;
+}
+.wx {
+  display: grid;
+  grid-template-columns: minmax(0, 1.64fr) minmax(345px, 1fr);
+  font-size: 14px;
+}
+.wx-graph,
+.wx-controls {
+  padding: 18px 22px;
+  min-width: 0;
+}
+.wx-graph {
+  align-self: start;
+  position: sticky;
+  top: 59px;
+}
+.wx-controls {
+  background: #151e25;
+  border-left: 1px solid var(--line);
+}
+.wx-line,
+.wx-footer,
+.wx-switch,
+.wx summary,
+.wx-site strong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.wx-line {
+  margin: 0 0 9px;
+}
+.wx-line strong {
+  font-weight: 650;
+}
+.wx-site strong svg {
+  color: var(--acid);
+}
+.wx output,
+.wx-readings b {
+  font: 500 12px var(--mono);
+}
+.wx-line output {
+  color: #b4c7d4;
+}
+.wx-switch {
+  background: #0b1218;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 2px;
+}
+.wx-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 15px;
+  margin-bottom: 13px;
+}
+.wx-switch button,
+.wx-presets button {
+  flex: 1;
+  color: #b4c6d1;
+  gap: 5px;
+  min-height: 30px;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 13px;
+  border-radius: 5px;
+}
+.wx-presets button {
+  flex-direction: column;
+  border: 1px solid #ffffff1e;
+  min-height: 51px;
+  font-size: 12px;
+}
+.wx-switch button:hover,
+.wx-presets button:hover {
+  background: #23333d;
+}
+.wx [aria-pressed='true'] {
+  color: var(--acid);
+  background: #2c3a43;
+  border-color: #cadc7a50;
+}
+.wx-site button {
+  min-height: 24px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+.wx-force button {
+  font: 500 14px var(--mono);
+}
+.wx-flow {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  gap: 18px;
+  align-items: center;
+  margin: 13px 0;
+}
+.wx-dial {
+  width: 90px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #41515e;
+  position: relative;
+  touch-action: none;
+  cursor: crosshair;
+  background: repeating-conic-gradient(#67859970 0 1deg, transparent 1deg 15deg);
+}
+.wx-dial:before,
+.wx-dial:after {
+  content: '';
+  border-radius: 50%;
+  position: absolute;
+  inset: 5px;
+  background: #0f171e;
+}
+.wx-dial:after {
+  inset: 24px;
+  background: #233039;
+  border: 1px solid #354853;
+}
+.wx-dial span {
+  position: absolute;
+  z-index: 1;
+  font: 500 10px var(--mono);
+  color: #d0dfe7;
+}
+.wx-dial span:first-child {
+  left: 46%;
+  top: 6px;
+}
+.wx-dial span:nth-child(2) {
+  right: 9px;
+  top: 42%;
+}
+.wx-dial span:nth-child(3) {
+  left: 46%;
+  bottom: 6px;
+}
+.wx-dial span:nth-child(4) {
+  left: 9px;
+  top: 42%;
+}
+.wx-dial i {
+  position: absolute;
+  inset: 18px 34px;
+  z-index: 2;
+  background: linear-gradient(var(--acid) 60%, #c5f5798a);
+  clip-path: polygon(50% 0, 100% 42%, 57% 34%, 57% 100%, 43% 100%, 43% 34%, 0 42%);
+}
+.wx .slider {
+  padding: 0;
+  margin: 0;
+  display: block;
+}
+.wx .slider span {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.wx .slider output {
+  font-size: 12px;
+  color: #d4ee98;
+}
+.wx .slider input {
+  display: block;
+  width: 100%;
+  height: 16px;
+  margin: 5px 0 0;
+}
+.wx .slider + .slider {
+  margin-top: 11px;
+}
+.wx .toggle {
+  min-height: 36px;
+  margin: 0;
+  gap: 4px;
+  font-size: 13px;
+}
+.wx-thermal {
+  margin-top: 16px;
+}
+.wx-conditions {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 4px 0 0;
+}
+.wx details {
+  border-block: 1px solid var(--line);
+  margin: 11px 0 7px;
+}
+.wx details[open] {
+  padding-bottom: 14px;
+}
+.wx summary {
+  cursor: pointer;
+  color: #cedce6;
+  font-size: 13px;
+  list-style: none;
+  padding: 10px 0;
+}
+.wx details[open] summary svg {
+  transform: rotate(180deg);
+}
+.wx summary::-webkit-details-marker {
+  display: none;
+}
+.wx-canvas {
+  position: relative;
+}
+.wx canvas {
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+  border-radius: 8px;
+  width: 100%;
+  outline-offset: 3px;
+}
+.wx canvas[data-wx='map'] {
+  height: clamp(196px, 31dvh, 340px);
+  background: #101b22;
+}
+.wx [data-wx='loading'] {
+  position: absolute;
+  left: 18px;
+  bottom: 12px;
+}
+.wx canvas[data-wx='section'] {
+  height: clamp(106px, 14.5dvh, 165px);
+  margin-bottom: 12px;
+}
+.wx-leg {
+  position: absolute;
+  bottom: 9px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: #09151ccb;
+  color: #eff6fa;
+  font: 500 10px var(--mono);
+  pointer-events: none;
+}
+.wx-leg i {
+  width: 86px;
+  background: linear-gradient(90deg, #46c2ff, #225277, #243e3f, #ca6534, #ffdf49);
+  height: 6px;
+  border-radius: 4px;
+}
+.wx-readings {
+  display: grid;
+  grid-template-columns: 1.16fr 1fr 1.16fr 1.16fr 0.88fr 0.86fr;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  padding: 11px 0 13px;
+}
+.wx-readings > div {
+  padding: 0 0 0 11px;
+  border-left: 1px solid var(--line);
+}
+.wx-readings > div:first-child {
+  border: 0;
+  padding: 0;
+}
+.wx-readings small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 3px;
+}
+.wx-readings b {
+  font-size: 14px;
+  white-space: nowrap;
+}
+.wx-cut {
+  margin: 11px 0 9px;
+  font-size: 13px;
+}
+.wx-cut button {
+  padding: 3px 7px;
+  min-height: 24px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+}
+.wx-cut button:hover,
+.wx-cut button:focus-visible {
+  color: var(--acid);
+  border-color: currentColor;
+}
+.wx-cut output {
+  margin-left: auto;
+}
+.wx p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.52;
+  margin-top: 8px;
+}
+.wx-footer {
+  grid-column: 1/-1;
+  justify-content: flex-end;
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: #141d24f7;
+  border-top: 1px solid var(--line);
+  padding: 11px 22px;
+  gap: 12px;
+}
+.wx-footer button {
+  height: 43px;
+  min-height: 0;
+  flex: none;
+  font-size: 14px;
+}
+.wx-footer button:first-child:not(:only-child) {
+  margin-right: auto;
+}
+.wx-footer .primary {
+  min-width: 186px;
+}
+@media (max-width: 970px) {
+  .wx {
+    grid-template-columns: minmax(0, 1fr) 330px;
+  }
+  .wx-graph,
+  .wx-controls {
+    padding: 14px;
+  }
+  .wx-readings small {
+    font-size: 11px;
+  }
+  .wx-readings b {
+    font-size: 11px;
+  }
+  .wx-presets button {
+    font-size: 11px;
+  }
+  .wx-readings > div {
+    padding-left: 5px;
+  }
+}
+@media (max-width: 790px) {
+  .wx {
+    display: block;
+  }
+  .wx-graph {
+    position: relative;
+    top: 0;
+  }
+  .wx-controls {
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .wx canvas[data-wx='map'] {
+    height: clamp(188px, 53vw, 278px);
+  }
+  .wx canvas[data-wx='section'] {
+    height: 114px;
+  }
+  .wx-graph,
+  .wx-controls {
+    padding: 12px;
+  }
+  .wx-site button {
+    padding: 0 7px;
+  }
+  .wx-footer {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+  .wx-footer button {
+    font-size: 13px;
+    gap: 7px;
+    padding: 0 11px;
+  }
+  .wx-footer .primary {
+    min-width: 0;
+    flex: 1;
+  }
+  .wx-footer span {
+    display: none;
+  }
+  .wx-flow {
+    margin-block: 15px;
+  }
+}
+@media (max-width: 480px) {
+  .wx-readings b {
+    font-size: 13px;
+  }
+  .wx-site strong {
+    font-size: 13px;
+    line-height: 1.2;
+  }
+  .wx-site svg {
+    display: none;
+  }
+  .wx-site button {
+    font-size: 11px;
+  }
+  .wx-cut output {
+    font-size: 10px;
+  }
+  .wx-presets {
+    margin-bottom: 12px;
+  }
+}
+
+.wx-site select {
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+  padding: 4px 20px 4px 0;
+  background: #10171d;
+  border: 0;
+  max-width: 100%;
+}
+.wx-site strong {
+  min-width: 0;
+}
+@media (max-width: 480px) {
+  .wx-site select {
+    font-size: 12px;
+    max-width: 125px;
+    padding-right: 0;
+  }
+}
+
+.wx-time {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  background: #09151ce0;
+  border-radius: 6px;
+  gap: 1px;
+}
+.wx-time button {
+  font: 500 10px var(--mono);
+  min-height: 21px;
+  padding: 0 7px;
+}
+.wx-time button[aria-pressed='true'] {
+  background: #283945;
+}
+@media (max-width: 925px) {
+  .wx-readings {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 9px;
+  }
+  .wx-readings > div:nth-child(4) {
+    border: 0;
+    padding: 0;
+  }
+}
+@media (max-width: 420px) {
+  .wx-cut {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .wx-cut strong {
+    font-size: 12px;
+  }
+  .wx-cut button {
+    padding: 3px 5px;
+    font-size: 11px;
+  }
+}

@@ -31,7 +31,8 @@ const profile: [number, number, string, number, number, number][] = [
 ]
 
 export function runwayLights(s: Scenery) {
-  const count = 62
+  const inset = s.site.place.id === 'meadow'
+  const count = inset ? 60 : 62
   const geometry = new T.LatheGeometry(
     profile.map(([r, y]) => new T.Vector2(r / 1000, y / 1000)),
     s.quality === 'low' ? 8 : 12,
@@ -62,9 +63,14 @@ export function runwayLights(s: Scenery) {
   let i = 0
   for (const side of [-1, 1])
     for (let j = -15; j <= 15; j++) {
-      const z = 9.75 * j
-      lamps.setMatrixAt(i, m.makeTranslation(9 * side, 0, z))
-      color.set(Math.abs(z) > 139 ? '#fe7455' : '#a9e2ff')
+      // Meridian uses flush fittings in the pavement. Neither the glider
+      // grass nor the two exits on the opposite side carry raised lights.
+      if (inset && side > 0 && Math.abs(j) === 6) continue
+      const z = (inset ? 15.5 : 9.75) * j
+      if (inset) m.makeScale(1, 0.075, 1).setPosition(10.65 * side, 0.006, z)
+      else m.makeTranslation(9 * side, 0, z)
+      lamps.setMatrixAt(i, m)
+      color.set(Math.abs(j) === 15 ? '#fe7455' : '#a9e2ff')
       tint.setXYZ(i++, color.r, color.g, color.b)
     }
   lamps.receiveShadow = true

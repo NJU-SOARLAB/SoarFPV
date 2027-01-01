@@ -1,5 +1,7 @@
 import { clamp, mix, smooth } from '../sim/math'
-export type TerrainId = 'field' | 'hangar' | 'garage' | 'sierra' | 'canyon' | 'islands' | 'docks' | 'metro'
+import { meadowCrest } from './meadow'
+export type TerrainId =
+  'field' | 'hangar' | 'garage' | 'sierra' | 'canyon' | 'islands' | 'docks' | 'metro' | 'meadow'
 export interface Locale {
   id: TerrainId
   name: string
@@ -33,6 +35,22 @@ export const places: Locale[] = [
     sun: '#fff2cf',
     angle: [0.47, 0.73, -0.45],
     vis: 3500,
+  },
+  {
+    id: 'meadow',
+    name: '子午线飞行营地',
+    sub: 'Meridian Airpark',
+    notes: '从开阔长跑道起飞，在农田上空寻找热气流，沿东侧山脊滑翔。',
+    indoor: false,
+    half: 4096,
+    depth: 4096,
+    ceiling: 2600,
+    elevation: 380,
+    sky: '#367ec1',
+    haze: '#a5c9e2',
+    sun: '#fff0ce',
+    angle: [-0.71, 0.59, 0.39],
+    vis: 5200,
   },
   {
     id: 'hangar',
@@ -206,9 +224,40 @@ export function relief(x: number, z: number, iterations = 6) {
 export function creek(z: number) {
   return -357 + 42 * Math.sin(z / 152) + 32 * Math.sin(z / 81 + 0.31)
 }
+
+function meadowHeight(x: number, z: number) {
+  const a = Math.abs(x),
+    b = Math.abs(z)
+  // Flat glider strip and a widening approach fan. A low pass through the
+  // far hills keeps the extended centreline clear right to the airspace edge.
+  const clear = Math.max(114, 80 + 0.09 * b)
+  if (a <= clear && b <= 1800) return 0
+  const floor = smooth(clear, clear + 297, a)
+  const swale = relief(x / 332, z / 412, 3)
+  let ground = (swale - 0.39) * 8 * floor + smooth(1800, 4250, b) * (29 + swale * 38)
+  if (x > 300 && x < 2260 && b < 3310) {
+    const crest = meadowCrest(z)
+    const spur = relief(x / 510, z / 405, 5)
+    const offset = x - crest + (spur - 0.5) * 95
+    const face = smooth(-570, 35, offset) * (1 - smooth(0, 900, offset))
+    const end = 1 - smooth(2140, 3310, b)
+    const summit = 387 + 45 * Math.sin(z / 240 - 0.5) + 31 * Math.sin(z / 117) + 185 * (spur - 0.39)
+    ground += end * face * summit
+  }
+  const range = Math.max(-x - 975, x - 1590, b - 1500)
+  if (range > 0) {
+    const edge = a - clear
+    const foothill = smooth(0, 1240, range) * smooth(0, 970, edge)
+    const flank = smooth(500, 2260, range) * smooth(160, 1670, edge)
+    const fold = 1 - Math.abs(2 * relief(x / 1470 - 3.5, z / 1190 + 29, 5) - 1)
+    ground += foothill * (48 + swale * 129) + flank * (115 + fold * fold * 346)
+  }
+  return ground
+}
 export function terrain(place: Locale): HeightMap {
   if (place.indoor || place.id === 'metro') return () => 0
   if (place.id === 'docks') return (x, z) => (x < -64 || x > 395 || Math.abs(z) > 366 ? -12 : 0)
+  if (place.id === 'meadow') return meadowHeight
   const dem = heights.get(place.id)
   if (place.dem && !dem) throw new Error('请先加载山谷地形')
   return (x, z) => {

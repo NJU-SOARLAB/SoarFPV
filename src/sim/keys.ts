@@ -18,6 +18,7 @@ export const commands = [
   'gear',
   'help',
   'hud',
+  'airflow',
   'fullscreen',
   'mute',
   'transition',
@@ -46,6 +47,7 @@ export const buttonLabel: Record<Command, string> = {
   gear: '起落架',
   help: '操作指南',
   hud: '显示 / 隐藏仪表',
+  airflow: '显示 / 隐藏气流',
   fullscreen: '切换全屏',
   mute: '静音',
   transition: '垂起 / 固定翼',
@@ -87,6 +89,7 @@ export const defaultKeys: KeyMap = {
   reset: 'KeyR',
   help: 'KeyH',
   hud: 'KeyU',
+  airflow: 'KeyY',
   mute: 'KeyV',
   transition: 'KeyT',
   sensor: 'KeyZ',
@@ -139,7 +142,7 @@ export function loadKeys(): KeyMap {
   const stored = saved<KeyMap>('keys', defaultKeys)
   const keys = { ...stored }
   // Extend old keymaps without overwriting pilots' custom bindings.
-  for (const k of ['transition', 'sensor', 'gimbalUp', 'gimbalDown', 'recenter'] as const)
+  for (const k of ['transition', 'sensor', 'gimbalUp', 'gimbalDown', 'recenter', 'airflow'] as const)
     if (!keys[k]) {
       const available = [defaultKeys[k], ...Object.values(defaultKeys), 'KeyJ', 'KeyY', 'KeyQ', 'KeyI']
       keys[k] = available.find((code) => !Object.values(keys).includes(code)) ?? defaultKeys[k]

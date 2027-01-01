@@ -148,7 +148,7 @@ for (const p of places)
     if (!p.indoor) {
       assert.ok(launch[3] > 0.89)
       assert.deepEqual(sample(v, 0, 180, 0), [0, 0, 0, 1])
-      assert.ok(sample(v, 20, 1.5, 0)[3] < launch[3] - 0.13)
+      assert.ok(sample(v, p.id === 'meadow' ? 76 : 20, 1.5, 0)[3] < launch[3] - 0.13)
     }
     if (p.dem) assert.ok(input.heights.some((h) => Math.abs(h) > 1))
     if (p.id === 'field') {

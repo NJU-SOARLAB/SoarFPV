@@ -58,7 +58,10 @@ test('crown height, stem overlap and yaw match the placement across mature trees
         const a = canopyShape(p, placeById(id)!)
         assert.equal(a.yaw, seed * 6.28)
         assert.ok(a.stemHeight < h * 0.66 && a.stemHeight + a.crownHeight > 1.17 * h)
-        assert.ok(a.stemWidth < w * 0.109 && a.treeWidth > w && a.treeWidth < 1.23 * w)
+        // The two island scans have broader, forked lower trunks.
+        const stem = a.stemWidth / w
+        assert.ok(id === 'islands' ? stem >= 0.119 && stem <= 0.152 : stem >= 0.035 && stem <= 0.048)
+        assert.ok(a.treeWidth > w && a.treeWidth < 1.23 * w)
         if (id === 'islands') assert.ok(a.image.startsWith('island_tree_'))
         else if (h < 8) assert.equal(a.image, 'pine')
       }

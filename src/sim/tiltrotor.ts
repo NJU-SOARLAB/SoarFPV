@@ -2,6 +2,8 @@ import { type Dynamics, polar, G, SEA_LEVEL } from './aero'
 import type { Wing } from './fleet'
 import type { Sticks } from './arena'
 import { DEG, clamp, mix, smooth, track } from './math'
+import { airData, saveLoads, wingLoads } from './wing-flight'
+import { wingDerivatives } from './wing-model'
 
 const fractionFront = 0.727
 const tailArm = 0.36,
@@ -40,7 +42,7 @@ export function tiltrotor(d: Dynamics, f: Wing, s: Sticks, dt: number) {
   const v = d.bodyAir,
     om = d.omega
   const forward = Math.max(0, -v.z),
-    speed = v.length()
+    speed = airData(d)
   const halfPi = Math.PI / 2
   if (d.running && s.cruise !== undefined && (!s.cruise || d.clearance - f.clearance >= 2.1)) d.cruise = s.cruise
   if (d.onGround) d.cruise = false
@@ -64,15 +66,17 @@ export function tiltrotor(d: Dynamics, f: Wing, s: Sticks, dt: number) {
   const pressureScale = 0.5 * d.rho * f.area
   const q = pressureScale * (v.y * v.y + v.z * v.z)
   const chord = f.area / f.span
-  d.alpha = speed < 0.12 ? 0 : Math.atan2(-v.y, -v.z)
-  d.beta = speed < 0.12 ? 0 : Math.asin(clamp(v.x / speed, -1, 1))
-  const { cl, cd, separation } = polar(f, d.alpha, d.flap)
-  d.separation = separation
+  // In hover the exposed rotor discs already supply the extra axial
+  // resistance. Hand over to the free-stream wing as the shafts rotate.
+  const section = polar(f, d.alpha, d.flap)
+  const coeff = fixed > 0 ? wingDerivatives(f) : undefined
+  const prior = coeff && wingLoads(d, f, dt, coeff, 0, s.assist ? wingControl : 1)
+  const separation = mix(section.separation, prior?.separation ?? 0, fixed)
+  const cl = section.cl
+  const cd = section.cd - 0.1 * Math.max(0, -Math.cos(d.alpha)) * section.separation
   const lift = q * cl,
     drag = q * cd
   const a = d.alpha
-  const liftY = lift * Math.cos(a) + drag * Math.sin(a)
-  const liftZ = -lift * Math.sin(a) + drag * Math.cos(a)
   // Fore-aft rotor drag peaks with vertical shafts and opposes airflow.
   const rotorDrag = -0.5 * d.rho * f.drag[2] * v.z * Math.abs(v.z) * c ** 2
   const w = G * f.mass
@@ -103,7 +107,7 @@ export function tiltrotor(d: Dynamics, f: Wing, s: Sticks, dt: number) {
     let incidence = trim * smooth(0.24, 0.74, d.nacelle)
     if (d.cruise) {
       const { target, margin } = cruiseTrim(f, d.flap, bankLift, pressureScale, frontLimit * s.throttle ** 2)
-      incidence = mix(trim, target, 0.48 * smooth(0.67, 0.96, d.nacelle)) * smooth(0.42, 0.95, d.nacelle)
+      incidence = mix(trim, target, 0.6 * smooth(0.67, 0.96, d.nacelle)) * smooth(0.42, 0.95, d.nacelle)
       // Pitch minus AoA is the air-relative path angle. Comparing it to
       // the climb angle captures vertical gusts and banked sideslip.
       const inflow = clamp(d.pitch - d.alpha - Math.atan2(d.vertical, forward), -0.03, 0.09)
@@ -120,15 +124,23 @@ export function tiltrotor(d: Dynamics, f: Wing, s: Sticks, dt: number) {
   // Rate allocates the requested moments after subtracting the passive
   // wing moments. The surfaces carry q / 16 of the demand up to q = 16 N
   // (dynamic pressure times wing area). Rotors supply the remainder.
-  const baseX = chord * q * (-4.9 * h - f.stability * Math.sin(a))
-  const baseZ = -span * q * (-f.dihedral * d.beta - 0.38 * p + 0.17 * r)
-  const baseY = -span * q * (0.037 * d.beta - 0.093 * r - 0.012 * d.surfaces.z)
+  const hoverX = chord * q * (-4.9 * h - f.stability * Math.sin(a))
+  const hoverZ = -span * q * (-f.dihedral * d.beta - 0.38 * p + 0.17 * r)
+  const hoverY = -span * q * (0.037 * d.beta - 0.093 * r - 0.012 * d.surfaces.z)
   const control = (1 - 0.65 * separation) * (s.assist ? wingControl : 1)
+  // Subtract only the direct derivative of each servo. Retain the other
+  // surfaces' actual adverse yaw and roll in the allocator's feedback.
+  const baseX = mix(hoverX, (prior?.pitchMoment ?? 0) - chord * q * control * 0.34 * d.surfaces.x, fixed)
+  const baseZ = mix(hoverZ, -(prior?.rollMoment ?? 0) + span * q * control * 0.133 * d.surfaces.z, fixed)
+  const baseY = mix(hoverY, -(prior?.yawMoment ?? 0) + span * q * control * 0.076 * d.surfaces.y, fixed)
   const fullAuthority = 16
   const rotorShare = Math.max(0, 1 - q / fullAuthority)
   const pressure = Math.max(q, fullAuthority) * control
+  const trimElevator = coeff
+    ? -(coeff.Cmbias + coeff.Cmalpha * Math.sin(trim) + coeff.Cmdf * d.flap) / coeff.Cmde
+    : 0
   const elev = s.assist
-    ? (trim + s.pitch * 0.43 - d.pitch) * 2.2 - 0.38 * om.x - 0.088 * d.vertical
+    ? (trim + s.pitch * 0.43 - d.pitch) * 2.2 - 0.38 * om.x - 0.088 * d.vertical + fixed * trimElevator
     : (mx - baseX) / (chord * pressure * 0.34)
   const ail = s.assist ? (s.roll * 0.94 - d.roll) * 1.86 + 0.29 * om.z : -(mz - baseZ) / (span * pressure * 0.133)
   const yaw = s.assist
@@ -137,9 +149,20 @@ export function tiltrotor(d: Dynamics, f: Wing, s: Sticks, dt: number) {
   d.surfaces.x = track(d.surfaces.x, clamp(elev, -1, 1), dt, 0.064)
   d.surfaces.z = track(d.surfaces.z, clamp(ail, -1, 1), dt, 0.058)
   d.surfaces.y = track(d.surfaces.y, clamp(yaw, -1, 1), dt, 0.072)
-  const momentX = baseX + chord * q * control * 0.34 * d.surfaces.x
-  const momentZ = baseZ - span * q * control * 0.133 * d.surfaces.z
-  const momentY = baseY - span * q * control * 0.076 * d.surfaces.y
+  // Evaluate the actual servo positions from the same prior flow state.
+  // Only this evaluation advances the wing's history.
+  const wing = coeff && wingLoads(d, f, dt, coeff, 0, s.assist ? wingControl : 1)
+  if (wing) saveLoads(d, wing)
+  else {
+    d.wingLoads = undefined
+    d.alphaDot = d.betaDot = d.downwash = 0
+  }
+  d.separation = mix(section.separation, wing?.separation ?? 0, fixed)
+  const liftY = mix(lift * Math.cos(a) + drag * Math.sin(a), wing?.forceY ?? 0, fixed)
+  const liftZ = mix(-lift * Math.sin(a) + drag * Math.cos(a), wing?.forceZ ?? 0, fixed)
+  const momentX = mix(hoverX + chord * q * control * 0.34 * d.surfaces.x, wing?.pitchMoment ?? 0, fixed)
+  const momentZ = mix(hoverZ - span * q * control * 0.133 * d.surfaces.z, -(wing?.rollMoment ?? 0), fixed)
+  const momentY = mix(hoverY - span * q * control * 0.076 * d.surfaces.y, -(wing?.yawMoment ?? 0), fixed)
 
   // During conversion damp sink while exchanging wing and rotor lift.
   // Below 32% throttle taper the conversion power so the pilot can cut it.
@@ -200,12 +223,12 @@ export function tiltrotor(d: Dynamics, f: Wing, s: Sticks, dt: number) {
   d.thrust = tractors + rear
   d.power =
     (d.running ? 7.2 : 0) + f.power * (0.32 * (d.motors[0] ** 3 + d.motors[1] ** 3) + 0.275 * d.motors[2] ** 3)
-  const side = -0.5 * d.rho * f.area * speed * v.x * 0.37
+  const side = mix(-0.5 * d.rho * f.area * speed * v.x * 0.37, wing?.forceX ?? 0, fixed)
   d.force.set(side, liftY + vertical, liftZ - tractors * sn + rotorDrag * d.rotor)
   const forwardWash = smooth(0, 0.26, d.rotor) * (1 - fixed)
   const rotorX = tractors * c * foreArm - rear * tailArm
   const rotorZ = (right - left) * c * lateralArm
-  const damp = 1 / (1 + (dt * q * span * span * 0.19) / (iz * Math.max(5, speed)))
+  const damp = 1 / (1 + ((1 - fixed) * dt * q * span * span * 0.19) / (iz * Math.max(5, speed)))
   if (s.assist) {
     // Assist retains the ideal differential mixer under prop wash.
     d.torque.set(

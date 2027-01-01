@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { fleet } from '../src/sim/fleet'
-import { packReading, climbText } from '../src/sim/telemetry'
+import { packReading, climbText, Variometer, varioCue } from '../src/sim/telemetry'
 import { fmtTime } from '../src/sim/mission'
 import { level } from '../src/sim/flight'
 import { DEG } from '../src/sim/math'
@@ -59,4 +59,21 @@ test('stopwatch rolls over minutes and neutral vertical rate has no negative zer
   assert.equal(fmtTime(120.012), '02:00.01')
   assert.equal(climbText(-0.009), '0.0 m/s')
   assert.equal(climbText(0.22), '+0.2 m/s')
+})
+
+test('total energy removes a speed-for-height pull-up, tracks climb and suppresses quiet glide tones', () => {
+  const vario = new Variometer()
+  const g = 9.80665
+  for (let n = 0; n <= 600; n++) {
+    const h = n / 120
+    assert.ok(Math.abs(vario.sample(h, 14 ** 2 - 2 * g * h, 1 / 120)) < 1e-6)
+  }
+  vario.reset()
+  for (let n = 0; n <= 600; n++) vario.sample(n / 60, 81, 1 / 120)
+  assert.ok(Math.abs(vario.rate - 2) < 0.01)
+  assert.ok(varioCue(3)!.frequency > varioCue(0.5)!.frequency)
+  assert.ok(varioCue(3)!.period < varioCue(0.5)!.period)
+  assert.ok(varioCue(-2)!.frequency < varioCue(0.5)!.frequency)
+  assert.equal(varioCue(-0.35), undefined)
+  assert.equal(varioCue(0.04), undefined)
 })

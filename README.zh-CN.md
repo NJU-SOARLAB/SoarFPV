@@ -6,7 +6,7 @@
 
 ![SoarFPV 概念封面](public/art/cover.webp)
 
-SoarFPV 是 SOAR Lab 的开源浏览器飞行模拟器。用 3 寸小机穿过仓库货架，用 1.2 米高翼练习机飞起落航线，或者和朋友开一局竞速、空战。13 款机型和 8 张地图都可以在本地使用。程序自带对局服务器，账号与云端素材服务均非运行依赖。
+SoarFPV 是 SOAR Lab 的开源浏览器飞行模拟器。用 3 寸小机穿过仓库货架，用 1.2 米高翼练习机飞起落航线，或者和朋友开一局竞速、空战。14 款机型和 9 张地图都可以在本地使用。程序自带对局服务器，账号与云端素材服务均非运行依赖。
 
 ## 飞行画面
 
@@ -30,7 +30,7 @@ SoarFPV 是 SOAR Lab 的开源浏览器飞行模拟器。用 3 寸小机穿过�
 
 ### 在本地运行
 
-从[预览版发布页](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.3)下载 **SoarFPV-Offline.zip**。解压后进入 SoarFPV 目录，运行 `node play.mjs`，打开[本地大厅](http://127.0.0.1:8787/soarfpv/)。包内包含完整源码、游戏资源和服务端，无需安装 npm 依赖。[第二个预览版](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.2)提供可编辑的 Blender 机库和独立对照页。[首个预览版](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.1)保留了 42 秒双语字幕飞行演示、声音和测试资料。
+从[预览版发布页](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.4)下载 **SoarFPV-Offline.zip**。解压后进入 SoarFPV 目录，运行 `node play.mjs`，打开[本地大厅](http://127.0.0.1:8787/soarfpv/)。包内包含完整源码、游戏资源和服务端，无需安装 npm 依赖。本版另附可编辑的 Blender 机库和试飞录像。[第二个预览版](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.2)提供独立对照页。[首个预览版](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.1)保留了 42 秒双语字幕飞行演示、声音和测试资料。
 
 离线包和源码都需要 Node.js 22.14 或更新版本，推荐 Node.js 24。游戏运行无需素材服务的密钥。要从源码开发，请运行以下命令。
 
@@ -54,6 +54,7 @@ npm run dev
 | ATLAS 7 逐风 | 7″ 长轴距，6S，148 Wh | 山谷巡航、航线和能量管理 |
 | AURA 3S 云镜 | 724 g，双焦段增稳云台 | 平顺跟拍、侧移、俯视构图 |
 | OmniNxt 全景感知 | 3.5″ 下置桨，四角鱼眼，6S | 室内科研平台、分方向观察 |
+| CIRRUS 26 卷云 | 2600 mm 电动滑翔机，折叠桨与 T 尾，3S | 热气流盘升、迎风坡滑翔 |
 | SCOUT 1200 领航员 | 1200 mm 上单翼，3S | 滑跑、协调转弯、进近与刹停 |
 | VECTOR 80 长空 | 80 mm 电涵道，6S | 高速转弯与失速恢复 |
 | STRIX T85 隼 | 85 N 涡喷，1650 mm 翼展 | ECU 启动、提前加油门和高速航线 |
@@ -70,6 +71,20 @@ npm run dev
 | ![赤隼](public/previews/rift580.webp) | ![ZMO](public/previews/zmo.webp) |
 
 [六自由度模型](docs/flight-model.md)以 120 Hz 推进。不同机型分别模拟电机响应、机体阻力、气动舵效、升阻曲线、失速过渡、主尾旋翼以及接地摩擦。部分机型参考开放平台、公开规格或飞行记录，气动和控制均为游戏近似。游戏数据不适合用于真机配平、导航或飞行安全判断。
+
+## 风场与滑翔
+
+| [CIRRUS 26 卷云](docs/wing-aerodynamics.md) | [子午线飞行营地](docs/meadow.md) |
+| --- | --- |
+| ![卷云滑翔机](public/previews/cirrus.webp) | ![西侧净空、东侧机坪与山脊](public/previews/meadow.webp) |
+
+打开[积云预览](https://www.soar-lab.org/SoarFPV/#soaring)或[山脊预览](https://www.soar-lab.org/SoarFPV/#ridge)，点击「配置滑翔练习」，保持油门最低，回到大厅开始飞行。卷云从空中释放，收油折桨。按 **Y** 查看气流箭头和小地图升沉区，橙色上升、蓝色下沉。TE 显示总能量升降率，「气流」显示空气本身的垂直速度。收油时提示音越密，净爬升越强。
+
+大厅「风场」可设置蒲福 0–6 级风、湍流、垂直风切变、热气流、混合层顶、云底和地形效应。点选地图与东西剖面查看采样点，预报按钮可看一分钟、三分钟后的分布。单机飞行时按 **P → 风场与滑翔** 可以直接改天气。详见[风场说明](docs/weather.md)、[性能记录](docs/weather-performance.md)和[碰撞说明](docs/collisions.md)。
+
+[风场与东西剖面实拍](docs/images/wind-cumulus-zh.png) · [卷云俯仰阻尼曲线](docs/images/wing-damping-zh.png)
+
+在「动力学试验台 → 气动分析」中查看[动导数和配平极曲线](docs/wing-bench.md)，调整三轴阻尼、滚偏耦合等参数，再与原厂机对照试飞。
 
 ## 选场地
 
@@ -95,6 +110,7 @@ npm run dev
 | A、D / ←、→ | 左右偏航 / 左右横滚 |
 | ↑、↓ / 左 Shift | 低头、抬头 / 临时增大杆量 |
 | M / F / 按住 G | 切换自稳与手动 / 收放襟翼 / 刹车 |
+| Y | 切换气流箭头和小地图升沉区 |
 | T | ZMO 垂起与固定翼巡航互切 |
 | Z | AURA 1× / 3× 切换，OmniNxt 循环切换虚拟前视与四颗鱼眼 |
 | [ / ] | AURA 云台向下 / 向上调 5° |
@@ -197,7 +213,7 @@ docker run --rm --read-only --cap-drop ALL -p 127.0.0.1:8787:8787 soarfpv:local
 
 [拖动分界线对照原图](https://www.soar-lab.org/SoarFPV/compare.html)，可在八张地图与 Meshy、自建模型之间切换，支持 2 倍和 4 倍同步放大。
 
-[八张地图的同机位对比](docs/scenery.md)展示了场景变化。[20 份 Meshy 样品](docs/meshy-gallery.md)包括 15 份入库模型和 5 份评估样品。[五组同棚对照](docs/mesh-comparison.md)展示了选型依据。可将[13 架整机导出到 Blender](docs/assets.md#blender)检查舵面、桨叶和起落架。
+[八张地图的同机位对比](docs/scenery.md)展示了场景变化。[20 份 Meshy 样品](docs/meshy-gallery.md)包括 15 份入库模型和 5 份评估样品。[五组同棚对照](docs/mesh-comparison.md)展示了选型依据。可将[14 架整机导出到 Blender](docs/assets.md#blender)检查舵面、桨叶和起落架。
 
 可下载[素材源包](https://github.com/NJU-SOARLAB/SoarFPV/releases/download/scenery-sources-v1/SoarFPV-Scenery-Sources-v1.zip)，按[制作指南](docs/art-pipeline.md)重新烘焙和打包。游戏使用 glTF 实例化、基于投影误差的细节分级以及 KTX2 贴图分段加载。[素材报告](docs/art-survey.json)列出各模型的面数预算和轮廓校验结果。
 

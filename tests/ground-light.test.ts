@@ -52,7 +52,7 @@ test('distant tree shadows follow sun azimuth and shorten on a rising slope', ()
 })
 test('every terrain has a complete horizon with a lit apron and shaded slopes', () => {
   const outdoor = places.filter(hasGround)
-  assert.equal(outdoor.length, 4)
+  assert.deepEqual(new Set(outdoor.map((p) => p.id)), new Set(['field', 'meadow', 'sierra', 'canyon', 'islands']))
   for (const p of outdoor) {
     const buf = gunzipSync(readFileSync('public/light/' + p.id + '.gz'))
     assert.equal(buf.length, horizonSize ** 2)

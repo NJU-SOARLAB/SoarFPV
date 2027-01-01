@@ -1,3 +1,4 @@
+import { Airflow, tint } from './airflow'
 import { beadRadius } from './hover'
 import { diagonalRadius, sensorPoint, sensorScale, type LensCamera } from './lens'
 import type { FrameQueue } from './frame-queue'
@@ -60,6 +61,8 @@ export class Instruments {
   private h = 0
   private small = false
   private ratio = 1
+  private flow = new Airflow()
+  private describedAt = -1
   constructor(
     readonly canvas: HTMLCanvasElement,
     readonly site: Site,
@@ -393,6 +396,50 @@ export class Instruments {
     }
     g.restore()
   }
+  private liftInstrument(a: Flight) {
+    const glider = a.f.kind === 'wing' && a.f.sailplane
+    if (Math.abs(a.time - this.describedAt) > 0.25) {
+      this.describedAt = a.time
+      this.canvas.setAttribute(
+        'aria-description',
+        (glider ? 'TE ' + climbText(a.vario.rate) + ' · ' : '') +
+          tr('气流') +
+          ' ' +
+          climbText(a.wind.y) +
+          ' · ' +
+          tr('离地') +
+          ' ' +
+          Math.round(a.agl) +
+          ' m',
+      )
+    }
+    const energy = glider ? a.vario.rate : a.vel.y
+    const x = this.small ? 14 : 30
+    const y = this.small ? (this.h < 480 ? 100 : 128) : 105
+    const g = this.g
+    g.save()
+    g.shadowColor = 'transparent'
+    if (this.small) {
+      this.rect(x, y, 147, 23, card, 4)
+      this.txt((glider ? 'TE ' : 'V/S ') + climbText(energy).split(' ')[0], x + 7, y + 12, 11, tint(energy), 'left')
+      this.txt('AIR ' + climbText(a.wind.y).split(' ')[0], x + 75, y + 12, 11, tint(a.wind.y), 'left')
+    } else {
+      const mid = x + 90
+      this.rect(x, y, 181, 68, '#08131bd6', 7)
+      this.txt(glider ? 'TE' : 'V/S', x + 10, y + 16, 12, white, 'left')
+      this.txt(climbText(energy), x + 170, y + 16, 16, tint(energy), 'right')
+      this.line(x + 10, y + 34, x + 171, y + 34, '#a1bcc844', 4)
+      const end = mid + clamp(energy / 5, -1, 1) * 80
+      this.line(mid, y + 34, end, y + 34, tint(energy), 4)
+      for (let j = -5; j <= 5; j++) {
+        const dx = mid + j * 16
+        this.line(dx, y + 30, dx, y + (j ? 38 : 40), j ? '#dfefff85' : white, 0.9)
+      }
+      this.txt(tr('气流') + ' ↑', x + 10, y + 52, 12, white, 'left', 'system-ui')
+      this.txt(climbText(a.wind.y), x + 170, y + 52, 13, tint(a.wind.y), 'right')
+    }
+    g.restore()
+  }
   private radar(s: HudFrame, heading: number) {
     const g = this.g,
       a = s.ship
@@ -452,6 +499,7 @@ export class Instruments {
     this.line(0, -r, 0, r, '#ffffff29', 1)
     g.save()
     g.rotate(-heading)
+    if (prefs.airflow && !this.site.stillAir && !s.net) this.flow.radar(g, this.site, a, r, scale)
     this.txt('N', 0, -r + 8, 10, white)
     g.translate(-a.pos.x * scale, -a.pos.z * scale)
     if (this.site.indoor) {
@@ -463,7 +511,10 @@ export class Instruments {
         2 * this.site.place.half * scale,
         2 * this.site.place.depth * scale,
       )
-    } else this.rect(-8 * scale, -155 * scale, scale * 16, scale * 310, '#c1d6e14d', 0)
+    } else {
+      const [width, length] = this.site.place.id === 'meadow' ? [22, 480] : [16, 310]
+      this.rect(-width * 0.5 * scale, -length * 0.5 * scale, scale * width, scale * length, '#c1d6e14d', 0)
+    }
     if (this.site.activeCourse) {
       const gates = this.site.gates,
         i = s.mission?.index ?? s.net?.me?.next
@@ -532,6 +583,11 @@ export class Instruments {
     g.shadowBlur = 3
     const attitudeNow = attitude(a.q)
     if (prefs.hud) {
+      if (!net && !this.site.indoor) {
+        const flow = prefs.airflow && !this.site.stillAir
+        if (flow) this.flow.plot(g, this.site, a, cam, w, h, prefs.camera !== 'pilot')
+        if ((flow || (a.f.kind === 'wing' && a.f.sailplane)) && s.mission?.mode === 'free') this.liftInstrument(a)
+      }
       this.compass(attitudeNow.heading / DEG)
       if (fpv) {
         const angles = attitude(cam.quaternion)

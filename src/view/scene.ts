@@ -1,3 +1,4 @@
+import { CloudLayer } from './clouds'
 import { atmosphere } from './atmosphere'
 import { SiteLight } from './irradiance'
 import { Occlusion } from './occlusion'
@@ -23,6 +24,7 @@ export class Stage extends T.Scene {
   readonly occlusion: Occlusion
   private pixelHeight = 1080
   readonly decor: Scenery
+  readonly clouds?: CloudLayer
   readonly sky?: ReturnType<typeof skyDome>
   readonly water?: ReturnType<typeof sea>
   readonly fill: SiteLight
@@ -101,9 +103,11 @@ export class Stage extends T.Scene {
         }
     } else {
       this.sky = skyDome(p, this.assets)
+      if (!p.night) this.clouds = new CloudLayer(site.air, this, this.assets, quality)
+      this.sky.convective.value = site.air.weather.thermals ? 1 : 0
       this.add(this.sky)
       if (hasGround(p)) {
-        this.terrain = new Terrain(site, quality, this.assets)
+        this.terrain = new Terrain(site, quality, this.assets, this.clouds?.shade?.map)
         this.add(this.terrain)
         if (quality !== 'low' && p.id !== 'canyon') this.add(grass(site, quality))
       }
@@ -188,7 +192,11 @@ export class Stage extends T.Scene {
       camera.reversedDepth,
     )
     this.terrain?.focus(p, this.frustum)
-    this.sky?.position.copy(p)
+    if (this.sky) {
+      this.sky.position.copy(p)
+      this.sky.convective.value = this.site.air.weather.thermals ? 1 : 0
+    }
+    this.clouds?.update(p, this.frustum, clock)
     if (this.water) this.water.clock.value += dt
     const center = this.sunGrid.center(p, this.sun.target.position)
     this.sun.position.copy(center).add(this.direction)
@@ -224,6 +232,7 @@ export class Stage extends T.Scene {
     this.terrain?.pins.shifts.dispose()
     this.fill.release()
     this.library.release()
+    this.clouds?.dispose()
     this.assets.dispose()
     disposeTree(this)
     this.clear()
@@ -231,6 +240,10 @@ export class Stage extends T.Scene {
 }
 
 const locations: Record<Locale['id'], [Vec, Vec]> = {
+  meadow: [
+    [-66, 45, 288],
+    [18, 21, 69],
+  ],
   field: [
     [44, 29, 129],
     [-29, 4, -38],

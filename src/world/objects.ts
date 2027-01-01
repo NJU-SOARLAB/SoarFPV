@@ -1,9 +1,12 @@
 import { bridgeZ } from './stays'
+import { populateMeadow } from './meadow'
 import type { Frame } from '../sim/fleet'
-import type { Vector3 } from 'three'
+import { addColliders } from './object-colliders'
+import type { Solid } from './collision'
 import { random } from '../sim/math'
 import { relief, type Locale } from './terrain'
 import { launchLead, nearLine, type Gate } from './course'
+export { Grid, type Solid } from './collision'
 
 export type ObjectKind =
   | 'crate'
@@ -56,7 +59,16 @@ export type Prop = {
   d: number
   seed: number
 }
-export type Solid = { x: number; y: number; z: number; w: number; h: number; d: number }
+export type AddProp = (
+  kind: ObjectKind,
+  x: number,
+  z: number,
+  w: number,
+  h: number,
+  d: number,
+  base?: number,
+  avoid?: boolean,
+) => void
 
 // Surveyed alternatives in the two open channels east of the airport.
 // Reserve the original usable berths first so a replacement cannot take
@@ -98,7 +110,7 @@ function islandBerths(
       const dz = Math.max(0, Math.abs(z - p.z) - d)
       if (dx * dx + dz * dz < 50 ** 2) return false
     }
-    // The entire 16 x 68 m collision box encloses the narrower waterline.
+    // The entire 16 x 68 m placement box encloses the narrower waterline.
     // Require four metres of water below the keel and a four-metre apron.
     for (let i = -w / 2 - 4; i <= w / 2 + 4; i += 2)
       for (let j = -d / 2 - 4; j <= d / 2 + 4; j += 2) if (height(x + i, z + j) > y - h / 2 - 4) return false
@@ -155,27 +167,13 @@ export function objects(place: Locale, height: (x: number, z: number) => number,
     }
     const obj = { kind, x, y: base + h / 2, z, w, h, d, seed: rng() }
     props.push(obj)
-    const extra: (s: Solid) => void = (s) => {
-      solids.push(s)
-    }
-    if (kind === 'tree' || kind === 'cactus') extra({ ...obj, w: w * 0.56, d: d * 0.56 })
-    else if (kind === 'turbine') {
-      extra({ ...obj, w: w * 0.085, d: d * 0.085 })
-      extra({ ...obj, y: base + h, w, h: w, d: 2, z: z - 2 })
-    } else if (kind === 'crane') {
-      extra({ ...obj, w: 3, d: 3 })
-      extra({ ...obj, y: base + h, w, h: 1.5, d: 2 })
-    } else if (kind === 'hangar') {
-      // Open towards the runway, with two solid ends and a roof.
-      for (const side of [-1, 1]) extra({ ...obj, d: 0.36, z: z + side * d * 0.5 })
-      extra({ ...obj, w: 0.36, x: x + Math.sign(x) * w * 0.5 })
-      extra({ ...obj, h: 1.1, y: base + h - 0.5 })
-    } else if (kind === 'gantry') {
-      for (const side of [-1, 1]) extra({ ...obj, w: 0.25, x: x + side * w * 0.5 })
-      extra({ ...obj, h: 0.32, y: base + h })
-    } else extra(obj)
+    addColliders(solids, obj, place, height)
   }
 
+  if (place.id === 'meadow') {
+    populateMeadow(add, height)
+    return { props, solids }
+  }
   if (place.indoor) {
     if (place.id === 'hangar') {
       add('forklift', 4.65, 16.8, 1.33, 2.19, 3.29, 0)
@@ -316,7 +314,7 @@ export function objects(place: Locale, height: (x: number, z: number) => number,
       }))
       for (const ship of islandBerths(ships, place, height, gates, frame, bridge)) {
         props.push(ship)
-        solids.push(ship)
+        addColliders(solids, ship, place, height)
       }
     }
   }
@@ -473,60 +471,4 @@ export function objects(place: Locale, height: (x: number, z: number) => number,
     }
   }
   return { props, solids }
-}
-
-// Broad phase buckets also cover long structures crossing several cells.
-export class Grid {
-  private buckets = new Map<number, Solid[]>()
-  constructor(
-    solids: Solid[],
-    readonly cell: number,
-  ) {
-    for (const o of solids) {
-      for (let x = Math.floor((o.x - o.w / 2) / cell); x <= Math.floor((o.x + o.w / 2) / cell); x++)
-        for (let z = Math.floor((o.z - o.d / 2) / cell); z <= Math.floor((o.z + o.d / 2) / cell); z++) {
-          const k = x * 65536 + z
-          const list = this.buckets.get(k)
-          if (list) list.push(o)
-          else this.buckets.set(k, [o])
-        }
-    }
-  }
-  test(a: Vector3, b: Vector3, r: number) {
-    for (
-      let x = Math.floor((Math.min(a.x, b.x) - r) / this.cell);
-      x <= Math.floor((Math.max(a.x, b.x) + r) / this.cell);
-      x++
-    ) {
-      for (
-        let z = Math.floor((Math.min(a.z, b.z) - r) / this.cell);
-        z <= Math.floor((Math.max(a.z, b.z) + r) / this.cell);
-        z++
-      ) {
-        const list = this.buckets.get(x * 65536 + z)
-        if (list) for (const o of list) if (intersects(o, a, b, r)) return true
-      }
-    }
-    return false
-  }
-}
-
-function intersects(o: Solid, a: Vector3, b: Vector3, r: number) {
-  let near = 0,
-    far = 1
-  for (const dim of ['x', 'y', 'z'] as const) {
-    const extent = (dim === 'x' ? o.w : dim === 'y' ? o.h : o.d) * 0.5 + r
-    const offset = o[dim] - a[dim],
-      delta = b[dim] - a[dim]
-    if (Math.abs(delta) < 1e-8) {
-      if (Math.abs(offset) > extent) return false
-      continue
-    }
-    const u = (offset - extent) / delta,
-      v = (offset + extent) / delta
-    near = Math.max(near, Math.min(u, v))
-    far = Math.min(far, Math.max(u, v))
-    if (near > far) return false
-  }
-  return true
 }

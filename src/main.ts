@@ -1,3 +1,5 @@
+import { forecasts } from './world/weather'
+import type { WeatherPanel, WindSetup } from './ui/weather'
 import {
   detectHeadset,
   headsetPanel,
@@ -29,7 +31,6 @@ import type { Game, Menu } from './view/game'
 import type { Studio } from './view/studio'
 import { loadTerrain } from './world/load'
 import { placeById, places, type Locale } from './world/terrain'
-import { Site } from './world/site'
 
 setLanguage(language, false)
 const app = $('#app')
@@ -54,13 +55,20 @@ let score: Music | undefined
 let modal = '',
   lastRound = -1,
   roomKey = ''
+let weatherPanel: WeatherPanel | undefined
+let weatherSource = ''
 let performanceData: ReturnType<typeof performanceReport>
 let preferredDevice = saved<Device>('device', input.device)
 let preferredPad = saved<string>('preferredPad', '')
 if (preferredDevice !== 'gamepad') input.device = preferredDevice
 if (!supported(f, p.indoor)) p = places[0]
 
+function clearWeather() {
+  weatherPanel?.dispose()
+  weatherPanel = undefined
+}
 function modalBox(kind: string, name: string, body: string, close = true) {
+  clearWeather()
   performanceData = undefined
   controlsPanel = undefined
   modal = kind
@@ -71,6 +79,7 @@ function modalBox(kind: string, name: string, body: string, close = true) {
   syncScore()
 }
 function dismiss() {
+  clearWeather()
   performanceData = undefined
   modal = ''
   controlsPanel = undefined
@@ -84,6 +93,10 @@ function missingRadio() {
   return true
 }
 function closeModal() {
+  if (modal === 'weather' && weatherSource === 'settings') {
+    openSettings()
+    return
+  }
   if (modal === 'room' || modal === 'loading') return
   if (['result', 'crash', 'timeout'].includes(modal)) {
     action('retry')
@@ -248,11 +261,62 @@ function navigate(dest: Page) {
   render()
   app.scrollTop = 0
 }
+async function openWeather(requested?: Locale, draft?: WindSetup) {
+  if (game?.net || page === 'online') return
+  const loc = game?.site.place ?? requested ?? p
+  if (loc.indoor && game) return
+  if (modal !== 'weather') weatherSource = modal
+  modalBox('weather', tr('风场与滑翔'), `<p>${tr('读取地形高程')}</p>`)
+  const host = $('.dialog-content', dialog)
+  try {
+    const { WeatherPanel } = await import('./ui/weather')
+    if (modal !== 'weather' || !host.isConnected) return
+    const selected = loc.indoor ? placeById('meadow')! : loc
+    weatherPanel = new WeatherPanel(
+      host,
+      selected,
+      game?.site.frame ?? f,
+      game?.ship.time ?? 0,
+      game?.ship.pos.clone(),
+      input.hint('airflow'),
+      (data, glide) => {
+        Object.assign(prefs, data)
+        if (data.airflow) prefs.hud = true
+        if (glide && !game) {
+          prefs.mode = 'free'
+          prefs.air = true
+          prefs.assist = true
+          prefs.horizon = false
+          p = placeById('meadow')!
+          changePlane(frameById('cirrus')!)
+          dismiss()
+          render()
+          notify(tr('已配置卷云、子午线飞行营地和空中起飞。进入飞行后收油滑翔。'), 5)
+          return
+        }
+        if (!game && p !== selected) changeMap(selected)
+        game?.site.air.configure(data)
+        game?.ship.vario.reset()
+        savePrefs()
+        if (weatherSource === 'settings') openSettings()
+        else if (game) game.pause('pause')
+        else {
+          dismiss()
+          render()
+        }
+      },
+      (map, values) => void openWeather(map, values),
+      draft,
+    )
+  } catch {
+    if (modal === 'weather' && host.isConnected) host.textContent = tr('载入失败')
+  }
+}
 function openSettings() {
   modalBox(
     'settings',
     tr('飞行设置'),
-    settings(game?.site.frame ?? f, game?.site.place ?? p, !!game) +
+    settings(game?.site.frame ?? f, game?.site.place ?? p, !!game, !!game?.net || page === 'online') +
       `<button class="primary wide" data-do="apply">${tr('完成')}</button>`,
   )
 }
@@ -327,6 +391,7 @@ function showMenu(menu: Menu) {
       !failed && !result
         ? `<button data-do="resume" class="primary wide">${icon('play', 18)} ${tr('继续飞行')}</button>
     <div class="menu-line"><button data-do="controls" class="secondary">${icon('gamepad', 17)} ${tr('控制器')}</button><button data-do="options" class="secondary">${icon('settings', 17)} ${tr('飞行设置')}</button></div>
+    ${g.net || g.site.indoor ? '' : `<button data-do="weather" class="secondary">${icon('wind', 18)} ${tr('风场与滑翔')} <kbd>${esc(g.controls.hint('airflow'))}</kbd></button>`}
     <button data-do="vr" class="secondary xr-only">${icon('vr', 18)} ${tr('VR 飞行')}</button>
     <button data-do="help" class="secondary">${icon('help', 18)} ${tr('操作指南')}</button>`
         : ''
@@ -475,7 +540,13 @@ async function start(action: 'go' | 'create' | 'join', testFlight = false, heads
       false,
     )
     progress(tr('连接 WebGPU 设备'))
-    const [{ requestGpu }, { Game }] = await Promise.all([import('./view/gpu'), import('./view/game')])
+    // Keep the baked obstacle geometry out of the lobby. The weather
+    // preview and the flight share this module once either needs a site.
+    const [{ requestGpu }, { Game }, { Site }] = await Promise.all([
+      import('./view/gpu'),
+      import('./view/game'),
+      import('./world/site'),
+    ])
     if (id !== epoch) return
     device = await requestGpu()
     if (id !== epoch) return
@@ -498,8 +569,7 @@ async function start(action: 'go' | 'create' | 'join', testFlight = false, heads
     await loadTerrain(loc)
     if (id !== epoch) return
     const site = new Site(loc, multi ? frame : configuredFrame(frame))
-    site.windSpeed = multi ? 0 : prefs.wind
-    site.windDirection = prefs.windDirection
+    if (!multi) site.air.configure(prefs)
     const g = (game = new Game(device, site, input, testFlight ? 'free' : prefs.mode, multi ? net : undefined, ctx))
     device = undefined
     g.onMenu = showMenu
@@ -624,6 +694,10 @@ function action(key: string) {
   if (key === 'help') {
     if (game) game.pause('help')
     else modalBox('help', tr('操作指南'), manual(input))
+    return
+  }
+  if (key === 'weather') {
+    void openWeather()
     return
   }
   if (key === 'options') {
@@ -847,7 +921,8 @@ function loseFocus() {
 }
 function refreshLanguage() {
   game?.translate()
-  if (modal === 'settings') openSettings()
+  if (modal === 'weather') void openWeather()
+  else if (modal === 'settings') openSettings()
   else if (modal === 'help') modalBox('help', tr('操作指南'), manual(input))
   else if (modal === 'room' && net.state) {
     roomKey = ''
@@ -910,6 +985,16 @@ function poll(t: number) {
 }
 void detectHeadset()
 render()
+// A shared practice link opens a preview. Closing it leaves all saved
+// aircraft, input and weather choices untouched.
+function weatherLink() {
+  if (game || modal || pending || lab || page !== 'home') return
+  const preset =
+    location.hash === '#soaring' ? forecasts.cumulus : location.hash === '#ridge' ? forecasts.ridge : undefined
+  if (preset) void openWeather(placeById('meadow')!, { ...preset, airflow: true, vario: prefs.vario })
+}
+window.addEventListener('hashchange', weatherLink)
+weatherLink()
 const policy = (navigator as Navigator & { getAutoplayPolicy?: (kind: string) => string }).getAutoplayPolicy?.(
   'audiocontext',
 )

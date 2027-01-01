@@ -28,7 +28,9 @@ export class Observer extends T.PerspectiveCamera {
     canvas: HTMLCanvasElement,
   ) {
     super(65, 1, 0.024, 8000)
-    this.groundStation = site.indoor ? new T.Vector3(-2, 1.64, site.place.depth - 2) : new T.Vector3(-9, 1.66, 62)
+    this.groundStation = site.indoor
+      ? new T.Vector3(-2, 1.64, site.place.depth - 2)
+      : new T.Vector3(site.place.id === 'meadow' ? -17 : -9, 1.66, 62)
     canvas.onpointerdown = (e) => {
       if (this.previous !== 'chase') return
       canvas.setPointerCapture(e.pointerId)
@@ -75,6 +77,7 @@ export class Observer extends T.PerspectiveCamera {
         const mount = omniRig.mounts[sensor]
         this.offset.set(mount.right, mount.up, mount.back).multiplyScalar(0.001)
       } else if (f.kind === 'wing' && f.tiltrotor) this.offset.set(0, 0.006, -0.233)
+      else if (f.kind === 'wing' && f.sailplane) this.offset.set(0, 0.102, -0.164)
       else if (f.kind === 'wing')
         this.offset.set(
           0,

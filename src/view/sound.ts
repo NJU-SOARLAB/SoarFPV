@@ -1,3 +1,4 @@
+import { varioCue } from '../sim/telemetry'
 import { isTiltrotor, type Frame } from '../sim/fleet'
 import { clamp } from '../sim/math'
 import type { Phase } from '../sim/flight'
@@ -46,6 +47,7 @@ export type SonicState = {
   radialSpeed?: number
   groundSpeed?: number
   touchdown?: number
+  vario?: number
   onGround?: boolean
   collective?: number
   flap?: number
@@ -79,6 +81,7 @@ export class EngineSound {
   private engine: StereoPannerNode
   private lastPhase: Phase = 'off'
   private warning = 0
+  private nextVario = 0
   private alive = true
   constructor(
     private ctx: AudioContext,
@@ -247,6 +250,21 @@ export class EngineSound {
   update(s: SonicState) {
     const { ctx, f } = this
     const t = ctx.currentTime
+    if (
+      s.vario !== undefined &&
+      t >= this.nextVario &&
+      f.kind === 'wing' &&
+      f.sailplane &&
+      !s.onGround &&
+      s.rotor < 0.07 &&
+      s.phase !== 'crashed'
+    ) {
+      const cue = varioCue(s.vario)
+      if (cue) {
+        this.chirp(cue.frequency, cue.frequency, cue.duration, 0.149)
+        this.nextVario = t + cue.period
+      }
+    }
     if (this.lastPhase !== s.phase) {
       if (s.phase === 'check') {
         this.chirp(1840, 1780, 0.1, 0.21)

@@ -1,3 +1,5 @@
+import { Variometer } from './telemetry'
+import { wingTrim } from './wing-model'
 import { coolJet, primeJet, startJet, JET_IDLE } from './turbojet'
 import { Euler, Quaternion, Vector3 } from 'three'
 import { attitude, Dynamics, G, SEA_LEVEL } from './aero'
@@ -7,10 +9,16 @@ import { clamp, DEG, track } from './math'
 
 export const STEP = 1 / 120
 export type Phase = 'off' | 'check' | 'ready' | 'start' | 'live' | 'hold' | 'cut' | 'crashed'
+export type SweepPose = {
+  previousQ: Quaternion
+  q: Quaternion
+  dyn: Pick<Dynamics, 'rotor' | 'gear' | 'nacelle'>
+}
 export interface Airspace {
   height(x: number, z: number): number
   windAt(pos: Vector3, time: number, out: Vector3): void
-  collision(a: Vector3, b: Vector3, r: number): string | null
+  readonly stillAir?: boolean
+  collision(a: Vector3, b: Vector3, r: number, pose?: SweepPose): string | null
   water?: number
   elevation: number
   indoor: boolean
@@ -26,12 +34,16 @@ export class Flight implements Ship {
   readonly pos = new Vector3()
   readonly vel = new Vector3()
   readonly q = new Quaternion()
+  readonly previousQ = new Quaternion()
   readonly dyn: Dynamics
+  readonly vario = new Variometer()
   readonly wind = new Vector3()
   private readonly old = new Vector3()
   private readonly inv = new Quaternion()
   private readonly force = new Vector3()
   private readonly right = new Vector3()
+  private readonly station = new Vector3()
+  private readonly leftWind = new Vector3()
   phase: Phase = 'off'
   fault = ''
   time = 0
@@ -62,11 +74,12 @@ export class Flight implements Ship {
     this.spawnElevation = surfaceHeight(this.world, x, z)
     this.pos.set(x, this.spawnElevation + this.f.clearance, z)
     this.old.copy(this.pos)
+    this.vario.reset()
     this.q.copy(level(heading))
     return this
   }
 
-  launch(height: number, speed: number) {
+  launch(height: number, speed: number, glide = false) {
     const d = this.dyn,
       f = this.f
     this.enter('live')
@@ -76,6 +89,10 @@ export class Flight implements Ship {
     this.gearTarget = d.gear = retractable(f) ? 0 : 1
     this.agl = height - surfaceHeight(this.world, this.pos.x, this.pos.z) - this.clearance
     this.vel.set(0, 0, -speed).applyQuaternion(this.q)
+    // Wing launches specify an airspeed. A tailwind must not turn a
+    // trimmed airborne start into an immediate stall.
+    this.world.windAt(this.pos, this.time, this.wind)
+    if (f.kind === 'wing') this.vel.add(this.wind)
     const density = Math.exp(-Math.max(0, this.world.elevation + height) / 9000)
     if (f.kind === 'quad') {
       d.rotor = Math.sqrt((f.mass * G) / (f.thrust * density))
@@ -84,13 +101,25 @@ export class Flight implements Ship {
       d.rotor = 1
       d.collective = (f.mass * G) / (f.thrust * density)
     } else {
-      const angle = ((2 * f.mass * G) / (density * SEA_LEVEL * f.area * speed ** 2) - f.cl0) / f.slope
+      const trim = f.sailplane ? wingTrim(f, speed, { rho: density * SEA_LEVEL }) : undefined
+      const angle = trim?.valid
+        ? trim.alpha
+        : ((2 * f.mass * G) / (density * SEA_LEVEL * f.area * Math.max(0.1, speed) ** 2) - f.cl0) / f.slope
+      // At release, start on the power-off glide path. The air-relative
+      // flight path is lower than the fuselage by the trimmed incidence.
+      if (trim?.valid) {
+        d.surfaces.x = trim.elevator
+        if (glide) {
+          this.q.multiply(level(0, -Math.atan2(trim.drag, trim.lift)))
+          this.vel.set(0, 0, -speed).applyQuaternion(this.q).add(this.wind)
+        }
+      }
       this.q.multiply(level(0, angle))
       if (f.engine === 'jet') {
         d.rho = SEA_LEVEL * density
-        d.bodyAir.copy(this.vel).applyQuaternion(this.inv.copy(this.q).invert())
+        d.bodyAir.copy(this.vel).sub(this.wind).applyQuaternion(this.inv.copy(this.q).invert())
         primeJet(d, f, 0.53)
-      } else d.rotor = 0.59
+      } else d.rotor = glide && f.sailplane ? 0 : 0.59
       if (f.tiltrotor) {
         d.cruise = true
         d.nacelle = 1
@@ -332,6 +361,7 @@ export class Flight implements Ship {
     // The one-way clutch isolates a stopped motor. Keep the head's
     // angular momentum through touchdown, including the final coast.
     const coasting = f.kind === 'heli' && d.rotor > 0.002 && this.phase !== 'start'
+    world.windAt(this.pos, this.time, this.wind)
     if (d.onGround && this.phase !== 'live' && !coasting && this.vel.lengthSq() < 0.0001) {
       if (this.phase !== 'start') {
         if (f.kind === 'wing' && f.engine === 'jet') coolJet(d, f, dt)
@@ -353,10 +383,25 @@ export class Flight implements Ship {
     }
     d.clearance = this.agl + this.clearance
     d.rho = SEA_LEVEL * Math.exp(-Math.max(0, world.elevation + this.pos.y) / 9000)
-    world.windAt(this.pos, this.time, this.wind)
     d.bodyAir.copy(this.vel).sub(this.wind).applyQuaternion(this.inv.copy(this.q).invert())
-    if (f.kind === 'wing') d.flap = track(d.flap, s.flaps ? 1 : 0, dt, 0.54)
+    if (f.kind === 'wing') {
+      if (f.sailplane) {
+        if (d.onGround) this.vario.reset()
+        else this.vario.sample(this.pos.y, d.bodyAir.lengthSq(), dt)
+      }
+      d.flap = track(d.flap, s.flaps ? 1 : 0, dt, 0.54)
+      if (world.stillAir) d.wingWind.setScalar(0)
+      else {
+        // The centre sample already sets the relative velocity. Pass only
+        // the differential at the two 70%-semispan stations to the solver.
+        this.right.set(0.35 * f.span, 0, 0).applyQuaternion(this.q)
+        world.windAt(this.station.copy(this.pos).sub(this.right), this.time, this.leftWind)
+        world.windAt(this.station.copy(this.pos).add(this.right), this.time, d.wingWind)
+        d.wingWind.sub(this.leftWind).applyQuaternion(this.inv)
+      }
+    }
     d.update(s, dt)
+    this.previousQ.copy(this.q)
     d.rotate(this.q, dt)
     this.force.copy(d.force).applyQuaternion(this.q)
     this.vel.addScaledVector(this.force, dt / d.mass)
@@ -365,9 +410,10 @@ export class Flight implements Ship {
     this.pos.addScaledVector(this.vel, dt)
     this.distance += this.vel.length() * dt
     const radius = f.kind === 'quad' ? f.span * 0.68 : f.span * 0.42
-    const hit = world.collision(this.old, this.pos, radius)
+    const hit = world.collision(this.old, this.pos, radius, this)
     if (hit) {
       this.pos.copy(this.old)
+      this.q.copy(this.previousQ)
       return this.crash(hit)
     }
     this.agl = this.pos.y - surfaceHeight(world, this.pos.x, this.pos.z) - this.clearance

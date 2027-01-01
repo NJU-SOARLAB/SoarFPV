@@ -5,14 +5,21 @@ import type { Site } from '../world/site'
 
 export type Patch = { x: number; z: number; size: number }
 
-export function quadtree(p: T.Vector3, visibility: number, visit: (x: number, z: number, size: number) => void) {
+export function quadtree(
+  p: T.Vector3,
+  visibility: number,
+  visit: (x: number, z: number, size: number) => void,
+  extended = false,
+) {
   const far = visibility * visibility * 1.19
   function split(x: number, z: number, size: number) {
     const dx = Math.max(0, Math.abs(p.x - x - size * 0.5) - size * 0.5)
     const dz = Math.max(0, Math.abs(p.z - z - size * 0.5) - size * 0.5)
     const distance = dx * dx + dz * dz
     if (distance > far) return
-    const apron = x <= 26 && x + size >= -26 && z <= 169 && z + size >= -169
+    const apron = extended
+      ? x <= 86 && x + size >= -11 && z < 240 && z + size > -240
+      : x <= 26 && x + size >= -26 && z <= 169 && z + size >= -169
     if (size > 40 && (distance < size * size * 0.86 || (apron && size > 80))) {
       const h = size * 0.5
       split(x, z, h)
@@ -21,7 +28,9 @@ export function quadtree(p: T.Vector3, visibility: number, visit: (x: number, z:
       split(x + h, z + h, h)
     } else visit(x, z, size)
   }
-  split(-2560, -2560, 5120)
+  // Keep a complete visibility radius outside the 8.192 km soaring box.
+  const half = extended ? 10240 : 2560
+  split(-half, -half, 2 * half)
 }
 
 type Resident = Patch & { slot: number; bounds: T.Box3 }
@@ -172,7 +181,8 @@ export class TilePool extends T.Mesh<T.InstancedBufferGeometry, T.MeshLambertNod
     this.geometry.addEventListener('dispose', () => this.data.dispose())
   }
   request(x: number, z: number, size: number) {
-    const key = ((x + 2560) * 8192 + (z + 2560)) * 8 + Math.log2(size / 40)
+    // Origins occupy a 512 × 512 grid of 40 m leaves at maximum extent.
+    const key = ((x / 40 + 256) * 512 + (z / 40 + 256)) * 16 + Math.log2(size / 40)
     this.next.add(key)
     if (!this.used.has(key)) this.visits.push({ x, z, size, key })
   }

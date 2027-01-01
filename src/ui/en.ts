@@ -1,4 +1,27 @@
 export const english: Readonly<Record<string, string>> = {
+  风场: 'Weather',
+  '从大厅打开风场，选择“积云热气流”或“山脊滑翔”，点“配置滑翔练习”。收油滑翔，橙色表示上升，蓝色表示下沉。':
+    'Open Weather in the lobby. Select Cumulus or Ridge lift, then Set up soaring. Glide at zero throttle. Orange marks lift, blue marks sink.',
+  '切换气流箭头和升沉地图。TE 显示总能量升降率，气流显示空气的垂直速度。上升提示音越快，净爬升越强。':
+    'Toggle airflow arrows and the lift map. TE measures total energy change. Flow measures vertical air speed. Faster beeps signal a stronger climb.',
+  气流: 'Flow',
+  总能量: 'Energy',
+  风场与滑翔: 'Wind & soaring',
+  热气流: 'Thermals',
+  湍流: 'Turbulence',
+  '显示 / 隐藏气流': 'Show / hide airflow',
+  '已显示气流，暖色上升、蓝色下沉': 'Airflow on. Warm colours rise, blue sinks.',
+  已隐藏气流: 'Airflow hidden',
+  联机使用统一静风: 'Online flights use shared calm conditions.',
+  '已配置卷云、子午线飞行营地和空中起飞。进入飞行后收油滑翔。':
+    'Cirrus at Meridian Airpark, airborne start. Launch with throttle down to soar.',
+  子午线飞行营地: 'Meridian Airpark',
+  '从开阔长跑道起飞，在农田上空寻找热气流，沿东侧山脊滑翔。':
+    'Take off from the open runway, work thermals above the fields and soar along the eastern ridge.',
+  卷云: 'Cirrus',
+  电动热气流滑翔机: 'Electric thermal sailplane',
+  '2.6 米上反翼、折叠桨与 T 形尾翼。收油后用升降表找热气流，沿迎风坡滑翔。':
+    'A 2.6 m polyhedral wing, folding prop and T-tail. Cut power and use the variometer to work thermals and windward slopes.',
   读取近景材质: 'Loading nearby surfaces',
   '面朝前方进入，按 N 可重新居中。': 'Look forward when entering. Press N to recenter.',
   每眼: 'per eye',

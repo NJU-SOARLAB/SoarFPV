@@ -272,9 +272,17 @@ export class Scenery extends T.Group {
     }
     if (kind === 'hangar') {
       const side = Math.sign(x)
-      const bay = 3 + Math.round(z / 35) + (side > 0 ? 3 : 0)
+      const bay = 3 + Math.round(z / 35) + (side > 0 && p.id !== 'meadow' ? 3 : 0)
       const plateZ = z + side * 8.77
-      this.signs.put(31 + bay, x - side * w * 0.5, 4.28, plateZ, 2.71, 0.73, (-side * Math.PI) / 2)
+      this.signs.put(
+        (p.id === 'meadow' ? 32 : 31) + bay,
+        x - side * w * 0.5,
+        4.28,
+        plateZ,
+        2.71,
+        0.73,
+        (-side * Math.PI) / 2,
+      )
       block('#182532', x - side * (w * 0.5 - 0.067), 4.28, plateZ, 0.103, 0.79, 2.79)
       for (const mount of [-1, 1])
         block('#374356', x - side * (w * 0.5 - 0.089), 4.96, plateZ + mount * 1.06, 0.072, 0.78, 0.067)

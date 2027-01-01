@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { sailplane, foldAngle } from './sailplane'
 import { materials, type Spin } from './parts'
 import { tiltWing, airplane, type Wheel, type Surface } from './wing'
 import { helicopter } from './heli'
@@ -26,6 +27,7 @@ export class Aircraft extends T.Group {
       const m = materials(color)
       if (frame.kind === 'heli') helicopter(frame, this, m, this.spins)
       else if (frame.tiltrotor) tiltWing(frame, this, m, this.spins, this.surfaces, this.nacelles)
+      else if (frame.sailplane) sailplane(frame, this, m, this.spins, this.surfaces, this.wheels)
       else airplane(frame, this, m, this.spins, this.surfaces, this.wheels)
       this.ready = Promise.resolve()
     }
@@ -70,6 +72,7 @@ export class Aircraft extends T.Group {
     this.spins.forEach((spin, i) => {
       const rate = (motors?.[i] ?? rpm) * this.frame.maxRPM * spin.ratio
       spin.hub.rotation.y = (spin.hub.rotation.y + ((spin.sign * rate * Math.PI) / 30) * dt) % (Math.PI * 2)
+      if (spin.folding) for (const pivot of spin.folding) pivot.rotation.z = foldAngle(rate)
       const blurred = rate > (this.frame.kind === 'heli' ? 670 : 1600)
       spin.blades.visible = !blurred
       spin.disc.visible = blurred
