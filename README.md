@@ -30,7 +30,7 @@ Chinese browser locales start in Simplified Chinese and others in English. You c
 
 ### Run locally
 
-For a ready-to-run copy, download **SoarFPV-Offline.zip** from the [preview release](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.2). Extract it, open the SoarFPV folder and run `node play.mjs`. Open [the local lobby](http://127.0.0.1:8787/soarfpv/). The archive includes source, client assets and the local server. The release includes the editable Blender hangar and a standalone comparison viewer. The [first preview](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.1) also archives a 42-second bilingual flight tour, audio examples and benchmark data.
+For a ready-to-run copy, download **SoarFPV-Offline.zip** from the [preview release](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.3). Extract it, open the SoarFPV folder and run `node play.mjs`. Open [the local lobby](http://127.0.0.1:8787/soarfpv/). The archive includes source, client assets and the local server. [Preview 2](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.2) includes the editable Blender hangar and a standalone comparison viewer. The [first preview](https://github.com/NJU-SOARLAB/SoarFPV/releases/tag/v0.1.0-preview.1) also archives a 42-second bilingual flight tour, audio examples and benchmark data.
 
 Both the archive and the development checkout require Node.js 22.14 or newer. Node.js 24 is recommended. No asset-service keys are required. To work on the source directly, run the following commands.
 
@@ -110,6 +110,8 @@ Pair Bluetooth devices with the operating system or connect a USB controller. A 
 2. Choose **Detect axes**. Raise throttle, yaw right, pull pitch back and roll right in turn. Hold each movement briefly and return to the starting position when prompted. For manual mapping, choose the axes and polarity and click **Capture center**.
 3. Sweep both sticks to their limits, finish calibration and check the live values. Assign buttons, then save the profile. Cancelling detection leaves the original mapping intact.
 4. Arm at idle. For a full cold start press **B**, wait for self-test and arm with **E**. Keep the throttle low throughout that sequence. Disconnecting pauses solo flight and neutralizes online inputs. Another identical radio on a different port cannot take over mid-flight. Select your device again if its index changes on reconnection.
+
+Check the **Throttle / collective** bar after the sweep. It should be empty at idle (0%), half full at mid-stick (50%) and full at the top (100%). Yaw, pitch and roll show 0% at the centre. Opening **Buttons & AUX** after a full sweep keeps the detected axes. Save the profile to keep them on the next visit.
 
 Radio calibration starts with zero deadband and zero expo. With a non-centering throttle the input stage uses only endpoints, centers and axis reversal. Spring gamepads can opt into trim. Per-aircraft curves are separate.
 

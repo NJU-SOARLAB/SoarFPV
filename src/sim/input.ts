@@ -88,8 +88,8 @@ export function loadProfile(gp: Gamepad): Mapping {
 export function storeProfile(gp: Gamepad, m: Mapping) {
   return !validate(m, gp.axes.length, gp.buttons.length) && save('pad.' + deviceKey(gp), m)
 }
-export function validate(m: Mapping, count: number, buttons = Infinity) {
-  if (!validArm(m, buttons)) return '请重新记录两段开关'
+const minimumTravel = 0.5
+export function validateChannels(m: Mapping, count: number) {
   const channels = axes.map((k) => m.channels[k])
   if (new Set(channels.map((c) => c.axis)).size !== 4) return '四个通道需要分配不同的轴'
   for (const key of axes) {
@@ -100,10 +100,16 @@ export function validate(m: Mapping, count: number, buttons = Infinity) {
       ![c.low, c.high, c.center].every((v) => Number.isFinite(v) && Math.abs(v) <= 1)
     )
       return '请检查通道标定值'
-    if (!(c.high - c.low > 0.5 && c.center - c.low > 0.12 && c.high - c.center > 0.12))
+    if (!(c.high - c.low > minimumTravel && c.center - c.low > 0.12 && c.high - c.center > 0.12))
       return axisLabel[key] + ' 行程不足，请重新采样'
   }
-  const taken = new Set(channels.map((c) => c.axis))
+  return ''
+}
+export function validate(m: Mapping, count: number, buttons = Infinity) {
+  if (!validArm(m, buttons)) return '请重新记录两段开关'
+  const error = validateChannels(m, count)
+  if (error) return error
+  const taken = new Set(axes.map((k) => m.channels[k].axis))
   const used = new Set<number>()
   for (const key of commands) {
     const aux = m.aux[key],
@@ -165,11 +171,27 @@ export class Calibration {
       r.high = Math.max(r.high, values[i])
     })
   }
-  apply(m: Mapping) {
+  apply(m: Mapping, mode: 'finish' | 'preview' = 'finish') {
     for (const key of axes) {
       const c = m.channels[key]
-      Object.assign(c, this.ranges[c.axis])
-      if (key === 'throttle' && !m.spring) c.center = 0.5 * (c.low + c.high)
+      const range = this.ranges[c.axis]
+      if (key !== 'throttle' || m.spring) {
+        Object.assign(c, range)
+        continue
+      }
+      let { low, high } = range
+      // A non-centering throttle starts at idle. Until it moves, both
+      // observed ends coincide. A midpoint there would display 50%.
+      // Borrow the opposite end only for the unsaved preview. Finishing
+      // still requires real travel in the current calibration session.
+      if (mode === 'preview' && high - low <= minimumTravel) {
+        if (c.reverse) low = c.low
+        else high = c.high
+        if (high - low <= minimumTravel) continue
+      }
+      c.low = low
+      c.high = high
+      c.center = (low + high) * 0.5
     }
   }
 }

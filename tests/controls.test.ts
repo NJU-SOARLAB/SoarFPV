@@ -124,3 +124,52 @@ test('raw transmitter preserves even tiny motion and ignores legacy gamepad resp
   assert.equal(p.pitch, 0.55)
   assert.equal(p.throttle, 0.67)
 })
+
+test('idle preview borrows only the far end and never validates a stationary radio', () => {
+  for (const [idle, high] of [
+    [-0.97, 0.83],
+    [0.88, -0.7],
+    [0, 1],
+    [0, -1],
+  ]) {
+    const m = defaultMap(0)
+    m.spring = false
+    m.channels.throttle.reverse = idle > high
+    const rest = [0, idle, 0, 0]
+    const travel = new Calibration(rest)
+    const check = (raw: number, expected: number) => {
+      const gp = { axes: [0, raw, 0, 0] }
+      travel.sample(gp.axes)
+      const preview = structuredClone(m)
+      travel.apply(preview, 'preview')
+      assert.ok(Math.abs(readSticks(gp, preview).throttle - expected) < 1e-8)
+    }
+    check(idle, 0)
+    check(idle + Math.sign(high - idle) * 0.002, 0.002 / (1 + Math.abs(idle)))
+    const unfinished = structuredClone(m)
+    travel.apply(unfinished)
+    assert.match(validate(unfinished, 4), /油门.*行程/)
+    check(high, 1)
+    check((high + idle) / 2, 0.5)
+    check(idle, 0)
+    travel.apply(m)
+    assert.equal(m.channels.throttle.low, Math.min(idle, high))
+    assert.equal(m.channels.throttle.high, Math.max(idle, high))
+    assert.equal(readSticks({ axes: rest }, m).throttle, 0)
+  }
+})
+
+test('a spring throttle retains its measured midpoint during calibration', () => {
+  const m = defaultMap(0)
+  const gp = { axes: [0, 0.054, 0, 0] }
+  const c = new Calibration(gp.axes)
+  for (const mode of ['preview', 'finish'] as const) {
+    c.apply(m, mode)
+    assert.equal(readSticks(gp, m).throttle, 0.5)
+    c.sample([1, -0.69, 1, 1])
+    c.sample([-1, 0.94, -1, -1])
+  }
+  assert.equal(validate(m, 4), '')
+  assert.equal(readSticks({ axes: [0, 0.94, 0, 0] }, m).throttle, 0)
+  assert.equal(readSticks({ axes: [0, -0.69, 0, 0] }, m).throttle, 1)
+})

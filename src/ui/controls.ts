@@ -20,6 +20,7 @@ import {
   readSticks,
   storeProfile,
   validate,
+  validateChannels,
   type Device,
   type Inputs,
   type Mapping,
@@ -53,6 +54,31 @@ export class ControlsPanel {
     if (this.beforeGuide) this.mapping = this.beforeGuide
     this.beforeGuide = this.guide = this.sampling = undefined
   }
+  private activePad() {
+    const selected = this.gp
+    return selected && pads().find((g) => g.index === selected.index && deviceKey(g) === deviceKey(selected))
+  }
+  private finishSampling() {
+    if (!this.sampling) return true
+    const gp = this.activePad()
+    if (!gp) {
+      notify(tr('连接设备并按一下手柄按键'))
+      return false
+    }
+    const draft = structuredClone(this.mapping)
+    this.sampling.sample(gp.axes)
+    this.sampling.apply(draft)
+    // An old AUX assignment may now be a stick. Let the pilot rebind
+    // it on the switch tab, but still validate the entire profile on save.
+    const error = validateChannels(draft, gp.axes.length)
+    if (error) {
+      notify(tr(error))
+      return false
+    }
+    this.mapping = draft
+    this.beforeGuide = this.sampling = undefined
+    return true
+  }
   private list = ''
   private last = 0
   constructor(
@@ -80,7 +106,10 @@ export class ControlsPanel {
         return
       }
       if (data.panel) {
-        this.cancelSampling()
+        // Going straight from the guided sweep to Buttons & AUX used to
+        // restore the old axes, which could put throttle back on pitch.
+        if (this.sampling && (data.panel === 'input' || !this.finishSampling())) return
+        this.armSwitch.cancel()
         this.listen = this.keyCapture = undefined
         this.section = data.panel as typeof this.section
         this.draw()
@@ -100,7 +129,7 @@ export class ControlsPanel {
       }
       if (data.armMap && this.gp) {
         this.listen = undefined
-        const sample = pads().find((g) => g.index === this.gp!.index && deviceKey(g) === deviceKey(this.gp!))
+        const sample = this.activePad()
         if (!sample) {
           this.armSwitch.cancel()
           this.redrawInPlace()
@@ -122,12 +151,12 @@ export class ControlsPanel {
       }
       const val = target.dataset.val
       if (val) {
+        if (this.sampling && val === this.device) return
         this.listen = this.keyCapture = undefined
         this.device = val as Device
         if (this.section !== 'tune') this.section = 'input'
         this.cancelSampling()
-        const active = pads().find((g) => g.index === this.gp?.index && deviceKey(g) === deviceKey(this.gp))
-        if (!active) {
+        if (!this.activePad()) {
           this.gp = pads()[0]
           this.mapping = this.gp ? loadProfile(this.gp) : defaultMap()
         }
@@ -135,8 +164,10 @@ export class ControlsPanel {
         return
       }
       if (target.dataset.pad === 'identify' && this.gp) {
+        const gp = this.activePad()
+        if (!gp) return
         this.cancelSampling()
-        this.guide = new AxisGuide(this.gp.axes, this.mapping)
+        this.guide = new AxisGuide(gp.axes, this.mapping)
         this.draw()
         return
       }
@@ -151,18 +182,12 @@ export class ControlsPanel {
         this.draw()
       }
       if (target.dataset.pad === 'center' && this.gp) {
-        this.sampling = new Calibration(this.gp.axes)
+        const gp = this.activePad()
+        if (!gp) return
+        this.sampling = new Calibration(gp.axes)
         this.draw()
       } else if (target.dataset.pad === 'finish' && this.sampling) {
-        const draft = structuredClone(this.mapping)
-        this.sampling.apply(draft)
-        const error = validate(draft, this.gp!.axes.length)
-        if (error) {
-          notify(tr(error))
-          return
-        }
-        this.mapping = draft
-        this.beforeGuide = this.sampling = undefined
+        if (!this.finishSampling()) return
         notify(tr('已记录中位和轴行程，确认方向后保存'))
         this.draw()
       }
@@ -176,17 +201,19 @@ export class ControlsPanel {
           return
         }
         if (this.device === 'gamepad') {
-          const gp = this.gp
-          if (!gp || !pads().some((p) => p.index === gp.index && deviceKey(p) === deviceKey(gp))) {
+          const gp = this.activePad()
+          if (!gp) {
             notify(tr('连接设备并按一下手柄按键'))
             return
           }
-          if (this.sampling || this.guide) {
+          if (this.guide) {
             notify(tr('请先完成行程采样'))
             return
           }
+          if (!this.finishSampling()) return
           const err = validate(this.mapping, gp.axes.length, gp.buttons.length)
           if (err) {
+            this.redrawInPlace()
             notify(tr(err))
             return
           }
@@ -390,7 +417,7 @@ export class ControlsPanel {
            return `<div class="axis-row"><span>${tr(axisLabel[k])}</span>
            <select aria-label="${tr(axisLabel[k])} ${tr('轴')}" data-axis="${k}">${axisOptions(gp.axes.length, c.axis)}</select>
            <label><input type="checkbox" data-axis="${k}" data-reverse="yes" ${c.reverse ? 'checked' : ''}> ${tr('反向')}</label>
-           <meter min="-100" max="100" value="0"></meter><output></output></div>`
+           <meter aria-label="${tr(axisLabel[k])}" min="${k === 'throttle' ? 0 : -100}" max="100" value="0"></meter><output></output></div>`
          })
          .join('')}</div>
        ${toggle('spring', tr('油门自动回中'), m.spring, tr('普通手柄开启，非回中遥控器关闭'))}
@@ -460,11 +487,13 @@ export class ControlsPanel {
     }
     this.sampling?.sample(gp.axes)
     const m = this.sampling ? structuredClone(this.mapping) : this.mapping
-    if (this.sampling) this.sampling.apply(m)
+    if (this.sampling) this.sampling.apply(m, 'preview')
     const s = readSticks(gp, m)
     $$('.axis-row', this.root).forEach((row, i) => {
       const v = Math.round(s[axes[i]] * 100)
-      $<HTMLMeterElement>('meter', row).value = v
+      const meter = $<HTMLMeterElement>('meter', row)
+      meter.value = v
+      meter.setAttribute('aria-valuetext', v + '%')
       $('output', row).textContent = v + '%'
     })
     $$<HTMLMeterElement>('.raw-axes meter', this.root).forEach((meter, i) => (meter.value = gp.axes[i]))
