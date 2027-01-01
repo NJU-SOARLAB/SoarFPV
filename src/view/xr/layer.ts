@@ -113,6 +113,19 @@ function validSlice(slice: Slice, desc: GPUTextureViewDescriptor) {
   return valid(slice.viewport, Math.max(1, t.width >> mip), Math.max(1, t.height >> mip))
 }
 
+function bridgeCanvas() {
+  if (
+    typeof OffscreenCanvas !== 'undefined' &&
+    typeof OffscreenCanvas.prototype.transferToImageBitmap === 'function'
+  ) {
+    const surface = new OffscreenCanvas(1, 1)
+    const context = surface.getContext('webgpu')
+    if (context) return { surface, context }
+  }
+  const surface = document.createElement('canvas')
+  return { surface, context: surface.getContext('webgpu') }
+}
+
 // PICO OS 6 exposes WebGPU outside WebXR, but its compositor currently
 // accepts XRWebGLLayer. WebGPU draws and tone maps both views. This bridge
 // only transfers the finished stereo canvas into the compositor framebuffer.
@@ -122,7 +135,7 @@ class CompositorBridge implements StereoOutput {
   readonly format: GPUTextureFormat
   private readonly gl: WebGL2RenderingContext
   private readonly layer: XRWebGLLayer
-  private readonly canvas = document.createElement('canvas')
+  private readonly canvas: OffscreenCanvas | HTMLCanvasElement
   private readonly output: GPUCanvasContext
   private readonly source: WebGLTexture
   private readonly read: WebGLFramebuffer
@@ -140,7 +153,8 @@ class CompositorBridge implements StereoOutput {
       stencil: false,
       preserveDrawingBuffer: false,
     })
-    const output = this.canvas.getContext('webgpu')
+    const { surface, context: output } = bridgeCanvas()
+    this.canvas = surface
     if (!gl || !output) throw new Error(tr('头显无法接收双眼画面'))
     this.gl = gl
     this.output = output
@@ -162,7 +176,9 @@ class CompositorBridge implements StereoOutput {
     this.output.configure({
       device,
       format: this.format,
-      alphaMode: 'opaque',
+      // Clear and resolve both write alpha one. Preserve it when handing
+      // off the finished frame, avoiding a second pass to force opacity.
+      alphaMode: 'premultiplied',
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
     })
     session.updateRenderState({ baseLayer: this.layer, depthNear: near, depthFar: far })
@@ -194,7 +210,16 @@ class CompositorBridge implements StereoOutput {
       h = this.h
     if (gl.isContextLost()) throw new Error(tr('头显连接已断开'))
     gl.bindTexture(gl.TEXTURE_2D, this.source)
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.canvas)
+    // Hand over the completed image, not the mutable draw buffer. The
+    // WebGL upload does not consume it, so release our handle immediately.
+    if ('transferToImageBitmap' in this.canvas) {
+      const bitmap = this.canvas.transferToImageBitmap()
+      try {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bitmap)
+      } finally {
+        bitmap.close()
+      }
+    } else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.canvas)
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.read)
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.layer.framebuffer)
     gl.blitFramebuffer(0, h, w, 0, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST)

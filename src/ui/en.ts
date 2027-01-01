@@ -43,6 +43,7 @@ export const english: Readonly<Record<string, string>> = {
   '保留飞行器的滚转和俯仰。': 'Follow the aircraft’s roll and pitch.',
   '面朝前方进入。双手同时按握把或按 N 可重新居中。':
     'Look forward when entering. Squeeze both grips or press N to recenter.',
+  '准备双眼画面…': 'Preparing stereo views…',
   '进入 VR': 'Enter VR',
   '请用支持 WebGPU 和沉浸式 WebXR 的头显浏览器打开，或在连接头显后重新检测。':
     'Open this page in a headset browser with WebGPU and immersive WebXR, or connect a headset and try again.',

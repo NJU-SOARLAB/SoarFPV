@@ -275,6 +275,17 @@ function showMenu(menu: Menu) {
   if (!g) return
   if (menu === 'headset') {
     modalBox('headset', tr('VR 飞行'), headsetReady() ? headsetPanel(input) : unavailable())
+    const enter = dialog.querySelector<HTMLButtonElement>('[data-do=immerse]')
+    if (enter) {
+      const caption = Array.from(enter.childNodes)
+      enter.disabled = true
+      enter.textContent = tr('准备双眼画面…')
+      void g.prepareHeadset().then(() => {
+        if (!enter.isConnected || game !== g || g.disposed) return
+        enter.replaceChildren(...caption)
+        enter.disabled = false
+      })
+    }
     return
   }
   if (menu === 'controls') {
@@ -505,7 +516,7 @@ async function start(action: 'go' | 'create' | 'join', testFlight = false, heads
         multi,
       )
     }
-    await g.launch(progress)
+    await g.launch(progress, headset)
     if (id !== epoch) return
     pending = false
     if (net.state) {

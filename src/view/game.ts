@@ -1,5 +1,6 @@
 import { beginImmersion } from './xr/layer'
 import type { StereoSummary } from './xr/stats'
+import type { StereoPlan } from './xr/stereo'
 import type { Headset } from './xr/session'
 import type { HeadsetOptions } from '../ui/headset'
 import type { XRControlSample } from './xr/controllers'
@@ -27,7 +28,7 @@ import { Mission, type Solo } from '../sim/mission'
 import { FrameQueue } from './frame-queue'
 import { clamp } from '../sim/math'
 import { Site } from '../world/site'
-import { $, notify, prefs, savePrefs, views, fullscreen, type CameraMode } from '../ui/common'
+import { $, notify, prefs, preview, savePrefs, views, fullscreen, type CameraMode } from '../ui/common'
 import { colours } from '../ui/lobby'
 import { LandingShadow } from './landing-shadow'
 import { Aircraft } from './models'
@@ -132,6 +133,26 @@ export class Game {
   get headsetSticks() {
     return !!this.xr?.sticks
   }
+  private headsetBackdrop?: HTMLImageElement
+  private stereoPreparation?: Promise<StereoPlan | undefined>
+  prepareHeadset() {
+    // Online play keeps drawing the monitor when a menu opens. Never change
+    // render targets for precompilation while that loop owns the renderer.
+    if (this.net) return Promise.resolve(undefined)
+    this.stereoPreparation ??= import('./xr/session')
+      .then(({ Headset }) => {
+        if (this.disposed || this.immersive || (this.ready && !this.paused)) return
+        const loading = this.ready ? undefined : () => !this.disposed
+        return Headset.prepare(this.renderer, this.scene, this.camera, loading)
+      })
+      .catch((error) => {
+        // Preparation is optional. Preserve the normal entry path if a
+        // driver cannot compile a material before the first tracked frame.
+        if (!this.disposed) console.warn('Stereo preparation skipped', error)
+        return undefined
+      })
+    return this.stereoPreparation
+  }
   async enterHeadset(config: HeadsetOptions) {
     if (this.disposed || !this.ready || this.immersive) return
     this.xrStarting = true
@@ -141,18 +162,25 @@ export class Game {
     try {
       const start = beginImmersion(this.renderer.device)
       session = await start
-      const { Headset } = await import('./xr/session')
+      const [{ Headset }, prepared] = await Promise.all([import('./xr/session'), this.stereoPreparation])
       if (this.disposed) {
         await session.end()
         return
       }
-      const xr = await Headset.start(session, this.renderer, this.camera, config, {
-        draw: this.drawXR,
-        choose: this.xrChoose,
-        pause: (reason) => this.xrMenu(true, reason),
-        act: (command) => this.act(command),
-        exit: this.xrEnded,
-      })
+      const xr = await Headset.start(
+        session,
+        this.renderer,
+        this.camera,
+        config,
+        {
+          draw: this.drawXR,
+          choose: this.xrChoose,
+          pause: (reason) => this.xrMenu(true, reason),
+          act: (command) => this.act(command),
+          exit: this.xrEnded,
+        },
+        prepared,
+      )
       if (this.disposed) {
         xr.dispose()
         return
@@ -378,7 +406,7 @@ export class Game {
       this.last = 0
     }
   }
-  async launch(progress?: (message: string, done?: number, total?: number) => void) {
+  async launch(progress?: (message: string, done?: number, total?: number) => void, headset = false) {
     this.scene.assets.add(this.aircraft.ready)
     if (this.ghost) this.scene.assets.add(this.ghost.ready)
     for (const model of this.remote.values()) this.scene.assets.add(model.ready)
@@ -406,6 +434,26 @@ export class Game {
     // UV set and channel layout, so compilation can overlap transcoding.
     const nearby = this.scene.library.stream.ready()
     this.scene.cull(this.renderer)
+    // A lobby launch in VR does not need to compile the monitor optics or
+    // allocate both full-size frame histories. Keep the site preview as the
+    // backdrop until the pilot chooses their display.
+    if (headset) {
+      progress?.(tr('准备双眼画面…'))
+      const [plan] = await Promise.all([this.prepareHeadset(), nearby])
+      if (this.disposed) return
+      if (plan) {
+        const backdrop = new Image()
+        this.headsetBackdrop = backdrop
+        backdrop.alt = ''
+        backdrop.className = 'xr-backdrop'
+        backdrop.src = preview(this.site.place.id)
+        this.canvas.before(backdrop)
+        this.paused = true
+        this.ready = true
+        this.frameHandle = requestAnimationFrame(this.loop)
+        return
+      }
+    }
     this.lens = opticalPass(this.renderer, this.scene, this.camera, prefs.upscale, prefs.temporal)
     this.renderer.compilationProgress = ({ loaded, total }) => {
       if (progress && !this.disposed && (loaded === total || loaded % 4 === 0))
@@ -555,6 +603,11 @@ export class Game {
       this.controls.stick.throttle = clamp(manual)
   }
   resume() {
+    if (this.headsetBackdrop) {
+      this.headsetBackdrop.remove()
+      this.headsetBackdrop = undefined
+      if (!this.xr) this.lens = opticalPass(this.renderer, this.scene, this.camera, prefs.upscale, prefs.temporal)
+    }
     // Reconfigure only post processing. Preserve world, craft, bindings,
     // room and lesson state when switching AA or scale from the pause menu.
     const active = this.lens?.resolution
@@ -959,8 +1012,13 @@ export class Game {
   private loop = (now: number) => {
     if (this.disposed || this.xr) return
     this.frameHandle = requestAnimationFrame(this.loop)
-    if (this.frames.busy || (this.paused && !this.first)) return
-    this.renderer.acquireSurface()
+    if (this.frames.busy || this.headsetBackdrop || (this.paused && !this.first)) return
+    // A mono draw can replace the ArrayCamera material variants. Prepare
+    // them again on a subsequent switch, including after a cancelled entry.
+    if (this.stereoPreparation) this.stereoPreparation = undefined
+    // A headset-first flight can reach its first desktop frame without
+    // having configured the monitor swap chain. Three owns that first use.
+    if (!this.first) this.renderer.acquireSurface()
     const dt = !this.paused && this.last ? clamp((now - this.last) / 1000, 0, 0.25) : 0
     this.last = now
     const before = this.ship.time
@@ -1031,6 +1089,8 @@ export class Game {
     this.disposed = true
     this.xr?.dispose()
     this.xr = undefined
+    this.headsetBackdrop?.remove()
+    this.stereoPreparation = undefined
     if (this.net) this.net.onEvent = undefined
     this.resize.disconnect()
 

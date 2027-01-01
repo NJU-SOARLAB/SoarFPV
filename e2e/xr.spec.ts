@@ -124,6 +124,9 @@ async function checkStereo(page: Page, name: string, forceLate = false) {
 async function enter(page: Page, bridge: boolean, hands: boolean) {
   await page.click('.vr-entry')
   await expect(page.locator('dialog[data-kind=headset]')).toBeVisible({ timeout: 55000 })
+  // No hidden monitor rendering or XR session before a user gesture.
+  await expect(page.locator('.xr-backdrop')).toBeVisible()
+  expect(await page.evaluate(() => !!(window as any).activeSession)).toBe(false)
   await page.click('[data-choice=xr-source][data-val=' + (hands ? 'hands' : 'pilot') + ']')
   await page.click('[data-choice=xr-travel][data-val=seated]')
   await page.click('[data-choice=xr-horizon][data-val=rigid]')
@@ -132,6 +135,7 @@ async function enter(page: Page, bridge: boolean, hands: boolean) {
   await expect(page.locator('#view')).toHaveAttribute('data-xr', bridge ? 'XRWebGLLayer' : 'XRGPUBinding')
   await expect(page.locator('#view')).toHaveAttribute('data-xr-input', hands ? 'hands' : 'pilot')
   await frames(page, 8)
+  await expect(page.locator('.xr-backdrop')).toHaveCount(0)
   await expect(page.locator('#view')).toHaveAttribute('data-xr-menu', 'false')
 }
 const setStick = (p: Page, y: number) =>
@@ -354,6 +358,44 @@ for (const [site, bridge] of [
   })
 }
 
+test('cancel a switch from monitor flight, then enter on a canvas-only XR compositor', async ({ page }) => {
+  const bad = await setup(page, true, 'en', 'field')
+  await page.click('[data-do=go]')
+  const armed = page.locator('[data-armed]')
+  await expect(armed).toBeVisible({ timeout: 55000 })
+  await page.keyboard.press('e')
+  await expect(armed).toHaveAttribute('data-armed', 'true')
+  await page.click('.flight-actions [data-do=vr]')
+  await expect(page.locator('[data-do=immerse]')).toBeEnabled()
+  await expect(page.locator('.xr-backdrop')).toHaveCount(0)
+  await page.click('dialog [data-do=close]')
+  await page.click('dialog [data-do=resume]')
+  await page.keyboard.down('w')
+  await expect(armed).toHaveAttribute('data-airborne', 'true')
+  await page.keyboard.up('w')
+  // Some browsers expose WebGPU on HTML canvas only. The simulator must
+  // still use WebGPU for the scene and transfer the finished stereo pair.
+  await page.evaluate(() =>
+    Object.defineProperty(OffscreenCanvas.prototype, 'transferToImageBitmap', {
+      configurable: true,
+      value: undefined,
+    }),
+  )
+  await page.click('.flight-actions [data-do=vr]')
+  await page.click('[data-choice=xr-source][data-val=pilot]')
+  await page.click('[data-do=immerse]')
+  await expect(page.locator('#view')).toHaveAttribute('data-xr', 'XRWebGLLayer')
+  await frames(page, 8)
+  await checkStereo(page, 'xr-canvas')
+  await page.evaluate(() => (window as any).activeSession.end())
+  await expect(page.locator('dialog[data-kind=pause]')).toBeVisible()
+  await page.click('dialog [data-do=resume]')
+  await expect(armed).toHaveAttribute('data-armed', 'true')
+  await page.keyboard.press('k')
+  await expect(armed).toHaveAttribute('data-armed', 'false')
+  expect(bad).toEqual([])
+})
+
 test('a rejected headset request returns to the preserved aircraft on the monitor', async ({ page }) => {
   const bad = await setup(page, false)
   await page.click('.vr-entry')
@@ -365,8 +407,11 @@ test('a rejected headset request returns to the preserved aircraft on the monito
   })
   await page.click('[data-do=immerse]')
   await expect(page.locator('dialog #toast')).toContainText('Allow access')
+  await expect(page.locator('.xr-backdrop')).toBeVisible()
   await page.click('dialog [data-do=close]')
   await page.click('dialog [data-do=resume]')
+  await expect(page.locator('.xr-backdrop')).toHaveCount(0)
+  await expect(page.locator('#view')).toBeVisible()
   await page.keyboard.press('e')
   await expect(page.locator('[data-armed]')).toHaveAttribute('data-armed', 'true')
   expect(bad).toEqual([])

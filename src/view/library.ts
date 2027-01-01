@@ -536,6 +536,22 @@ export class Library extends T.Group {
     b.draws = new ModelDraws(this, parts, indices, capacity, this.quality !== 'low' && id !== 'grass')
     this.last.setScalar(Infinity)
   }
+  setStereo(stereo: boolean) {
+    if (this.expired) return
+    // ArrayCamera sets a viewport for each eye. GPURenderBundleEncoder
+    // cannot record setViewport. Reparent the existing indirect draws on
+    // entry/exit, keeping their storage, culling and shadow lists intact.
+    if (this.rockIds.size) {
+      const group = stereo ? this.stereoRocks : this.rocks
+      if (group.parent !== this) {
+        const old = group === this.rocks ? this.stereoRocks : this.rocks
+        this.remove(old)
+        if (old.children.length) group.add(...old.children)
+        this.add(group)
+        this.rocks.needsUpdate = true
+      }
+    }
+  }
   focus(
     pos: T.Vector3,
     view: T.Frustum,
@@ -547,19 +563,7 @@ export class Library extends T.Group {
     occlusion?: Occlusion,
   ) {
     if (this.expired) return
-    // ArrayCamera sets a viewport for each eye. GPURenderBundleEncoder
-    // cannot record setViewport. Reparent the existing indirect draws on
-    // entry/exit, keeping their storage, culling and shadow lists intact.
-    if (this.rockIds.size) {
-      const group = camera instanceof T.ArrayCamera ? this.stereoRocks : this.rocks
-      if (group.parent !== this) {
-        const old = group === this.rocks ? this.stereoRocks : this.rocks
-        this.remove(old)
-        if (old.children.length) group.add(...old.children)
-        this.add(group)
-        this.rocks.needsUpdate = true
-      }
-    }
+    this.setStereo(camera instanceof T.ArrayCamera)
     // Legacy callers without a presentation size keep full-resolution geometry.
     const projected = camera && pixelHeight > 0
     if (projected) this.stream.update(camera, view, pixelHeight, velocity, dt)

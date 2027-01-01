@@ -6,7 +6,7 @@ import type { HeadsetOptions } from '../../ui/headset'
 import type { FlightRenderer } from '../gpu'
 import { createOutput } from './layer'
 import { XRStats } from './stats'
-import { Stereo } from './stereo'
+import { prepareStereo, Stereo, type StereoPlan } from './stereo'
 import { XRControllers, type XRControlSample } from './controllers'
 import type { XRMenuAction } from './instruments'
 
@@ -20,6 +20,7 @@ export type XRHooks = {
 
 /** Owns the XR animation clock and input sources for one immersive session. */
 export class Headset {
+  static readonly prepare = prepareStereo
   readonly stereo: Stereo
   readonly stats = new XRStats()
   private frame = 0
@@ -41,13 +42,14 @@ export class Headset {
     base: PerspectiveCamera,
     readonly config: HeadsetOptions,
     private hooks: XRHooks,
+    prepared?: StereoPlan,
   ) {
     this.controls.setEnabled(config.source === 'hands')
     this.controls.setThrottleMode(config.throttle)
     const output = createOutput(session, renderer.device, base.near, base.far)
     this.transport = output.label
     try {
-      this.stereo = new Stereo(renderer, output)
+      this.stereo = new Stereo(renderer, output, prepared)
     } catch (e) {
       output.release()
       throw e
@@ -63,9 +65,10 @@ export class Headset {
     camera: PerspectiveCamera,
     config: HeadsetOptions,
     hooks: XRHooks,
+    prepared?: StereoPlan,
   ) {
     const space = await session.requestReferenceSpace('local')
-    const headset = new Headset(session, space, renderer, camera, config, hooks)
+    const headset = new Headset(session, space, renderer, camera, config, hooks, prepared)
     // Request a supported headset refresh rate only. Device policy retains
     // the final say. Never substitute a monitor RAF for an XR display tick.
     const rate = Array.from(session.supportedFrameRates ?? [])

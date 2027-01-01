@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
-import { Matrix4, PerspectiveCamera } from 'three'
+import { ArrayCamera, Matrix4, PerspectiveCamera, RenderTarget } from 'three'
+import type { Stage } from '../src/view/scene'
 import { cold } from '../src/sim/aero'
 import { frameById } from '../src/sim/fleet'
 import type { Flight } from '../src/sim/flight'
@@ -283,5 +284,158 @@ test('the bridge acquires a fresh canvas target only after validating both viewp
   assert.notEqual(first[0].target, next[0].target)
   assert.equal(next[0].target, next[1].target)
   assert.equal(acquisitions, 2)
+  output.release()
+})
+
+test('a stereo warm-up restores the monitor target on cancellation and a rejected draw', async (t) => {
+  define(t, navigator, 'gpu', { getPreferredCanvasFormat: () => 'rgba8unorm' })
+  const monitor = new RenderTarget(20, 10)
+  t.after(() => monitor.dispose())
+  let target = monitor
+  const calls: string[] = []
+  const scene = { library: { setStereo: (v: boolean) => calls.push(v ? 'eyes' : 'monitor') } } as unknown as Stage
+  const renderer = {
+    sceneSamples: 4,
+    getRenderTarget: () => target,
+    setRenderTarget: (next: RenderTarget) => {
+      target = next
+      if (next !== monitor) next.addEventListener('dispose', () => calls.push('release'))
+    },
+    compileAsync: async () => {
+      calls.push('compile')
+    },
+    render: () => {
+      throw Error('interrupted')
+    },
+  } as unknown as FlightRenderer
+  const base = new PerspectiveCamera()
+  assert.equal(await Headset.prepare(renderer, scene, base, () => false), undefined)
+  assert.equal(target, monitor)
+  assert.deepEqual(calls, ['eyes', 'compile', 'monitor', 'release'])
+  calls.length = 0
+  const rejected = Headset.prepare(renderer, scene, base)
+  // A paused game can be resumed before the promise settles.
+  assert.equal(target, monitor)
+  assert.deepEqual(calls, ['eyes', 'monitor', 'release'])
+  await assert.rejects(rejected, /interrupted/)
+})
+
+test('stereo preparation compiles both viewports without requesting a pose and waits for the GPU', async (t) => {
+  define(t, navigator, 'gpu', { getPreferredCanvasFormat: () => 'rgba8unorm' })
+  const base = new PerspectiveCamera()
+  base.position.set(2, 5, 7)
+  base.updateMatrixWorld()
+  let target: RenderTarget | null = null,
+    renders = 0,
+    drained = false,
+    stereo = false
+  const pipeline = {}
+  const scene = {
+    library: {
+      setStereo: (v: boolean) => {
+        stereo = v
+      },
+    },
+  } as unknown as Stage
+  const renderer = {
+    device: {
+      createShaderModule: noop,
+      createRenderPipelineAsync: async (d: GPURenderPipelineDescriptor) => {
+        assert.equal(d.label, 'SoarFPV headset output')
+        return pipeline
+      },
+      queue: {
+        onSubmittedWorkDone: async () => {
+          assert.equal(target, null)
+          drained = true
+        },
+      },
+    },
+    sceneSamples: 4,
+    getRenderTarget: () => target,
+    setRenderTarget: (next: RenderTarget | null) => {
+      target = next
+    },
+    compileAsync: async () => {},
+    render: (world: Stage, camera: ArrayCamera) => {
+      assert.equal(world, scene)
+      assert.ok(stereo && target)
+      assert.equal(target.samples, 4)
+      assert.ok(camera instanceof ArrayCamera)
+      assert.equal(camera.cameras.length, 2)
+      for (const [i, eye] of camera.cameras.entries()) {
+        assert.ok(eye.position.equals(base.position))
+        assert.deepEqual(eye.viewport!.toArray(), [(i * target.width) / 2, 0, target.width / 2, target.height])
+      }
+      renders++
+    },
+  } as unknown as FlightRenderer
+  const plan = await Headset.prepare(renderer, scene, base, () => true)
+  assert.equal(plan?.pipeline, pipeline)
+  assert.equal(plan?.format, 'rgba8unorm')
+  assert.equal(renders, 1)
+  assert.equal(stereo, false)
+  assert.equal(drained, true)
+  assert.equal(target, null)
+})
+
+test('the XR bridge releases its bitmap on delivery and on an interrupted upload', (t) => {
+  const log: string[] = []
+  const gpu = {
+    configure: (desc: GPUCanvasConfiguration) => assert.equal(desc.alphaMode, 'premultiplied'),
+    unconfigure: noop,
+    getCurrentTexture: () => ({ createView: () => ({}) }),
+  }
+  const bitmap = { close: () => log.push('close') }
+  class Surface {
+    getContext() {
+      return gpu
+    }
+    transferToImageBitmap() {
+      log.push('transfer')
+      return bitmap
+    }
+  }
+  class Layer {
+    framebufferWidth = 800
+    framebufferHeight = 300
+    getViewport(v: XRView) {
+      return { x: v.eye === 'left' ? 0 : 400, y: 0, width: 400, height: 300 }
+    }
+  }
+  let interrupt = false
+  const gl = new Proxy(
+    {
+      FRAMEBUFFER_COMPLETE: 1,
+      checkFramebufferStatus: () => 1,
+      getExtension: () => null,
+      texSubImage2D: (...args: unknown[]) => {
+        assert.equal(args.at(-1), bitmap)
+        log.push('upload')
+        if (interrupt) throw Error('upload interrupted')
+      },
+      blitFramebuffer: (...args: number[]) => {
+        assert.deepEqual(args.slice(0, 8), [0, 300, 800, 0, 0, 0, 800, 300])
+        log.push('present')
+      },
+    },
+    { get: (obj, key) => Reflect.get(obj, key) ?? noop },
+  )
+  define(t, globalThis, 'OffscreenCanvas', Surface)
+  define(t, globalThis, 'XRWebGLLayer', Layer)
+  define(t, globalThis, 'window', { innerWidth: 1000, innerHeight: 700 })
+  define(t, globalThis, 'document', { createElement: () => ({ getContext: () => gl }) })
+  define(t, globalThis, 'GPUTextureUsage', { RENDER_ATTACHMENT: 1, COPY_SRC: 2 })
+  define(t, navigator, 'gpu', { getPreferredCanvasFormat: () => 'rgba8unorm' })
+  const output = createOutput({ updateRenderState: noop } as unknown as XRSession, {} as GPUDevice, 0.024, 8000)
+  const [l, r] = pose().views
+  assert.ok(output.acquire(l, r))
+  output.present()
+  assert.deepEqual(log, ['transfer', 'upload', 'close', 'present'])
+  interrupt = true
+  log.length = 0
+  assert.ok(output.acquire(l, r))
+  assert.throws(() => output.present(), /upload interrupted/)
+  assert.deepEqual(log, ['transfer', 'upload', 'close'])
   output.release()
 })

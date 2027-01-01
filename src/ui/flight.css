@@ -14,6 +14,14 @@
   position: absolute;
   inset: 0;
 }
+#flight .xr-backdrop {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+#flight .xr-backdrop ~ :is(canvas, .in-game, #virtual) {
+  visibility: hidden;
+}
 #flight #hud {
   pointer-events: none;
 }

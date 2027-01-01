@@ -118,9 +118,74 @@ const hudHeight = (hudWidth * XR_HUD_HEIGHT) / XR_HUD_WIDTH,
   menuHeight = (menuWidth * XR_MENU_HEIGHT) / XR_MENU_WIDTH
 const clear = { r: 0.005, g: 0.012, b: 0.018, a: 1 }
 
+function sceneSurface(renderer: FlightRenderer) {
+  const target = new RenderTarget(2, 1, {
+    type: HalfFloatType,
+    samples: renderer.sceneSamples,
+    depthBuffer: true,
+    resolveDepthBuffer: false,
+    generateMipmaps: false,
+  })
+  target.texture.name = 'XR stereo HDR'
+  return target
+}
+
+export type StereoPlan = { rig: XRRig; format: GPUTextureFormat; pipeline: GPURenderPipeline }
+function resolveDescriptor(device: GPUDevice, format: GPUTextureFormat): GPURenderPipelineDescriptor {
+  const module = device.createShaderModule({ label: 'SoarFPV stereo resolve', code: resolveShader })
+  return {
+    label: 'SoarFPV headset output',
+    layout: 'auto',
+    vertex: { module, entryPoint: 'vs' },
+    fragment: { module, entryPoint: 'fs', targets: [{ format }] },
+    primitive: { topology: 'triangle-list' },
+  }
+}
+
+// A desktop lens uses a single camera. Compile the ArrayCamera materials
+// against a tiny private HDR surface before the first tracked callback.
+// No headset pose, XR session or simulation step is needed for this draw.
+export async function prepareStereo(
+  renderer: FlightRenderer,
+  scene: Stage,
+  base: PerspectiveCamera,
+  loading?: () => boolean,
+) {
+  const rig = new XRRig()
+  const target = sceneSurface(renderer)
+  const edge = 32
+  target.setSize(edge * 2, edge)
+  const previous = renderer.getRenderTarget()
+  const format = navigator.gpu.getPreferredCanvasFormat()
+  try {
+    for (const camera of [rig.camera, rig.left, rig.right]) camera.copy(base, false)
+    rig.left.viewport.set(0, 0, edge, edge)
+    rig.right.viewport.set(edge, 0, edge, edge)
+    scene.library.setStereo(true)
+    renderer.setRenderTarget(target)
+    // An initial launch can yield between material compilations. An open
+    // pause menu can close at any moment. Restore the desktop target in the
+    // same task for that path and wait only on the already submitted work.
+    if (loading) {
+      await renderer.compileAsync(scene, rig.camera)
+      if (!loading()) return
+    }
+    renderer.render(scene, rig.camera)
+  } finally {
+    renderer.setRenderTarget(previous)
+    scene.library.setStereo(false)
+    target.dispose()
+  }
+  const [pipeline] = await Promise.all([
+    renderer.device.createRenderPipelineAsync(resolveDescriptor(renderer.device, format)),
+    renderer.device.queue.onSubmittedWorkDone(),
+  ])
+  return { rig, format, pipeline }
+}
+
 /** One visibility solution, one shadow update and one HDR target per stereo frame. */
 export class Stereo {
-  readonly rig = new XRRig()
+  readonly rig: XRRig
   readonly surface: RenderTarget
   get height() {
     return this.h
@@ -158,6 +223,7 @@ export class Stereo {
   constructor(
     private renderer: FlightRenderer,
     private output: StereoOutput,
+    prepared?: StereoPlan,
   ) {
     const device = renderer.device
     const canvas = (width: number, height: number) => {
@@ -168,22 +234,13 @@ export class Stereo {
     }
     this.hud2d = canvas(XR_HUD_WIDTH, XR_HUD_HEIGHT)
     this.menu2d = canvas(XR_MENU_WIDTH, XR_MENU_HEIGHT)
-    this.surface = new RenderTarget(2, 1, {
-      type: HalfFloatType,
-      samples: renderer.sceneSamples,
-      depthBuffer: true,
-      resolveDepthBuffer: false,
-      generateMipmaps: false,
-    })
-    this.surface.texture.name = 'XR stereo HDR'
-    const module = device.createShaderModule({ label: 'SoarFPV stereo resolve', code: resolveShader })
-    this.pipeline = device.createRenderPipeline({
-      label: 'SoarFPV headset output',
-      layout: 'auto',
-      vertex: { module, entryPoint: 'vs' },
-      fragment: { module, entryPoint: 'fs', targets: [{ format: output.format }] },
-      primitive: { topology: 'triangle-list' },
-    })
+    this.surface = sceneSurface(renderer)
+    this.rig = prepared?.rig ?? new XRRig()
+    this.rig.recenter()
+    this.pipeline =
+      prepared?.format === output.format
+        ? prepared.pipeline
+        : device.createRenderPipeline(resolveDescriptor(device, output.format))
     this.sampler = device.createSampler({ minFilter: 'linear', magFilter: 'linear' })
     this.eyes = [0, 1].map((i) =>
       device.createBuffer({
