@@ -1,6 +1,6 @@
 import { diagonalRadius, sensorPoint, sensorScale, type LensCamera } from './lens'
 import type { FrameQueue } from './frame-queue'
-import { ladder, projectTrack } from './navigation'
+import { ladder, flightPathRay, toBodyHorizontal } from './navigation'
 import { climbText, packReading } from '../sim/telemetry'
 import { tr } from '../ui/i18n'
 import { Vector3, type PerspectiveCamera } from 'three'
@@ -144,6 +144,12 @@ export class Instruments {
     g.restore()
   }
   private compass(heading: number) {
+    if (this.w < 640) {
+      const x = this.w - 43
+      this.rect(x - 23, 43, 46, 22, '#0a151ece')
+      this.txt(String((Math.round(heading) + 360) % 360).padStart(3, '0') + '°', x, 54, 12, lime)
+      return
+    }
     const g = this.g,
       cx = this.w * 0.5,
       base = this.small ? 44 : 27,
@@ -200,13 +206,42 @@ export class Instruments {
     g.restore()
   }
   private flightPath(s: HudFrame) {
-    if (!projectTrack(s.ship.vel, s.camera, trackPoint)) return
-    const x = ((1 + trackPoint.x) * this.w) / 2,
-      y = ((1 - trackPoint.y) * this.h) / 2
-    const r = this.small ? 5 : 8
-    this.circle(x, y, r, cyan, 1.8)
-    this.line(x, y - r, x, y - 1.86 * r, cyan, 1.8)
-    for (const sign of [-1, 1]) this.line(x + sign * r, y, x + sign * 2.4 * r, y, cyan, 1.8)
+    if (prefs.vector === 'off') return
+    const state = flightPathRay(s.ship.vel, s.camera, trackPoint, prefs.vector === 'air' ? s.ship.wind : undefined)
+    if (state === 'still') return
+    const g = this.g
+    const r = this.small ? 6 : 9
+    const label = prefs.vector === 'air' ? 'AS' : 'GS'
+    let x = trackPoint.x * this.w * 0.5,
+      y = -trackPoint.y * this.h * 0.5
+    g.save()
+    g.translate(this.w * 0.5, this.h * 0.5)
+    if (state === 'behind') {
+      this.rect(-38, this.h * 0.245 - 11, 76, 21, '#07151dd1')
+      this.txt(label + ' · ' + tr('向后'), 0, this.h * 0.245, 11, cyan, 'center', 'system-ui', 650)
+    } else if (state === 'edge') {
+      const f = Math.min(
+        (this.w * 0.386) / Math.max(Math.abs(x), 0.001),
+        (this.h * 0.305) / Math.max(Math.abs(y), 0.001),
+      )
+      g.translate(x * f, y * f)
+      g.rotate(Math.atan2(y, x))
+      this.line(-12, -6, 0, 0, cyan, 2)
+      this.line(-12, 6, 0, 0, cyan, 2)
+      this.line(-22, 0, -6, 0, cyan, 2)
+    } else {
+      g.translate(x, y)
+      for (const [color, width] of [
+        ['#041720db', 4.25],
+        [cyan, 2],
+      ] as const) {
+        this.circle(0, 0, r, color, width)
+        this.line(0, -r, 0, -1.93 * r, color, width)
+        for (const side of [-1, 1]) this.line(side * r, 0, side * r * 2.45, 0, color, width)
+      }
+      this.txt(label, 0, r + 9, this.small ? 9 : 10, cyan, 'center', mono, 650)
+    }
+    g.restore()
   }
   private tape(value: number, unit: string, caption: string, side: -1 | 1) {
     const g = this.g
@@ -275,7 +310,8 @@ export class Instruments {
     g.save()
     g.translate(w / 2, h / 2)
     if (!onScreen) {
-      const factor = Math.min((w * 0.382) / Math.max(1, Math.abs(x)), (h * 0.319) / Math.max(1, Math.abs(y)))
+      const verticalLimit = y < 0 ? Math.max(h * 0.115, Math.min(h * 0.319, h / 2 - 185)) : h * 0.319
+      const factor = Math.min((w * 0.382) / Math.max(1, Math.abs(x)), verticalLimit / Math.max(1, Math.abs(y)))
       g.translate(x * factor, y * factor)
       g.rotate(Math.atan2(y, x))
       g.fillStyle = colour
@@ -311,10 +347,44 @@ export class Instruments {
   private radar(s: HudFrame, heading: number) {
     const g = this.g,
       a = s.ship
-    const r = this.small ? 34 : 61,
+    const r = this.small ? 31 : 61,
       x = this.w - r - (this.small ? 15 : 33),
-      y = this.small ? 93 : r + 94
-    if (this.small && s.controls.device === 'touch') return
+      y = this.small ? (this.w < 640 ? 193 : s.mission?.mode === 'school' ? 153 : 103) : r + 94
+    if (this.small && (s.controls.device === 'touch' || this.h < 480)) return
+    const school = s.mission?.mode === 'school' && s.mission.task && a.f.kind !== 'wing' ? s.mission.task : undefined
+    if (school) {
+      // Top-down plot in the aircraft's heading frame. The goal and the
+      // capture circle are at the same scale, even at the first vertical climb.
+      const dx = school.goal.x - a.pos.x,
+        dz = school.goal.z - a.pos.z
+      const e = toBodyHorizontal(dx, dz, heading)
+      const metres = Math.max(school.radius * 2.6, Math.ceil(Math.hypot(dx, dz) + school.radius + 0.4))
+      const scale = r / metres
+      g.save()
+      g.translate(x, y)
+      this.circle(0, 0, r, '#8eb3c690', 1)
+      g.fillStyle = '#09171fde'
+      g.fill()
+      this.line(-r, 0, r, 0, '#accada42', 1)
+      this.line(0, -r, 0, r, '#accada42', 1)
+      this.circle(0, 0, r * 0.54, '#accada45', 0.9)
+      const gx = e.right * scale,
+        gy = -e.forward * scale
+      this.circle(gx, gy, school.radius * scale, cyan, 1.6)
+      g.fillStyle = '#45dafe30'
+      g.fill()
+      this.circle(gx, gy, 2.4, cyan, 2)
+      if (Math.hypot(gx, gy) > 9) {
+        g.setLineDash([3, 4])
+        this.line(0, 0, gx, gy, cyan, 1.1)
+        g.setLineDash([])
+      }
+      this.line(-5, 5, 0, -6, lime, 2.6)
+      this.line(5, 5, 0, -6, lime, 2.6)
+      if (!this.small) this.txt('±' + metres.toFixed(1) + ' m', 0, r - 12, 10, white)
+      g.restore()
+      return
+    }
     const scale = r / (this.site.indoor ? 57 : a.f.kind === 'wing' ? 640 : 173)
     g.save()
     g.translate(x, y)
@@ -409,9 +479,9 @@ export class Instruments {
     const attitudeNow = attitude(a.q)
     if (prefs.hud) {
       this.compass(attitudeNow.heading / DEG)
-      if (fpv && !s.aiming) {
+      if (fpv) {
         const angles = attitude(cam.quaternion)
-        this.horizon(angles.roll, angles.pitch, cam)
+        if (!s.aiming) this.horizon(angles.roll, angles.pitch, cam)
         this.flightPath(s)
       }
       this.tape(d.bodyAir.length() * 3.6, 'km/h', tr('空速'), -1)
@@ -516,7 +586,7 @@ export class Instruments {
     if (goal) {
       const school = s.mission?.mode === 'school'
       const n = s.mission?.index ?? me?.next ?? 0
-      const dist = Math.round(p.distanceTo(goal))
+      const dist = school ? p.distanceTo(goal).toFixed(1) : Math.round(p.distanceTo(goal))
       this.tag(
         cam,
         goal,

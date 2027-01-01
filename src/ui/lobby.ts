@@ -142,6 +142,8 @@ export function settings(f: Frame, p: Locale, inGame = false) {
     ${choices('language', language, { auto: tr('跟随系统'), zh: '简体中文', en: 'English' })}
     <h3>${tr('视角与操纵')}</h3>
     ${choices('camera', prefs.camera, views)}
+    <h3>${tr('速度矢量标')}</h3>
+    ${choices('vector', prefs.vector, { ground: '地面航迹', air: '相对空气', off: '隐藏标记' })}
     <h3>${tr('飞行模式')}</h3>
     ${choices<string>('flight', flightMode(prefs, f), f.kind === 'quad' ? { angle: tr('自稳'), horizon: 'Horizon', acro: 'Acro' } : { angle: tr('自稳'), acro: tr('手动') })}
     <button class="secondary wide tuning-link" data-do="tune">${icon('activity', 17)} ${tr('摇杆与角速度')}</button>
@@ -193,7 +195,7 @@ export function manual(input: Inputs) {
   <p><kbd>${k('angle')}</kbd> ${tr('自稳')} · <kbd>${k('horizon')}</kbd> Horizon · <kbd>${k('acro')}</kbd> Acro · <kbd>${k('assist')}</kbd> ${tr('自稳 / 手动')}</p>
   <p>${tr('Horizon 中杆回平，大杆可翻滚。Acro 松杆保持姿态，需反向打杆改平。两者都手动控制油门。')}</p>
   <h3>${tr('飞行仪表')}</h3>
-  <p>${tr('FPV 中的青色圆标指示实际运动方向，中心十字指向镜头。空速相对空气，GS 为水平地速。青色箭头随风向转动。电压与电流为模拟值。')}</p>
+  <p>${tr('带短翼的青圈是速度矢量标。GS 指地面航迹，AS 指相对空气的速度方向。超出视野时显示边缘指引，倒飞向后时显示后向提示。白色准星是镜头中心或射击瞄点。')}</p>
   <h3>${tr('键盘')}</h3><div class="key-list">
     ${keyActions.map((a) => key(k(a), tr(keyLabels[a]))).join('')}
     ${key('Esc', tr('暂停 / 菜单'))}

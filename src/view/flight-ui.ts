@@ -129,6 +129,36 @@ export function instrumentText(a: Flight, control: Inputs, mission?: Mission, ne
         ? Math.ceil(me.respawn) + `<small>${tr('即将重生')}</small>`
         : '',
   )
+  const training = mission?.guidance
+  const task = mission?.task
+  if (training && task && mission) {
+    const { horizontal, vertical, distance, inside, stable, accepted } = training
+    const direction = Math.abs(vertical) < 0.05 ? '·' : vertical > 0 ? '↑' : '↓'
+    const value = (v: number) => (v >= 100 ? Math.round(v) : v.toFixed(1)) + ' m'
+    const holding = task.hold > 0
+    const status = accepted
+      ? tr('保持')
+      : inside
+        ? task.land
+          ? tr('停稳')
+          : tr('减速回平')
+        : Math.abs(vertical) > task.radius
+          ? vertical > 0
+            ? tr('上升')
+            : tr('下降')
+          : tr('靠近目标')
+    const metrics = `<div class="training-range" data-accepted="${accepted}">
+      <span>${task.land ? tr('落点距离') : tr('目标距离')}<b>${value(distance)}</b></span>
+      <span>${tr('水平')}<b>${value(horizontal)}</b></span>
+      <span>${tr('高差')}<b>${direction} ${value(Math.abs(vertical))}</b></span>
+      ${holding ? `<span class="training-hold"><b>${status} · ${Math.max(0, task.hold - mission.hold).toFixed(1)}s</b><progress max="${task.hold}" value="${mission.hold}"></progress></span>` : ''}
+    </div>`
+    put(
+      '#flight-note',
+      `<div class="training-card"><div class="training-title"><strong>${mission.index + 1}/${mission.total}</strong> ${tr(mission.hint)}</div>${metrics}</div>`,
+    )
+    return
+  }
   if (state && me) {
     const race = state.mode === 'race'
     put(

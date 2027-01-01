@@ -226,6 +226,35 @@ export class Game {
       )
       glow.position.copy(ring.position)
       this.goals.add(ring, glow)
+      if (this.site.frame.kind !== 'wing' && !t.land) {
+        // Intersecting hoops locate the actual training volume. A plumb
+        // line and concentric floor mark show the target's footprint.
+        const base = surfaceHeight(this.site, t.goal.x, t.goal.z) + 0.009
+        const hoopMaterial = new T.MeshBasicMaterial({
+          color: navColour,
+          transparent: true,
+          opacity: 0.6,
+          depthWrite: false,
+        })
+        const makeHoop = (radius: number, height: number, width: number) => {
+          const item = new T.Mesh(new T.TorusGeometry(radius, width, 6, 64), hoopMaterial)
+          item.position.set(t.goal.x, height, t.goal.z)
+          this.goals.add(item)
+          return item
+        }
+        makeHoop(r, t.goal.y, r * 0.009)
+        makeHoop(r, t.goal.y, r * 0.009).rotation.y = Math.PI / 2
+        makeHoop(r, base, 0.008).rotation.x = Math.PI / 2
+        makeHoop(r * 0.32, base, 0.007).rotation.x = Math.PI / 2
+        const center = new T.Mesh(new T.SphereGeometry(0.068, 16, 8), ring.material)
+        center.position.copy(t.goal)
+        this.goals.add(center)
+        for (let y = base + 0.07; y < t.goal.y - 0.1; y += 0.3) {
+          const stem = new T.Mesh(new T.CylinderGeometry(0.012, 0.012, 0.15, 5), ring.material)
+          stem.position.set(t.goal.x, y, t.goal.z)
+          this.goals.add(stem)
+        }
+      }
     }
   }
   translate() {

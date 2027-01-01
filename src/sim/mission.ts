@@ -50,7 +50,7 @@ export const scoreKey = (mode: Solo, loc: string, frame: string) => {
           : 'result.course2'
   return [revision, mode, loc, frame].join('.')
 }
-type Task = { label: string; goal: Vector3; radius: number; hold: number; land?: boolean }
+export type Task = { label: string; goal: Vector3; radius: number; hold: number; land?: boolean }
 type Target = { p: Vector3; r: number; done: boolean }
 
 export function lesson(site: Site): Task[] {
@@ -172,6 +172,27 @@ export class Mission {
   get task() {
     return this.tasks[this.index]
   }
+  get guidance() {
+    const task = this.task
+    if (!task || this.mode !== 'school') return
+    const a = this.ship,
+      wing = a.f.kind === 'wing'
+    const horizontal = Math.hypot(a.pos.x - task.goal.x, a.pos.z - task.goal.z)
+    const vertical = task.land ? -a.agl : task.goal.y - a.pos.y
+    const distance = Math.hypot(horizontal, vertical)
+    const inside = task.land
+      ? wing
+        ? Math.abs(a.pos.x) < 8 && Math.abs(a.pos.z) < 155
+        : horizontal < task.radius
+      : distance < task.radius
+    const speed = a.vel.length()
+    const stable = task.land
+      ? a.flown && a.dyn.onGround && speed < 1.5
+      : wing
+        ? a.flown
+        : a.flown && speed < 1.15 && Math.abs(attitude(a.q).roll) < 12 * DEG
+    return { distance, horizontal, vertical, inside, stable, speed, accepted: inside && stable }
+  }
   get gate(): Gate | undefined {
     return this.site.gates[this.index]
   }
@@ -208,14 +229,7 @@ export class Mission {
     if (this.mode === 'target' && this.elapsed > this.limit) this.timedOut = true
     if (this.mode === 'school') {
       const task = this.task
-      const wing = this.site.frame.kind === 'wing'
-      const ok = task.land
-        ? a.flown &&
-          a.dyn.onGround &&
-          a.vel.length() < 1.5 &&
-          (wing ? Math.abs(a.pos.x) < 8 && Math.abs(a.pos.z) < 155 : a.pos.distanceTo(task.goal) < task.radius)
-        : a.pos.distanceTo(task.goal) < task.radius &&
-          (wing ? a.flown : a.vel.length() < 1.15 && Math.abs(attitude(a.q).roll) < 12 * DEG)
+      const ok = this.guidance!.accepted
       this.hold = ok ? this.hold + dt : 0
       if (ok && this.hold >= task.hold) {
         this.index++

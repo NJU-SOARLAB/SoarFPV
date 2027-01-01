@@ -14,7 +14,7 @@ test('USB transmitter with non-centered throttle and asymmetric limits', () => {
   assert.equal(validate(m, 4), '')
   const low = readSticks({ axes: [0.05, -0.97, -0.12, 0.11] }, m)
   assert.equal(low.throttle, 0)
-  assert.ok(Math.abs(low.yaw) === 0)
+  assert.ok(Math.abs(low.yaw + 0.02 / 0.79) < 1e-9)
   const high = readSticks({ axes: [-0.72, 0.85, 0.87, 0.73] }, m)
   assert.deepEqual(high, { throttle: 1, yaw: -1, roll: 1, pitch: 1 })
 })
@@ -109,4 +109,18 @@ test('absent buttons remain unbound, conflicting bindings and damaged stick rang
   map.buttons.fire = -1
   map.channels.yaw.high = Infinity
   assert.match(validate(map, 4), /标定值/)
+})
+
+test('raw transmitter preserves even tiny motion and ignores legacy gamepad response', () => {
+  const map = defaultMap()
+  assert.equal(map.dead, 0)
+  assert.equal(map.expo, 0)
+  map.spring = false
+  map.dead = 0.06
+  map.expo = 0.24
+  const p = readSticks({ axes: [0.012, -0.34, -0.008, 0.55] }, map)
+  assert.equal(p.roll, -0.008)
+  assert.equal(p.yaw, 0.012)
+  assert.equal(p.pitch, 0.55)
+  assert.equal(p.throttle, 0.67)
 })

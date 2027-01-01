@@ -206,11 +206,18 @@ export class ControlsPanel {
         this.redrawInPlace()
         return
       }
-      if (d.toggle === 'spring') m.spring = input.checked
+      if (d.toggle === 'spring') {
+        m.spring = input.checked
+        if (!m.spring) m.dead = m.expo = 0
+        this.redrawInPlace()
+        return
+      }
       if (d.range) {
         const k = d.range as 'expo' | 'dead'
         m[k] = Number(input.value) / 100
         $('[data-value="' + k + '"]', this.root).textContent = input.value + '%'
+        $('.pad-filters summary', this.root).textContent =
+          tr('回中手柄微调') + ' · ' + Math.round(m.dead * 100) + '% / ' + Math.round(m.expo * 100) + '%'
       }
       if (d.axis) {
         const c = m.channels[d.axis as keyof Mapping['channels']]
@@ -363,7 +370,7 @@ export class ControlsPanel {
          <p>${this.sampling ? tr('第 2 步　将所有摇杆沿边缘转满两圈，再结束采样。') : tr('第 1 步　松开回中摇杆。非回中油门拉到最低，然后采样。')}</p>
          <button class="secondary" data-pad="${this.sampling ? 'finish' : 'center'}">${icon('focus', 17)} ${this.sampling ? tr('完成行程采样') : tr('记录中位并开始标定')}</button>
        </div>
-       <div class="curve">${slider('dead', tr('死区'), Math.round(m.dead * 100), 0, 32, '%')}${slider('expo', tr('曲线 Expo'), Math.round(m.expo * 100), 0, 85, '%')}</div>
+       ${m.spring ? `<details class="pad-filters"><summary>${tr('回中手柄微调')} · ${Math.round(m.dead * 100)}% / ${Math.round(m.expo * 100)}%</summary><div class="curve">${slider('dead', tr('死区'), Math.round(m.dead * 100), 0, 32, '%')}${slider('expo', tr('曲线 Expo'), Math.round(m.expo * 100), 0, 85, '%')}</div></details>` : `<p class="binding-note">${tr('遥控器只校准行程和中位。需要调整手感时，请使用“摇杆与角速度”。')}</p>`}
        <button data-panel="switches" class="secondary wide">${tr('绑定 ARM 和飞行模式')} ${icon('arrow', 16)}</button>
        ${this.sampling ? `<button class="text-btn" data-pad="cancel">${tr('取消标定')}</button>` : ''}
        <button class="text-btn" data-pad="factory">${tr('恢复默认映射')}</button>`

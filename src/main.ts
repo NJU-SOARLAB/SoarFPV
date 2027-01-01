@@ -581,7 +581,7 @@ document.addEventListener('click', (ev) => {
       .forEach((b) => b.setAttribute('aria-pressed', String(b === target)))
     savePrefs()
   }
-  if (d.choice === 'quality' || d.choice === 'camera' || d.choice === 'sensor') {
+  if (d.choice === 'quality' || d.choice === 'camera' || d.choice === 'sensor' || d.choice === 'vector') {
     Object.assign(prefs, { [d.choice]: d.val })
     target
       .closest('.choices')!

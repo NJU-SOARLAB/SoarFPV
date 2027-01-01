@@ -83,8 +83,12 @@ Pair Bluetooth devices with the operating system or connect a USB controller. A 
 
 1. Pick the device. Disable spring return for a non-centring radio and lower its throttle. Centre all other axes.
 2. Choose **Detect axes**. Raise throttle, yaw right, pull pitch back and roll right in turn. Hold each movement briefly and return to the starting position when prompted. For manual mapping, choose the axes and polarity and click **Capture center**.
-3. Sweep both sticks to their limits, finish calibration and check the live values. Set deadband, expo and buttons, then save the profile. Cancelling detection leaves the original mapping intact.
+3. Sweep both sticks to their limits, finish calibration and check the live values. Assign buttons, then save the profile. Cancelling detection leaves the original mapping intact.
 4. Keep the throttle low through arming and spool-up. Disconnecting pauses solo flight and neutralizes online inputs. Another identical radio on a different port cannot take over mid-flight. Select your device again if its index changes on reconnection.
+
+Radio calibration starts with zero deadband and zero expo. With a non-centering throttle the input stage uses only endpoints, centers and axis reversal. Spring gamepads can opt into trim. Per-aircraft curves are separate.
+
+Training shows range, horizontal error and signed vertical error. A drop line connects the target to its ground mark. The cyan winged flight path marker projects ground velocity (GS) or wind-relative velocity (AS). A chevron marks travel outside the frame. AFT indicates motion behind the camera.
 
 ### Radio switches and Acro
 

@@ -35,6 +35,7 @@ test('assign ARM and modes to AUX axes on a radio with zero buttons and fly afte
     .locator('label.toggle')
     .filter({ has: page.locator('[data-toggle=spring]') })
     .click()
+  await expect(page.locator('[data-range=dead],[data-range=expo]')).toHaveCount(0)
   await page.click('.control-tabs [data-panel=switches]')
   for (const [key, i] of [
     ['arm', 4],
@@ -50,6 +51,9 @@ test('assign ARM and modes to AUX axes on a radio with zero buttons and fly afte
   await proof(page, 'switches')
   await page.click('[data-pad=save]')
   await page.reload()
+  const settings = await page.evaluate(() => JSON.parse(localStorage.getItem('soar.fpv.pad.OpenTX USB|6|0')!))
+  expect(settings.dead).toBe(0)
+  expect(settings.expo).toBe(0)
   await move(4, 1)
   await move(5, 1)
   await expect(page.locator('.device-btn')).not.toContainText('Keyboard')

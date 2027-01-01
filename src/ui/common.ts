@@ -1,3 +1,4 @@
+import type { TrackMode } from '../view/navigation'
 import type { Cue } from '../view/music'
 import type { Sensor } from '../view/lens'
 import { loadTune, type Tune } from '../sim/rates'
@@ -196,6 +197,7 @@ export type Prefs = {
   camera: CameraMode
   shutter: number
   fisheye: number
+  vector: TrackMode
   sensor: Sensor
   glow: number
   flare: number
@@ -227,6 +229,7 @@ const defaults: Prefs = {
   camera: 'fpv',
   shutter: 18,
   fisheye: 60,
+  vector: 'ground',
   sensor: 'digital',
   glow: 65,
   flare: 55,

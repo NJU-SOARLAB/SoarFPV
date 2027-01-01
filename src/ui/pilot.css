@@ -515,3 +515,12 @@ dialog button[data-pad='save'] {
     max-width: calc(100vw - 120px);
   }
 }
+
+.pad-filters {
+  margin: 14px 0;
+  color: #cad7df;
+  font-size: 13px;
+}
+.pad-filters summary {
+  cursor: pointer;
+}

@@ -476,3 +476,94 @@
     gap: 3px;
   }
 }
+
+#flight-note:has(.training-card) {
+  padding: 0;
+  background: #07131de0;
+  box-shadow: 0 3px 16px #07131d24;
+  border: 1px solid #c1e7f645;
+  max-width: min(560px, 92%);
+  width: max-content;
+  white-space: normal;
+  border-radius: 9px;
+}
+.training-title {
+  padding: 6px 14px 5px;
+  font-size: 13px;
+  text-align: center;
+}
+.training-title strong {
+  margin-right: 6px;
+}
+.training-range {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-around;
+  gap: 0;
+  border-top: 1px solid #c1e7f625;
+  padding: 7px 0;
+}
+.training-range span {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: 0 13px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: #bacee0;
+}
+.training-range span + span {
+  border-left: 1px solid #c1e7f625;
+}
+.training-range b {
+  font: 600 15px var(--mono);
+  white-space: nowrap;
+  color: #ecfaff;
+}
+.training-range span:first-child b {
+  color: #70eaff;
+}
+.training-range .training-hold b {
+  font: 600 12px system-ui;
+  color: #ffd798;
+}
+.training-range[data-accepted='true'] :is(b, .training-hold b) {
+  color: var(--acid);
+}
+#flight-note .training-hold progress {
+  width: 100%;
+  margin-top: 5px;
+}
+@media (max-width: 720px), (max-height: 500px) {
+  .training-title {
+    font-size: 11px;
+    padding: 4px 6px;
+  }
+  .training-range {
+    padding: 4px 0;
+  }
+  .training-range span {
+    font-size: 10px;
+    padding: 0 7px;
+  }
+  .training-range b {
+    font-size: 12px;
+  }
+  .training-range .training-hold b {
+    font-size: 10px;
+  }
+}
+@media (max-height: 500px) and (min-width: 670px) {
+  #flight #flight-note:has(.training-card) {
+    top: 47px;
+    left: auto;
+    right: 9px;
+    transform: none;
+    max-width: 49%;
+  }
+}
+@media (max-width: 380px) {
+  .training-range span {
+    padding: 0 4px;
+  }
+}

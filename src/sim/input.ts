@@ -21,7 +21,7 @@ export const axisLabel = { throttle: '油门 / 总距', yaw: '偏航', pitch: '�
 export function defaultMap(buttons = Infinity): Mapping {
   const channel = (axis: number, reverse = false) => ({ axis, reverse, low: -1, center: 0, high: 1 })
   const mapping: Mapping = {
-    dead: 0.06,
+    dead: 0,
     expo: 0,
     aux: {},
     operation: {},
@@ -67,6 +67,9 @@ export function loadProfile(gp: Gamepad): Mapping {
   try {
     // Existing pilot mappings predate retracts. Don't steal an assigned button.
     if (m.buttons.gear === undefined) m.buttons.gear = Object.values(m.buttons).includes(5) ? -1 : 5
+    // Pre-linear profiles used 6% deadband and sometimes 24% expo.
+    // Preserve axis limits and switch assignments when migrating them.
+    if (!m.spring || (m.dead === 0.06 && (m.expo === 0.24 || m.expo === 0))) m.dead = m.expo = 0
     m.aux ??= {}
     m.operation ??= {}
     for (const key of commands)
@@ -141,7 +144,7 @@ export function readSticks(gp: Pick<Gamepad, 'axes'>, m: Mapping) {
   const value = (key: Axis) => {
     const c = m.channels[key],
       throttle = key === 'throttle'
-    return normalized(gp.axes[c.axis] ?? c.center, c, throttle && !m.spring ? 0 : m.dead, throttle ? 0 : m.expo)
+    return normalized(gp.axes[c.axis] ?? c.center, c, m.spring ? m.dead : 0, throttle || !m.spring ? 0 : m.expo)
   }
   return { throttle: (1 + value('throttle')) * 0.5, roll: value('roll'), yaw: value('yaw'), pitch: value('pitch') }
 }
