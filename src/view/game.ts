@@ -1,3 +1,9 @@
+import { beginImmersion } from './xr/layer'
+import type { StereoSummary } from './xr/stats'
+import type { Headset } from './xr/session'
+import type { HeadsetOptions } from '../ui/headset'
+import type { XRControlSample } from './xr/controllers'
+import type { XRMenuAction } from './xr/instruments'
 import { hoverBeacon } from './hover'
 import {
   flightMode,
@@ -33,7 +39,7 @@ import { flightShell, instrumentText, translateFlightShell } from './flight-ui'
 import { Instruments, stall } from './hud'
 import { EngineSound } from './sound'
 
-export type Menu = 'pause' | 'help' | 'crash' | 'result' | 'timeout' | 'lost' | 'settings' | 'controls'
+export type Menu = 'headset' | 'pause' | 'help' | 'crash' | 'result' | 'timeout' | 'lost' | 'settings' | 'controls'
 const navColour = 0x41dffc
 export class Game {
   readonly tuning: Tune
@@ -110,7 +116,228 @@ export class Game {
     if (this.disposed) return
     this.onDeviceLost()
   }
+  private xr?: Headset
+  xrStats?: StereoSummary
+  private xrStarting = false
+  private lastInput = 0
+  private readonly upright = new T.PerspectiveCamera()
+  private readonly xrEuler = new T.Euler(0, 0, 0, 'YXZ')
+  get immersive() {
+    return !!this.xr || this.xrStarting
+  }
+  get headsetSticks() {
+    return !!this.xr?.sticks
+  }
+  async enterHeadset(config: HeadsetOptions) {
+    if (this.disposed || !this.ready || this.immersive) return
+    this.xrStarting = true
+    let session: XRSession | undefined
+    try {
+      const start = beginImmersion(this.renderer.device)
+      session = await start
+      const { Headset } = await import('./xr/session')
+      if (this.disposed) {
+        await session.end()
+        return
+      }
+      const xr = await Headset.start(session, this.renderer, this.camera, config, {
+        draw: this.drawXR,
+        choose: this.xrChoose,
+        pause: (reason) => this.xrMenu(true, reason),
+        act: (command) => this.act(command),
+        exit: this.xrEnded,
+      })
+      if (this.disposed) {
+        xr.dispose()
+        return
+      }
+      this.xr = xr
+      this.lastInput = 0
+      this.canvas.dataset.xr = xr.transport
+      this.canvas.dataset.xrInput = config.source
+      cancelAnimationFrame(this.frameHandle)
+      this.lens?.dispose()
+      this.lens = undefined
+      this.resume()
+      if (this.ship.phase === 'crashed' || this.mission?.finished || this.mission?.timedOut) this.xrMenu(true)
+      else this.canvas.dataset.xrMenu = 'false'
+      xr.run()
+    } catch (e) {
+      if (this.xr) {
+        this.xr.dispose()
+        this.xrEnded(e)
+      } else if (session) await session.end().catch(() => {})
+      throw e
+    } finally {
+      this.xrStarting = false
+    }
+  }
+  endHeadset() {
+    this.xr?.end()
+  }
+  private xrEnded = (failure?: unknown) => {
+    const xr = this.xr
+    if (xr && xr.stereo.width) {
+      this.xrStats = {
+        ...xr.stats.report(),
+        scene: this.site.place.id,
+        aircraft: this.site.frame.name,
+        layer: xr.transport,
+        width: xr.stereo.width,
+        height: xr.stereo.height,
+        hz: xr.session.frameRate ?? 0,
+      }
+    }
+    this.xr = undefined
+    delete this.canvas.dataset.xr
+    delete this.canvas.dataset.xrInput
+    delete this.canvas.dataset.xrMenu
+    if (this.disposed) return
+    this.frames.reset()
+    this.size()
+    this.lens = opticalPass(this.renderer, this.scene, this.camera, prefs.upscale, prefs.temporal)
+    this.last = 0
+    this.first = true
+    this.controls.clear()
+    this.camera.reset()
+    const phase = this.net?.state?.phase
+    if (phase !== 'lobby' && phase !== 'result') {
+      this.pause(
+        this.ship.phase === 'crashed'
+          ? 'crash'
+          : this.mission?.finished
+            ? 'result'
+            : this.mission?.timedOut
+              ? 'timeout'
+              : 'pause',
+      )
+    }
+    this.frameHandle = requestAnimationFrame(this.loop)
+    if (failure) {
+      console.error(failure)
+      notify(tr('VR 会话中断，已返回普通视图'))
+    }
+  }
+  private xrMenu(show: boolean, reason?: string) {
+    const xr = this.xr
+    if (!xr) return
+    this.menuOpen = show
+    this.paused = show && !this.net
+    this.controls.clear()
+    this.controls.enabled = !show
+    this.audio?.volume(0)
+    this.last = 0
+    xr.setMenu(show, reason)
+    this.canvas.dataset.xrMenu = String(show)
+  }
+  private xrChoose = (action: XRMenuAction) => {
+    const xr = this.xr
+    if (!xr) return
+    if (action === 'exit') {
+      xr.end()
+      return
+    }
+    if (action === 'recenter') {
+      xr.recenter()
+      return
+    }
+    if (xr.sticks && !xr.sample?.connected) {
+      this.xrMenu(true, tr('VR 手柄已断开'))
+      return
+    }
+    if (!xr.sticks && this.controls.device === 'gamepad' && !this.controls.gp) {
+      this.xrMenu(true, tr('控制器已断开'))
+      return
+    }
+    if (action === 'reset' || this.ship.phase === 'crashed' || this.mission?.finished || this.mission?.timedOut) {
+      if (this.net) this.net.reset()
+      else this.reset()
+    }
+    this.xrMenu(false)
+  }
+  private drawXR = (now: number, pose: XRViewerPose) => {
+    const xr = this.xr
+    if (!xr || this.disposed) return
+    const c = this.controls
+    // Headset browsers suspend the window animation clock. Poll the same
+    // physical transmitter from XR's frame callback while it owns the view.
+    if (!xr.sticks) c.poll()
+    const dt = this.last ? clamp((now - this.last) / 1000, 0, 0.1) : 0
+    const inputSeconds = this.lastInput ? clamp((now - this.lastInput) * 0.001, 0, 0.1) : 0
+    this.lastInput = now
+    const sample = xr.poll(inputSeconds, this.ship, c)
+    if (xr.ending || this.disposed) return
+    if (xr.sticks && !sample.connected && !xr.menu) this.xrMenu(true, tr('VR 手柄已断开'))
+    this.last = now
+    if (!this.paused) this.fly(dt, sample)
+    else this.camera.follow(this.ship, 0, prefs, this.aiming, this.mission?.hoverTarget?.goal)
+    if (!xr.menu && !this.net) {
+      if (this.ship.phase === 'crashed') {
+        this.vibrate(0.86)
+        this.xrMenu(true, tr(this.ship.fault))
+      } else if (this.mission?.finished) this.xrMenu(true, tr('挑战完成'))
+      else if (this.mission?.timedOut) this.xrMenu(true, tr('超出时间'))
+    }
+    let anchor: T.PerspectiveCamera = this.camera
+    if (xr.config.horizon === 'level') {
+      const upright = this.upright
+      upright.near = this.camera.near
+      upright.far = this.camera.far
+      upright.layers.mask = this.camera.layers.mask
+      upright.position.copy(this.camera.position)
+      this.xrEuler.setFromQuaternion(this.camera.quaternion, 'YXZ')
+      upright.rotation.set(0, this.xrEuler.y, 0)
+      upright.updateMatrixWorld()
+      anchor = upright
+    }
+    const stereo = xr.stereo
+    if (!stereo.track(anchor, pose, xr.menu, xr.translation)) return
+    this.aircraft.visible = prefs.camera !== 'fpv' && !this.net?.me?.respawn
+    // The XR compositor can clear a fresh framebuffer on every callback.
+    // Keep accepting input and updating head pose even while geometry is
+    // queued. Only count actual stereo renders towards the FPS display.
+    const redraw = !this.frames.busy || !stereo.hasScene
+    if (redraw) {
+      this.scene.update(
+        stereo.rig.camera,
+        this.paused ? 0 : dt,
+        this.mission?.index ?? this.net?.me?.next ?? 0,
+        this.ship.time,
+      )
+      this.scene.cull(this.renderer)
+    }
+    const probe = redraw && prefs.fps && this.timer && this.frames.beginProbe(now) ? this.timer : null
+    probe?.begin()
+    stereo.render(
+      now,
+      this.scene,
+      {
+        ship: this.ship,
+        controls: c,
+        mission: this.mission,
+        net: this.net,
+        xr: xr.sticks,
+        connected: sample.connected,
+        throttleMode: xr.config.throttle,
+        hidden: !prefs.hud,
+        reason: xr.reason,
+        timing: this.frames,
+      },
+      redraw,
+    )
+    xr.stats.measure(now, redraw, xr.menu)
+    if (probe) this.frames.endProbe(probe.end())
+    if (redraw) this.frames.submit(this.renderer.device.queue, now, true)
+    if (this.first || this.tickUi <= dt) {
+      this.frames.internal = stereo.width + '×' + stereo.height + ' ×2'
+      this.tickUi = 0.2
+      instrumentText(this.ship, c, this.mission, this.net)
+    } else this.tickUi -= dt
+    this.first = false
+  }
+
   private size() {
+    if (this.xr) return
     const w = this.canvas.clientWidth,
       h = this.canvas.clientHeight
     if (!w || !h) return
@@ -312,6 +539,10 @@ export class Game {
   }
   pause(menu: Menu) {
     if (this.disposed) return
+    if (this.xr) {
+      this.xrMenu(true, menu === 'lost' ? tr('控制器已断开') : undefined)
+      return
+    }
     this.menuOpen = true
     this.paused = !this.net
     this.controls.clear()
@@ -322,6 +553,22 @@ export class Game {
   act(cmd: Action) {
     const a = this.ship,
       s = this.controls.stick
+    if (this.xr) {
+      if (cmd === 'recenter') {
+        this.xr.recenter()
+        return
+      }
+      if (cmd === 'pause' || cmd === 'help') {
+        if (this.xr.menu) this.xrChoose('resume')
+        else this.xrMenu(true)
+        return
+      }
+      if (cmd === 'reset') {
+        this.xrChoose('reset')
+        return
+      }
+      if (this.xr.menu && cmd !== 'disarm') return
+    }
     if (cmd === 'pause') return this.pause('pause')
     if (cmd === 'help') return this.pause('help')
     if (cmd === 'reset') {
@@ -351,11 +598,11 @@ export class Game {
           this.audio?.event('switch')
           notify(tr(a.autoRotating ? '电机已停，保持旋翼转速' : '动力已上锁'), 1.2)
         } else if (!live) {
-          if (cmd !== 'armOn' && this.controls.armPosition !== undefined) {
+          if (!this.xr?.sticks && cmd !== 'armOn' && this.controls.armPosition !== undefined) {
             notify(tr('将开关拨回 DISARM，再拨到 ARM'), 1.9)
             return
           }
-          const throttle = this.controls.armThrottle()
+          const throttle = this.xr?.sticks ? (this.xr.sample?.armThrottle ?? 1) : this.controls.armThrottle()
           if (!a.quickArm(throttle)) {
             notify(tr('油门归零后重新解锁'), 1.6)
           } else {
@@ -559,11 +806,16 @@ export class Game {
         .playEffect('dual-rumble', { duration: 120, strongMagnitude: power, weakMagnitude: power * 0.53 })
         .catch(() => {})
   }
-  private fly(dt: number) {
+  private fly(dt: number, xr?: XRControlSample) {
     const a = this.ship,
       c = this.controls,
       mission = this.mission
-    const stick = c.read(dt, this.site.frame, a.phase, a.dyn.onGround)
+    const stick = xr?.sticks ? c.stick : c.read(dt, this.site.frame, a.phase, a.dyn.onGround)
+    if (xr?.sticks) {
+      const { throttle, pitch, roll, yaw, brake } = xr.sticks
+      Object.assign(stick, { throttle, pitch, roll, yaw, brake })
+      c.firing = xr.firing
+    }
     if (isTiltrotor(a.f) && a.dyn.onGround && stick.cruise) stick.cruise = false
     const input = tuneSticks(stick, a.f, this.tuning)
     input.brake = stick.brake || this.touchBrake
@@ -621,7 +873,7 @@ export class Game {
       a.dyn.nacelle,
       a.dyn.collective,
     )
-    this.scene.update(this.camera, dt, mission?.index ?? this.net?.me?.next ?? 0, a.time)
+    if (!this.xr) this.scene.update(this.camera, dt, mission?.index ?? this.net?.me?.next ?? 0, a.time)
     if (this.audio) {
       const phase = this.net?.state?.phase
       this.audio.volume(
@@ -651,7 +903,7 @@ export class Game {
     }
   }
   private loop = (now: number) => {
-    if (this.disposed) return
+    if (this.disposed || this.xr) return
     this.frameHandle = requestAnimationFrame(this.loop)
     if (this.frames.busy || (this.paused && !this.first)) return
     const dt = this.last ? clamp((now - this.last) / 1000, 0, 0.25) : 0
@@ -716,6 +968,8 @@ export class Game {
   dispose() {
     if (this.disposed) return
     this.disposed = true
+    this.xr?.dispose()
+    this.xr = undefined
     if (this.net) this.net.onEvent = undefined
     this.resize.disconnect()
 

@@ -43,6 +43,7 @@ export function defaultMap(buttons = Infinity): Mapping {
       horizon: -1,
       acro: -1,
       disarm: -1,
+      recenter: -1,
       help: -1,
       hud: -1,
       fullscreen: -1,

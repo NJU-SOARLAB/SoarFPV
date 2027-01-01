@@ -24,6 +24,7 @@ export const commands = [
   'sensor',
   'gimbalUp',
   'gimbalDown',
+  'recenter',
 ] as const
 export type Command = (typeof commands)[number]
 export type Action = Command | 'armOn' | 'hoverMode' | 'wingMode'
@@ -51,6 +52,7 @@ export const buttonLabel: Record<Command, string> = {
   sensor: '变焦 / 切换相机',
   gimbalUp: '云台上仰',
   gimbalDown: '云台下俯',
+  recenter: 'VR 视角复位',
 }
 export const movementLabel = {
   more: '增加油门',
@@ -90,6 +92,7 @@ export const defaultKeys: KeyMap = {
   sensor: 'KeyZ',
   gimbalUp: 'BracketRight',
   gimbalDown: 'BracketLeft',
+  recenter: 'KeyN',
   fullscreen: 'KeyX',
   fire: 'Space',
   brake: 'KeyG',
@@ -136,7 +139,7 @@ export function loadKeys(): KeyMap {
   const stored = saved<KeyMap>('keys', defaultKeys)
   const keys = { ...stored }
   // Extend old keymaps without overwriting pilots' custom bindings.
-  for (const k of ['transition', 'sensor', 'gimbalUp', 'gimbalDown'] as const)
+  for (const k of ['transition', 'sensor', 'gimbalUp', 'gimbalDown', 'recenter'] as const)
     if (!keys[k]) {
       const available = [defaultKeys[k], ...Object.values(defaultKeys), 'KeyJ', 'KeyY', 'KeyQ', 'KeyI']
       keys[k] = available.find((code) => !Object.values(keys).includes(code)) ?? defaultKeys[k]

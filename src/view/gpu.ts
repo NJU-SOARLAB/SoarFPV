@@ -9,16 +9,29 @@ export function checkGpu() {
   if (!navigator.gpu) throw new GpuError(tr('当前浏览器不支持 WebGPU，请更新浏览器并开启硬件加速。'))
 }
 
+const xrDevices = new WeakSet<GPUDevice>()
+export const canPresentXR = (device: GPUDevice) => xrDevices.has(device)
 export async function requestGpu() {
   checkGpu()
   // Ask only for capabilities the simulator actually uses. Some adapters
   // advertise optional format tiers that cannot be used for presentation.
   try {
-    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })
+    const dual =
+      !!navigator.xr && 'XRGPUBinding' in globalThis && typeof Reflect.get(globalThis, 'XRGPUBinding') === 'function'
+    const compatible = dual
+      ? await navigator.gpu
+          .requestAdapter({ powerPreference: 'high-performance', xrCompatible: true } as GPURequestAdapterOptions & {
+            xrCompatible: true
+          })
+          .catch(() => null)
+      : null
+    const adapter = compatible ?? (await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }))
     if (!adapter) throw new Error('No adapter')
-    return await adapter.requestDevice({
+    const device = await adapter.requestDevice({
       requiredFeatures: adapter.features.has('timestamp-query') ? ['timestamp-query'] : [],
     })
+    if (compatible) xrDevices.add(device)
+    return device
   } catch (cause) {
     throw new GpuError(tr('没有可用的 WebGPU 适配器，请检查显卡驱动和浏览器设置。'), { cause })
   }

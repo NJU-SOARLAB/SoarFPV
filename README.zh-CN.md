@@ -2,7 +2,7 @@
 
 **[在 SOARLAB 官网开始飞行](https://www.soar-lab.org/SoarFPV/)**　·　免安装，使用支持 WebGPU 的浏览器
 
-[English](README.md) · 简体中文　|　[GPL-3.0-only](LICENSE)　|　[机体与气动](docs/flight-model.md)　|　[动力学试验台](docs/dynamics.md)　|　[联机协议](docs/multiplayer.md)　|　[素材来源](docs/assets.md)
+[English](README.md) · 简体中文　|　[GPL-3.0-only](LICENSE)　|　[机体与气动](docs/flight-model.md)　|　[动力学试验台](docs/dynamics.md)　|　[VR 头显](docs/vr.md)　|　[联机协议](docs/multiplayer.md)　|　[素材来源](docs/assets.md)
 
 ![SoarFPV 概念封面](public/art/cover.webp)
 
@@ -108,6 +108,10 @@ npm run dev
 - **AURA 3S** 在自稳下松杆减速。按 **Z** 进入机载镜头，使用 **[** 和 **]** 在 −90° 到 +45° 间调整拍摄方向。**OmniNxt** 的 **Z** 按虚拟前视、右前、右后、左后、左前顺序循环。按 **C** 返回追尾视角。
 - **RIFT 580 / ZEN** 在「飞行设置 → 螺距曲线」中拖动五个点或输入角度，每款直升机分别保存。自稳时油门杆控制升降率，按 **3** 切到手动才直接使用曲线。RIFT 默认 3D 对称曲线，中杆为 0°，倒飞时用负总距。按 **1** 返回自稳。
 - **ZMO** 建议从「云溪航校 → 飞行练习」开始。按 **Enter** 立即解锁，**W** 爬升到 12 m 后松开，保持到读秒结束。按 **T** 进入巡航，观察短舱从 0° 转到 90°。按提示再次按 **T**，留出减速距离，再用 **S** 降落。可把「垂起 / 固定翼」绑到两段开关。地面和低于 2.1 m 时禁止切入巡航。自由飞行的空中起飞从巡航开始。
+
+### VR 头显
+
+在支持 WebGPU 和沉浸式 WebXR 的头显浏览器打开大厅，点 **VR 飞行**，或从已开始的架次进入。选择保留遥控器标定或启用 VR 双摇杆。左杆拉到底按 **A** 解锁，**B** 切模式，**X** 切视角，按左摇杆暂停。双握把或 **N** 重新居中。[头显指南](docs/vr.md)涵盖 PICO 4 Ultra 和 Space Pro、画面提交、控制器和退出后的帧时报告。
 
 ### 动力学试验台
 

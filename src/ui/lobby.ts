@@ -69,6 +69,7 @@ export function home(f: Frame, p: Locale, controls: Inputs) {
         <div class="mode-desc">${record ? icon('trophy', 16) + tr(' 个人最佳　') + fmtTime(record.best) : tr(modes[mode].desc)}</div>
       </div>
       <button class="score-switch" data-do="music" aria-pressed="false"><span class="equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="score-title">${tr('播放音乐')}</span></button>
+      <button class="link-room vr-entry xr-only" data-do="vr">${icon('vr', 19)} ${tr('VR 飞行')} ${icon('right', 15)}</button>
       <button class="link-room"  data-do="online">${icon('users', 17)} ${tr('加入房间')} ${icon('right', 15)}</button>
     </section>
     <section class="preflight" aria-label="${tr('本次飞行')}">
@@ -140,6 +141,7 @@ export function settings(f: Frame, p: Locale, inGame = false) {
     ${choices('language', language, { auto: tr('跟随系统'), zh: '简体中文', en: 'English' })}
     <h3>${tr('视角与操纵')}</h3>
     ${choices('camera', prefs.camera, views)}
+    <button class="secondary wide tuning-link vr-settings-link" data-do="vr">${icon('vr', 18)} ${tr('VR 飞行')}</button>
     <h3>${tr('速度矢量标')}</h3>
     ${choices('vector', prefs.vector, { ground: '地面航迹', air: '相对空气', off: '隐藏标记' })}
     <h3>${tr('飞行模式')}</h3>

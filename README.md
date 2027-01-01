@@ -2,7 +2,7 @@
 
 **[Fly SoarFPV on the SOARLAB website](https://www.soar-lab.org/SoarFPV/)** · Requires WebGPU · No installation
 
-English · [简体中文](README.zh-CN.md)　|　[GPL-3.0-only](LICENSE)　|　[Flight model](docs/flight-model.md)　|　[Dynamics Lab](docs/dynamics.md)　|　[Performance](docs/performance.md)　|　[Asset credits](docs/assets.md)
+English · [简体中文](README.zh-CN.md)　|　[GPL-3.0-only](LICENSE)　|　[Flight model](docs/flight-model.md)　|　[Dynamics Lab](docs/dynamics.md)　|　[VR](docs/vr.md)　|　[Performance](docs/performance.md)　|　[Asset credits](docs/assets.md)
 
 ![Concept illustration for SoarFPV](public/art/cover.webp)
 
@@ -108,6 +108,10 @@ Training shows range, horizontal error and signed vertical error. A plumb line m
 - **AURA 3S** brakes when you release the sticks in Assist. Press **Z** to use the onboard camera and **[** or **]** to tilt from −90° to +45°. On **OmniNxt**, **Z** cycles through virtual front, front right, rear right, rear left and front left. Press **C** for chase.
 - **RIFT 580 / ZEN** each remember five collective pitch points. Open **Flight settings → Pitch curve**, then drag or type angles. Assist commands a climb rate. Press **3** for manual collective. The 580 starts with a symmetric curve and zero pitch at center. Use negative pitch when inverted. **1** returns to Assist.
 - **ZMO** has a four-step lesson at Green Valley. Press **Enter** to arm, climb to 12 m with **W** and release to hold. When prompted press **T**. The two forward nacelles tilt from 0° to 90°. Press **T** again with room to slow down, then **S** to descend. A two-position AUX switch can bind to **VTOL / fixed wing**. Forward transition is locked on the pad and below 2.1 m. Air starts use cruise.
+
+### Headset flight
+
+Open the game in a WebGPU and immersive WebXR browser. Choose **Fly in VR** in the lobby, or enter from a running flight. Keep your radio and calibration or enable the VR controllers. Pull the left stick down and press **A** to arm. **B** switches flight mode, **X** changes the camera, and pressing the left stick opens the headset menu. Recenter with both grips or **N**. The [VR guide](docs/vr.md) covers PICO 4 Ultra and Space Pro, the display bridge, input modes and on-device frame statistics.
 
 ### Dynamics Lab
 

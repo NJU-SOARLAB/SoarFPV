@@ -16,6 +16,7 @@ export function flightShell() {
     <div class="in-game" id="pilot-keys"></div>
     <div class="in-game flight-actions">
      <button class="viewbtn" data-do="view" aria-label="${tr('切换视角')}">${icon('video')}<span id="cam"></span><kbd id="cam-key"></kbd></button>
+     ${button('vr', 'vr', tr('VR 飞行'), 'icon-btn xr-only')}
      ${button('restart', 'reset', tr('复位'))}${button('help', 'help', tr('操作指南'))}${button('pause', 'pause', tr('暂停与设置'))}
     </div>
     <div id="flight-note" class="in-game"></div>

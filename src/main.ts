@@ -1,3 +1,12 @@
+import {
+  detectHeadset,
+  headsetPanel,
+  flightReport,
+  options as headsetOptions,
+  setHeadset,
+  unavailable,
+  headsetReady,
+} from './ui/headset'
 import { configuredFrame } from './sim/airframe-tuning'
 import { shutterReadout } from './view/exposure'
 import { Music, cues, soundtrack } from './view/music'
@@ -259,6 +268,10 @@ function openControls(tuning: boolean | 'collective' = false) {
 function showMenu(menu: Menu) {
   const g = game
   if (!g) return
+  if (menu === 'headset') {
+    modalBox('headset', tr('VR 飞行'), headsetReady() ? headsetPanel(input) : unavailable())
+    return
+  }
   if (menu === 'controls') {
     openControls()
     return
@@ -292,11 +305,12 @@ function showMenu(menu: Menu) {
   modalBox(
     menu,
     heading,
-    `<div class="flight-menu">${summary}
+    `<div class="flight-menu">${summary}${flightReport(g.xrStats)}
     ${
       !failed && !result
         ? `<button data-do="resume" class="primary wide">${icon('play', 18)} ${tr('继续飞行')}</button>
     <div class="menu-line"><button data-do="controls" class="secondary">${icon('gamepad', 17)} ${tr('控制器')}</button><button data-do="options" class="secondary">${icon('settings', 17)} ${tr('飞行设置')}</button></div>
+    <button data-do="vr" class="secondary xr-only">${icon('vr', 18)} ${tr('VR 飞行')}</button>
     <button data-do="help" class="secondary">${icon('help', 18)} ${tr('操作指南')}</button>`
         : ''
     }
@@ -321,6 +335,7 @@ function leave() {
 }
 function roomView(room: RoomState) {
   if (room.phase === 'lobby' || room.phase === 'result') {
+    if (game?.immersive) game.endHeadset()
     const key =
       room.phase +
       room.host +
@@ -392,7 +407,7 @@ function getAudio() {
   }
   return audio
 }
-async function start(action: 'go' | 'create' | 'join', testFlight = false) {
+async function start(action: 'go' | 'create' | 'join', testFlight = false, headset = false) {
   if (pending || game) return
   if (input.device === 'gamepad' && !input.gp) {
     openControls()
@@ -491,6 +506,7 @@ async function start(action: 'go' | 'create' | 'join', testFlight = false) {
     } else {
       dismiss()
       window.focus()
+      if (headset) g.pause('headset')
     }
   } catch (err) {
     if (id !== epoch) return
@@ -525,6 +541,44 @@ function action(key: string) {
     return
   }
   if (pending) return
+  if (key === 'vr') {
+    if (game) game.pause('headset')
+    else {
+      if (modal) dismiss()
+      if (!headsetReady()) modalBox('headset', tr('VR 飞行'), unavailable())
+      else void start('go', false, true)
+    }
+    return
+  }
+  if (key === 'xr-retry') {
+    void detectHeadset(true).then(() => {
+      if (modal === 'headset') action('vr')
+    })
+    return
+  }
+  if (key === 'immerse' && game && modal === 'headset') {
+    const g = game
+    if (g.immersive) return
+    const config = headsetOptions(input)
+    if (config.source === 'pilot' && input.device === 'touch') {
+      notify(tr('请选择 VR 双摇杆或连接遥控器'))
+      return
+    }
+    if (config.source === 'pilot' && missingRadio()) return
+    const launch = g.enterHeadset(config)
+    dismiss()
+    void launch.catch((e) => {
+      if (game !== g || g.disposed) return
+      g.pause('headset')
+      notify(
+        e instanceof DOMException && e.name === 'NotAllowedError'
+          ? tr('请允许浏览器进入 VR')
+          : tr('未能开启 VR，请确认头显已连接'),
+        4,
+      )
+    })
+    return
+  }
   if (key === 'dynamics') {
     void openLab()
     return
@@ -634,6 +688,13 @@ document.addEventListener('click', (ev) => {
     place = placeById(d.map)!
     render()
   }
+  if (d.choice?.startsWith('xr-') && d.val && modal === 'headset' && game) {
+    const scroll = dialog.scrollTop
+    setHeadset(input, d.choice.slice(3), d.val)
+    showMenu('headset')
+    dialog.scrollTop = scroll
+    return
+  }
   if (d.choice === 'online') {
     mode = d.val as Mode
     render()
@@ -732,6 +793,14 @@ document.addEventListener('keydown', (e) => {
     }
     return
   }
+  if (game?.immersive && !input.enabled) {
+    const key = keyFor(input.keymap, e.code)
+    if (key === 'reset' || key === 'pause' || key === 'recenter' || key === 'disarm') {
+      e.preventDefault()
+      game.act(key)
+    }
+    return
+  }
   if (game || pending || edit) return
   if (e.code === 'Escape' && page !== 'home') {
     navigate(page === 'online' ? 'home' : back)
@@ -750,7 +819,7 @@ document.addEventListener('keydown', (e) => {
   else if (shortcut === 'mute') action('mute')
 })
 function loseFocus() {
-  if (game?.ready && !game.net && !game.paused && !modal) game.pause('pause')
+  if (game?.ready && !game.immersive && !game.net && !game.paused && !modal) game.pause('pause')
 }
 function refreshLanguage() {
   game?.translate()
@@ -808,10 +877,11 @@ function poll(t: number) {
       render()
     }
   }
-  input.poll()
+  if (!game?.immersive) input.poll()
   controlsPanel?.tick(t)
   requestAnimationFrame(poll)
 }
+void detectHeadset()
 render()
 const policy = (navigator as Navigator & { getAutoplayPolicy?: (kind: string) => string }).getAutoplayPolicy?.(
   'audiocontext',
