@@ -6,23 +6,11 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import type { Flight } from '../sim/flight'
 import { prefs } from '../ui/common'
 import { clamp, smooth } from '../sim/math'
-import { sensorPoint, type LensCamera } from './lens'
+import { lensShader, sensorPoint, type LensCamera } from './lens'
 import type { FlightRenderer } from './gpu'
 import type { Stage } from './scene'
 
-// Map display rays back to the rectilinear scene, before sampling any pass.
-// Fisheye is radial in physical pixels, not in the rectangular UV domain.
-const warp = wgslFn<T.Node[]>(`
-fn lensRay(uv:vec2f,dims:vec2f,angle:f32,analog:f32,clock:f32)->vec3f{
-  let centred=uv-vec2f(.5);
-  let r=length(centred*dims)*2./length(dims);
-  let radius=max(r,.0001);
-  let theta=max(angle,.0001);
-  let k=tan(radius*theta)/(radius*tan(theta));
-  let row=floor(uv.y*min(576.,dims.y));
-  let jitter=analog*(sin(row*231.31+clock*19.)*.31+sin(row*.047-clock*6.)*.34);
-  return vec3f(vec2f(.5)+centred*k+vec2f(jitter/dims.x,0.),r);
-}`)
+const warp = wgslFn<T.Node[]>(lensShader)
 
 // Optical flow during one shutter interval, from camera-space twist. A
 // distant sky has no translational flow. Cap the kernel to protect detail

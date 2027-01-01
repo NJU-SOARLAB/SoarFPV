@@ -36,3 +36,22 @@ export function sensorPoint<P extends { x: number; y: number }>(point: P, cam: L
   }
   return point
 }
+
+// Map display rays back to the rectilinear scene, before sampling any pass.
+// Fisheye is radial in physical pixels, not in the rectangular UV domain.
+export const lensShader = `
+fn lensRay(uv:vec2f,dims:vec2f,angle:f32,analog:f32,clock:f32)->vec3f{
+  let centred=uv-vec2f(.5);
+  let r=length(centred*dims)*2./length(dims);
+  // An unwarped pixel must hit its texel centre exactly. Approximating
+  // zero with a tiny angle amplifies small GPU tangent errors into shimmer.
+  var sensor=uv;
+  if(angle>.0001){
+    let radius=max(r,.0001);
+    let k=tan(radius*angle)/(radius*tan(angle));
+    sensor=vec2f(.5)+centred*k;
+  }
+  let row=floor(uv.y*min(576.,dims.y));
+  let jitter=analog*(sin(row*231.31+clock*19.)*.31+sin(row*.047-clock*6.)*.34);
+  return vec3f(sensor+vec2f(jitter/dims.x,0.),r);
+}`
