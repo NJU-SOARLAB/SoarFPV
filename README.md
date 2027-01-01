@@ -1,26 +1,26 @@
 # SoarFPV
 
-**[在 SOARLAB 官网开始飞行](https://www.soar-lab.org/SoarFPV/)**　·　免安装，使用支持 WebGPU 的浏览器
+**[Fly SoarFPV on the SOARLAB website](https://www.soar-lab.org/SoarFPV/)** · Requires WebGPU · No installation
 
-[English](README.en.md) · 简体中文　|　[GPL-3.0-only](LICENSE)　|　[机体与气动](docs/flight-model.md)　|　[联机协议](docs/multiplayer.md)　|　[素材来源](docs/assets.md)
+English · [简体中文](README.zh-CN.md)　|　[GPL-3.0-only](LICENSE)　|　[Flight model](docs/flight-model.md)　|　[Performance](docs/performance.md)　|　[Asset credits](docs/assets.md)
 
-![SoarFPV 概念封面](public/art/cover.webp)
+![Concept illustration for SoarFPV](public/art/cover.webp)
 
-SoarFPV 是 SOAR Lab 的开源浏览器飞行模拟器。用 3 寸小机穿过仓库货架，用 1.2 米高翼练习机飞起落航线，或者和朋友开一局竞速、空战。13 款机型和 8 张地图都可以在本地使用。程序自带对局服务器，账号与云端素材服务均非运行依赖。
+Fly a three-inch quad between warehouse racks, practice a landing circuit in a high-wing trainer, or start a race with friends. SoarFPV is an open browser simulator by SOAR Lab with thirteen aircraft, eight sites, four solo activities and two online game modes. The public site supports solo flight and WebRTC rooms. The self-hosted build includes a WebSocket server.
 
-## 飞行画面
+## In flight
 
-上图为[概念封面](docs/cover.md)。下面是带仪表的 WebGPU 实机截图，点击可查看原尺寸。完整的[飞行记录](docs/flights.md)包含三种视角和每段的复现方法。
+The opening artwork is a [concept illustration](docs/cover.md). These images come from the live WebGPU renderer with the cockpit instruments enabled. See [the flight gallery](docs/flights.md) for the three camera modes and capture instructions.
 
-| MICA 3 · 零号机库穿门 | SCOUT 1200 · 从机头看进近线 |
+| MICA 3 · Hangar Zero | SCOUT 1200 · Onboard |
 | --- | --- |
-| ![机库 FPV](docs/flights/hangar.webp) | ![练习机机载相机](docs/flights/canopy.webp) |
-| **ATLAS 7 · 霜落山谷巡航** | **VECTOR 80 · 星港夜航** |
-| ![7 寸长航时](docs/flights/ridge.webp) | ![电涵道夜航](docs/flights/tower.webp) |
+| ![Warehouse gate](docs/flights/hangar.webp) | ![Trainer nose camera](docs/flights/canopy.webp) |
+| **ATLAS 7 · Sierra Highline** | **VECTOR 80 · City after dark** |
+| ![Granite cliffs](docs/flights/ridge.webp) | ![EDF night flight](docs/flights/tower.webp) |
 
-## 三分钟起飞
+## First flight
 
-安装 Node.js 22.14 或更新版本，推荐 Node.js 24。需要可用的 **WebGPU** 适配器、支持硬件加速的浏览器，以及 HTTPS 或 localhost 安全上下文。渲染器只有 WebGPU 一条路径。浏览器无法建立设备时，游戏会给出诊断提示。
+Install Node.js 22.14 or newer. Node.js 24 is recommended. You need a **WebGPU** adapter, hardware acceleration, and a secure browser context such as HTTPS or localhost. The flight renderer uses native WebGPU exclusively. No account or asset-service credentials are required.
 
 ```sh
 git clone https://github.com/NJU-SOARLAB/SoarFPV.git
@@ -29,143 +29,141 @@ npm ci
 npm run dev
 ```
 
-打开 [本地飞行大厅](http://127.0.0.1:8787/soarfpv/)。第一次建议选择 **MICA 3 → 零号机库 → 飞行练习**。油门归零后按 Enter，等到已解锁再按住 W 爬升。自稳模式松开 W 会逐渐停止爬升，轻按 ↑ 向前飞。按 C 可切到第三人称观察机体。按 P 暂停，可以随时打开操作指南。
+Open the [flight lobby](http://127.0.0.1:8787/soarfpv/). Choose **MICA 3**, **Hangar Zero** and the guided practice mode. At zero throttle press Enter. Wait for the armed indication, then hold W to climb. In assist mode releasing W eases into a hover. Tap ↑ to pitch forward. Press C to follow the aircraft from behind and P to pause.
 
-界面首次打开跟随浏览器语言。中文环境使用简体中文，其他语言使用英语。在右上角的「飞行设置 → 语言」可选择跟随系统、简体中文或 English。选择保存在当前浏览器。飞行中切换语言会保留当前场景。
+The interface follows the browser language by default. Chinese locales use Simplified Chinese and other locales use English. Select System, 简体中文 or English in the flight settings. The browser remembers the selection and you can change it without leaving a flight.
 
-## 机库
+## Aircraft
 
-| 机型 | 构型 | 适合练习 |
+| Airframe | Configuration | Practice |
 | --- | --- | --- |
-| MICA 3 云雀 | 3″ 全桨保，4S，148 mm 轴距 | 室内悬停、窄门、小油门 |
-| VOLT 5 疾电 | 5″ X 架，6S，236 mm 轴距 | 花飞、翻滚、竞速 |
-| ATLAS 7 逐风 | 7″ 长轴距，6S，148 Wh | 山谷巡航、航线和能量管理 |
-| AURA 3S 云镜 | 724 g，双焦段增稳云台 | 平顺跟拍、侧移、俯视构图 |
-| OmniNxt 全景感知 | 3.5″ 下置桨，四角鱼眼，6S | 室内科研平台、分方向观察 |
-| SCOUT 1200 领航员 | 1200 mm 上单翼，3S | 滑跑、协调转弯、进近与刹停 |
-| VECTOR 80 长空 | 80 mm 电涵道，6S | 高速转弯与失速恢复 |
-| STRIX T85 隼 | 85 N 涡喷，1650 mm 翼展 | ECU 启动、提前加油门和高速航线 |
-| PRISM F3A 棱镜 | 1940 mm 电动特技机，10S | 轴向滚转、倒飞与组合动作 |
-| ZMO VTOL 倾转垂起 | 1200 mm，双倾转与尾部升力桨，4S | 垂起、转换、固定翼巡航与返悬停 |
-| ZEN 550 青羽 | F3C，550 mm 桨叶，6S | 定点、侧移与定速控制 |
-| ZEN 700 白鹭 | F3C，700 mm 桨叶，12S | 大惯量、负总距和精准操纵 |
-| RIFT 580 赤隼 | 580 mm 主桨，12S，3D 直升机 | 正负总距、快滚与倒飞悬停 |
+| MICA 3 | Guarded 3″ quad, 4S, 148 mm diagonal | Indoor hover and precision gates |
+| VOLT 5 | Freestyle 5″ X frame, 6S, 236 mm diagonal | Rolls, dives and racing |
+| ATLAS 7 | Stretched 7″, 6S, 148 Wh | Mountain cruising and energy management |
+| AURA 3S | 724 g camera quad, stabilized dual focal lengths | Tracking, slow passes and top-down composition |
+| OmniNxt | 3.5″ guarded pushers, four fisheyes, 6S | Indoor research platform and sensor views |
+| SCOUT 1200 | 1,200 mm high wing, 3S | Takeoff, coordinated turns and landing |
+| VECTOR 80 | 80 mm electric ducted fan, 6S | High-speed turns and stall recovery |
+| STRIX T85 | 85 N turbine, 1,650 mm span | ECU start, throttle lag and fast circuits |
+| PRISM F3A | 1,940 mm electric aerobatic plane, 10S | Axial rolls and inverted flight |
+| ZMO VTOL | 1,200 mm span, two tilt motors and a lift rotor, 4S | Hover, transition, cruise and deceleration |
+| ZEN 550 | F3C helicopter, 550 mm blades, 6S | Hover, side slips and governed head speed |
+| ZEN 700 | F3C helicopter, 700 mm blades, 12S | Precision control and negative collective |
+| RIFT 580 | 580 mm blades, 12S, 3D helicopter | Fast rolls and inverted hover |
 
 | AURA 3S | OmniNxt |
 | --- | --- |
-| ![云镜](public/previews/aura3s.webp) | ![OmniNxt](public/previews/omninxt.webp) |
+| ![Camera quad](public/previews/aura3s.webp) | ![OmniNxt](public/previews/omninxt.webp) |
 | **RIFT 580** | **ZMO VTOL** |
-| ![赤隼](public/previews/rift580.webp) | ![ZMO](public/previews/zmo.webp) |
+| ![3D helicopter](public/previews/rift580.webp) | ![Tiltrotor](public/previews/zmo.webp) |
 
-[六自由度模型](docs/flight-model.md)以 120 Hz 推进。不同机型分别模拟电机响应、机体阻力、气动舵效、升阻曲线、失速过渡、主尾旋翼以及接地摩擦。部分机型参考开放平台、公开规格或飞行记录，气动和控制均为游戏近似。游戏数据不适合用于真机配平、导航或飞行安全判断。
+The [six-degree-of-freedom model](docs/flight-model.md) integrates at 120 Hz. Main features include individual ESCs, rotor drag, differential thrust, control surface lag, wing polars with stall blending, governor response, ground contact, wind and air density. Selected airframes draw on open hardware, published dimensions or reference flight data. Coefficients and controllers are game approximations. Do not use simulator data for real-world navigation, flight setup or safety decisions.
 
-## 选场地
+## Sites
 
-| 零号机库 · 货架与桁架 | 地下三层 · 低净空夜赛 |
+| Hangar Zero | Neon Circuit |
 | --- | --- |
-| ![零号机库](public/previews/hangar.webp) | ![地下三层](public/previews/garage.webp) |
-| **云溪航校 · 山谷跑道** | **离岛风场 · 跨海大桥** |
-| ![云溪航校](public/previews/field.webp) | ![离岛风场](public/previews/islands.webp) |
-| **霜落山谷 · 优胜美地** | **赤岩峡谷 · 犹他高原** |
-| ![霜落山谷](public/previews/sierra.webp) | ![赤岩峡谷](public/previews/canyon.webp) |
-| **临港日落 · 吊机堆场** | **星港夜航 · 城市高架** |
-| ![临港日落](public/previews/docks.webp) | ![星港夜航](public/previews/metro.webp) |
+| ![Warehouse](public/previews/hangar.webp) | ![Garage](public/previews/garage.webp) |
+| **Green Valley** | **Tidal Reach** |
+| ![Runway](public/previews/field.webp) | ![Turbines and bridge](public/previews/islands.webp) |
+| **Sierra Highline** | **Red Mesa** |
+| ![Granite valley](public/previews/sierra.webp) | ![Utah](public/previews/canyon.webp) |
+| **Port Meridian** | **Night Grid** |
+| ![Harbour](public/previews/docks.webp) | ![City at night](public/previews/metro.webp) |
 
-以上预览均由游戏引擎渲染。两张室内地图支持 MICA 3、OmniNxt 和 VOLT 5。两张实测地形地图使用 USGS 3DEP 高程和 USDA NAIP 2024 航拍图，包含整平跑道和虚构场景。详见[山体和远景前后对照](docs/terrain-comparison.md)、[署名、许可与制作流程](docs/assets.md)及 [Meshy 与 Blender 的同棚对比](docs/mesh-comparison.md)。
+All eight cards use in-engine renders. Both indoor sites accept MICA 3, OmniNxt and VOLT 5. The Yosemite and Utah sites use USGS 3DEP heights and USDA NAIP imagery from 2024. Runways and obstacle layouts are fictional. See [the terrain comparison](docs/terrain-comparison.md), [sources and licences](docs/assets.md), and the [Meshy and Blender comparison](docs/mesh-comparison.md).
 
-## 操作与标定
+## Pilot controls
 
-| 按键 | 操作 |
+| Input | Action |
 | --- | --- |
-| Enter / B / E / K | 一键启动 / 通电 / 解锁或上锁 / 立即上锁 |
-| 1 / 2 / 3 | 自稳 / Horizon 半自稳（多旋翼）/ Acro 或手动 |
-| W、S / 0、5 | 增减油门或总距 / 归零、居中 |
-| A、D / ←、→ | 左右偏航 / 左右横滚 |
-| ↑、↓ / 左 Shift | 低头、抬头 / 临时增大杆量 |
-| M / F / 按住 G | 切换自稳与手动 / 收放襟翼 / 刹车 |
-| T | ZMO 垂起与固定翼巡航互切 |
-| Z | AURA 1× / 3× 切换，OmniNxt 循环切换虚拟前视与四颗鱼眼 |
-| [ / ] | AURA 云台向下 / 向上调 5° |
-| L | 收放涵道与涡喷机的起落架 |
-| C / 鼠标拖动 | 切换 FPV、追尾和地面视角 / 在追尾视角环绕观察 |
-| 空格 / R | 发射 / 复位 |
-| P 或 Esc / H | 暂停或打开菜单 / 操作指南 |
-| U / V / X | 切换仪表 / 静音 / 全屏 |
+| Enter / B / E / K | Auto start / power / arm toggle / disarm |
+| 1 / 2 / 3 | Angle / Horizon (quads) / Acro or manual |
+| W, S / 0, 5 | Increase or decrease throttle or collective / zero or centre |
+| A, D / ←, → | Yaw left or right / roll left or right |
+| ↑, ↓ / left Shift | Pitch forward or pull up / temporary full rates |
+| M / F / hold G | Assist or manual / flaps / wheel brakes |
+| T | ZMO hover or wing flight |
+| Z | AURA 1× / 3× or cycle OmniNxt views |
+| [ / ] | Tilt AURA gimbal down / up by 5° |
+| L | Retract or extend landing gear on the EDF and turbine |
+| C / drag | FPV, chase or ground observer / orbit in chase |
+| Space / R | Fire / reset |
+| P or Esc / H | Menu / pilot guide |
+| U / V / X | HUD / mute / fullscreen |
 
-蓝牙手柄先与操作系统配对，USB 手柄或遥控器需提供至少四个浏览器可读的游戏控制轴。保持页面在前台，拨动摇杆或按一次设备按键，再打开「控制器与标定」。默认美国手，左杆是油门和偏航，右杆是俯仰和横滚。也支持触屏双摇杆。
+Pair Bluetooth devices with the operating system or connect a USB controller. A radio must expose at least four game axes to the browser. Focus the page, press a controller button and open the calibration panel. The initial layout is Mode 2. Throttle and yaw are on the left, pitch and roll on the right. Touch screens have two virtual sticks.
 
-1. 选择设备。非回中遥控器先关闭「油门自动回中」，油门拉到底，其他轴放回中位。
-2. 点击「自动识别四轴」，按提示依次提高油门、向右偏航、向后拉俯仰、向右横滚。一次只动一个轴，保持片刻，按提示回到起始位置。也可以手动选轴和反向，再点「记录中位并开始标定」。
-3. 沿边缘转满全部摇杆，点「完成行程采样」。用实时读数检查方向和全行程，再分配按键。点「保存并使用手柄 / 遥控器」保存配置。取消识别不会覆盖原配置。
-4. 解锁前持续压低油门。自检或缓启时提前推油门会阻止启动。断连后单机会暂停，联机会回到中立输入。另一个同型号手柄不会自动接管飞行。若重连后系统更换了设备编号，在标定面板重新选择。
+1. Pick the device. Disable spring return for a non-centring radio and lower its throttle. Centre all other axes.
+2. Choose **Detect axes**. Raise throttle, yaw right, pull pitch back and roll right in turn. Hold each movement briefly and return to the starting position when prompted. For manual mapping, choose the axes and polarity and click **Capture center**.
+3. Sweep both sticks to their limits, finish calibration and check the live values. Assign buttons, then save the profile. Cancelling detection leaves the original mapping intact.
+4. Keep the throttle low through arming and spool-up. Disconnecting pauses solo flight and neutralizes online inputs. Another identical radio on a different port cannot take over mid-flight. Select your device again if its index changes on reconnection.
 
-遥控器的轴映射默认零死区、零 Expo。关闭「油门自动回中」时，标定只做行程、中位和反向处理。回中手柄若有漂移，可展开「回中手柄微调」。主动配置的机型摇杆与飞控曲线仍然生效。
+Radio calibration starts with zero deadband and zero expo. With a non-centering throttle the input stage uses only endpoints, centers and axis reversal. Spring gamepads can opt into trim. Per-aircraft curves are separate.
 
-飞行练习顶部持续显示目标距离、水平偏差和带方向的高差，满足速度和姿态要求后开始计时。蓝色垂线连接目标和地面落点。FPV 中带短翼的青圈是速度矢量标，默认按地面航迹 GS 投影。在飞行设置切到 AS 可观察扣除风速后的方向。超出视场时用指向标，速度指向相机后方时显示「向后」。
+Training shows range, horizontal error and signed vertical error. A drop line connects the target to its ground mark. The cyan winged flight path marker projects ground velocity (GS) or wind-relative velocity (AS). A chevron marks travel outside the frame. AFT indicates motion behind the camera.
 
-### 专用操纵
+### Aircraft controls
 
-- **AURA 3S** 在自稳下松杆减速。按 **Z** 进入机载镜头，使用 **[** 和 **]** 在 −90° 到 +45° 间调整拍摄方向。**OmniNxt** 的 **Z** 按虚拟前视、右前、右后、左后、左前顺序循环。按 **C** 返回追尾视角。
-- **RIFT 580 / ZEN** 在「飞行设置 → 螺距曲线」中拖动五个点或输入角度，每款直升机分别保存。自稳时油门杆控制升降率，按 **3** 切到手动才直接使用曲线。RIFT 默认 3D 对称曲线，中杆为 0°，倒飞时用负总距。按 **1** 返回自稳。
-- **ZMO** 建议从「云溪航校 → 飞行练习」开始。按 **Enter** 冷启动，**W** 爬升到 12 m 后松开，保持到读秒结束。按 **T** 进入巡航，观察短舱从 0° 转到 90°。按提示再次按 **T**，留出减速距离，再用 **S** 降落。可把「垂起 / 固定翼」绑到两段开关。地面和低于 2.1 m 时禁止切入巡航。自由飞行的空中起飞从巡航开始。
+- **AURA 3S** brakes when you release the sticks in Assist. Press **Z** to use the onboard camera and **[** or **]** to tilt from −90° to +45°. On **OmniNxt**, **Z** cycles through virtual front, front right, rear right, rear left and front left. Press **C** for chase.
+- **RIFT 580 / ZEN** each remember five collective pitch points. Open **Flight settings → Pitch curve**, then drag or type angles. Assist commands a climb rate. Press **3** for manual collective. The 580 starts with a symmetric curve and zero pitch at center. Use negative pitch when inverted. **1** returns to Assist.
+- **ZMO** has a four-step lesson at Green Valley. Press **Enter** for a cold start, climb to 12 m with **W** and release to hold. When prompted press **T**. The two forward nacelles tilt from 0° to 90°. Press **T** again with room to slow down, then **S** to descend. A two-position AUX switch can bind to **VTOL / fixed wing**. Forward transition is locked on the pad and below 2.1 m. Air starts use cruise.
 
-### 发射机、特技和 Rates
+### Radio switches and Acro
 
-在大厅打开「键位与遥控器」。键盘下点任意功能即可改键，已占用键会互换。使用遥控器时，先标定四轴，再打开「按键与开关」，在「解锁 / 上锁」和「自稳 / 手动」旁分别点「识别」并拨动实际开关。可以手选 B 按钮或额外轴的正向、反向。使用 USB 摇杆模式时，先在发射机中将开关混控到输出通道。浏览器只能读取操作系统实际收到的轴和按钮。
+Open **Controls**. Click a key to reassign it. Used keys swap places. On a transmitter, route your switches to USB joystick outputs. Calibrate the primary sticks first, then use **Buttons & AUX → Learn** on Arm and Assist. Choose a button, a positive or negative AUX axis, a two-position latch or a three-position mode switch. Only axes and buttons exposed by the OS are available. A high ARM switch at connection will not start the motors. Lower the switch and throttle before arming. Dropping a latched ARM switch while paused disarms the aircraft on resume. Online rooms arm automatically.
 
-- 解锁用瞬时按键或两段开关。开关在连接时已经拨高不会自动启动，先回低再拨高。暂停时拨回低位，恢复飞行会先上锁。启动期间保持最低油门。如果被拒绝，降到底再操作。联机由对局服务统一解锁。
-- 两段模式开关对应自稳和手动。三段开关使用额外轴，多旋翼中间档是 Horizon。M 在自稳与手动间切换，左上角显示实时绑定并可点击。
-- 试飞 VOLT 5 可先选高空开阔处，按 3 切至 Acro，按住左 Shift 加方向键给满杆。松杆保持当前姿态，按 1 回到自稳。Acro 和 Horizon 需要自己控油，先预留高度。
-- 「摇杆与角速度」按机型保存。先设置摇杆舵量和 Expo，再调整 Actual Rates 三轴中心灵敏度、最大角速度（°/s）与 Expo。图表显示经过两层处理的目标值。摇杆 Expo 默认为 0。实体发射机已有曲线时，可保留该值。油门另有中点和 Expo，自稳的升降率控制维持线性。固定翼采用舵面控制，转速受空速影响。
-- 设计依据见 [EdgeTX 输入](https://manual.edgetx.org/bw-radios/model-select/inputs-mixes-and-outputs/inputs)、[Betaflight AUX](https://betaflight.com/docs/wiki/app/auxiliary-tab) 和 [Actual Rates](https://betaflight.com/docs/wiki/guides/current/Rate-Calculator)。模式逻辑与预设针对本模拟器调校。
+Press **M** to toggle assist, **2** for Horizon or **3** for Acro. In Acro the sticks command body rates. Release to hold attitude, manage throttle manually and press **1** to recover to Angle. Try a VOLT 5 roll at altitude with left Shift and an arrow key. The on-screen buttons show your active bindings.
 
-### FPV 相机与配乐
+**Sticks & rates** saves settings per airframe. Set travel and stick expo before adjusting Actual Rates center sensitivity, max rate and expo on each axis. The graph shows the combined target, distinct from the physical response of the motors. Set stick expo to zero when your transmitter already shapes the signal. Throttle mid and expo apply to manual throttle. Fixed wings use direct surfaces. See [EdgeTX inputs](https://manual.edgetx.org/bw-radios/model-select/inputs-mixes-and-outputs/inputs), [Betaflight AUX](https://betaflight.com/docs/wiki/app/auxiliary-tab) and [Actual Rates](https://betaflight.com/docs/wiki/guides/current/Rate-Calculator).
 
-飞行中按 **P → 飞行设置**，可以随时调整镜头与声音。画质档位在大厅选择。
+### Camera and soundtrack
 
-- **数字高清**默认使用 106° 水平视场、60% 鱼眼和轻微边缘色差。**模拟图传**加入行抖动、扫描线、噪声和色彩延迟。偏好平直画面可选 **清晰** 并将鱼眼拉到 0。追尾和地面视角保持直线投影。
-- 在临港日落迎着夕阳沿吊机飞，可以观察眩光被吊臂遮挡。去零号机库看窗光，去地下三层看灯带辉光和反射。曝光、辉光与眩光可分别调节。均衡和极高档的 FPV 镜头使用可调快门。建议花飞先试 65°，想要更长的拖影可试 180°（1/120 秒），关闭时设为 0°。仪表单独绘制。
-- **时域抗锯齿**默认开启。均衡和极高档同时使用 4× MSAA，性能档使用 FXAA。按 **P → 飞行设置 → 超分辨率** 可在同一次飞行中切换原生与 AMD FSR 1。77%、67%、50% 表示内部渲染的宽高比例。开启「显示帧率」可在宽屏查看渲染尺寸、P95 和可用的 GPU 计时。先在原生试飞，显卡吃紧时再比较 77% 或 67%。
-- 大厅、自由飞行与练习、竞速、打靶与对战各有一首[原创循环配乐](docs/assets.md#music)。浏览器可能要求先[点击或按键](https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Autoplay)。点大厅的播放按钮可单独开关音乐。在「声音 → 配乐选择」可以固定播放一首，或切回「跟随场景」。飞行时配乐会减弱。动力与风声、音乐可以独立调节。调低动力声不影响过门提示和失速告警。V 控制总静音。
+Open **P → Flight settings** to adjust the camera and mix in flight. Select a graphics quality level in the lobby.
 
-## 模式与联机
+- **Digital HD** starts at 106° horizontal field of view and 60% fisheye with subtle edge fringing. **Analog** adds line jitter, scan lines, noise and chroma delay. For a rectilinear view choose **Clean** and set Fisheye to zero. Chase and ground cameras stay rectilinear.
+- Fly toward the sunset between the dock cranes to see the sun flare disappear behind steelwork. Watch the light through the hangar windows or the garage strips reflected on the concrete. Adjust exposure, bloom and flare separately. On Balanced or Ultra try a 65° shutter for freestyle, 180° (1/120 s) for longer streaks, or 0° for a crisp roll. The OSD stays sharp.
+- **Temporal anti-aliasing** works with 4× MSAA on Balanced and Ultra. Performance uses FXAA. Under **P → Flight settings → Upscaling**, switch between native and AMD FSR 1 in the same flight. Percentages refer to internal width and height. Start at native, then try 77% or 67% on a GPU-limited display. **Show frame rate** includes scene dimensions, P95 and GPU timing when available on a wide layout.
+- Four [original loops](docs/assets.md#music) cover the menu, training and free flight, racing, and combat. Your browser may [wait for a click or keypress](https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Autoplay). Toggle music in the lobby or change its volume under Sound. Select a track under **Sound → Music track** or leave it on **By activity**. The music level drops in flight. Use **Motors & wind** to reduce engine noise independently of gate cues and stall warnings. **V** mutes everything.
 
-- **自由飞行**可以冷启动或从空中开始，可调风速、风向、视场角、相机仰角和杆量。
-- **飞行练习**按机型引导悬停、侧移、返场，或起飞、转弯、进近与着陆。
-- **穿门计时**按方向穿越黄绿色当前门，青色标记下一门。成绩、星级和最佳航迹保存在本机。**定向打靶**需要在时限内击中十个浮标。
-- **联机对战**支持 2–8 人。房主选好地图、机型和赛制，再把六位房间码交给同伴。所有人加载完成后由房主开始。竞速三圈，空战先得十分获胜。对局主机统一计算运动、遮挡、命中、重生和计分。对局中打开菜单不会暂停其他玩家。
+## Activities
 
-## 官网与联机
+- **Free flight** supports a cold start or an airborne start, wind, rates, camera angle and field of view.
+- **Training** uses different tasks for rotorcraft and fixed wings. Practice hovering, translation and landing, or fly a circuit back to the runway.
+- **Time trials** track directional gate crossings. Lime marks the current gate and cyan the next. Personal times, stars and best-run ghosts stay in local storage. **Target runs** require ten hits before timeout.
+- **Online** rooms host 2–8 pilots. Choose a site, airframe and ruleset, then share the six-character room code. The host can start when every player has loaded. Race for three laps or score ten aerial eliminations. One host computes flight dynamics, line of sight, hits, respawns and scores for all pilots. Opening the menu keeps the match running.
 
-[官网版](https://www.soar-lab.org/SoarFPV/)支持单人模式和 2–8 人 WebRTC 联机。约好在同一版游戏中输入六位房间码。官网由房主浏览器运行对局，房主需要保持页面在前台，退出将结束房间。创建或加入房间才会使用 PeerJS Cloud 和 STUN/TURN 服务。网络受限时可能无法连接，直连时其他飞手可能看到你的 IP 地址。只与信任的朋友分享房间码。
+## Models and artwork
 
-## 构建和部署
+See the [20 Meshy samples](docs/meshy-gallery.md) and [five studio comparisons](docs/mesh-comparison.md) for asset selection and geometry checks. You can [export all nine airframes to Blender](docs/assets.md#blender) with separate surface, wheel and rotor pivots.
 
-**静态网站**　运行 `npm ci` 和 `npm run build:pages`，将 `dist/pages/` 部署到 HTTPS 站点。主分支通过 [GitHub Actions](.github/workflows/pages.yml) 发布。只上传公开客户端、对局线程、素材和许可资料。
+## Public website
 
-**自建服务器**　使用下列命令构建。WebSocket 房间由 Node 服务运行，房主退出时可以交接。两种部署的房间互相独立。
+[Fly in your browser](https://www.soar-lab.org/SoarFPV/). For multiplayer, share a six-character code with trusted friends on the same site. The host's browser runs the match. Keep that tab in the foreground. Closing it ends the game. Creating or joining a room contacts PeerJS Cloud and its ICE services (STUN/TURN). Direct connections may reveal IP addresses to other pilots. Restrictive networks can prevent a connection.
+
+## Production
+
+**Static website**. Run `npm ci` and `npm run build:pages` and publish `dist/pages/` over HTTPS. The [Pages workflow](.github/workflows/pages.yml) deploys from main. Its WebRTC rooms are independent of rooms on a self-hosted server.
+
+**Self-hosted server**. Use the commands below for same-origin WebSocket multiplayer, including transfer of host privileges when a pilot leaves.
 
 ```sh
 npm run build
 npm start
 ```
 
-在 Git 工作目录完成构建后，可用 Python 3.10+ 执行 `python3 tools/portable.py`，生成 `build/SoarFPV-Offline.zip`。完整解压后在包内执行 `node play.mjs`，即可用本机浏览器访问同一个地址，无需联网安装依赖。此入口仅监听回环地址。执行 `node restore-public.mjs` 可将素材复制回随包提供的 `source/public`，保留已有编辑。
+For an offline copy, build in a Git checkout and run `python3 tools/portable.py` with Python 3.10+. Extract `build/SoarFPV-Offline.zip` and run `node play.mjs` from the extracted directory. The loopback launcher uses the bundled dependencies. Run `node restore-public.mjs` to copy the shipped art into `source/public` and recover the editable tree without overwriting existing files.
 
-也可以直接用 Docker。该命令只对本机开放。
+The container runs as a non-root user. This example publishes the service only to the local host.
 
 ```sh
 docker build -t soarfpv:local .
 docker run --rm --read-only --cap-drop ALL -p 127.0.0.1:8787:8787 soarfpv:local
 ```
 
-默认监听 `127.0.0.1:8787`，可通过 `HOST` 和 `PORT` 调整。远程玩家使用同一 HTTPS 域名访问 `/soarfpv/`，反向代理须保留路径、Host 和 Origin，将 `/soarfpv/ws` 升级为同源 WebSocket，并传递正确的外层协议。健康检查为 `/soarfpv/healthz`。服务端房间保存在进程内，重启会结束对局。静态网站请使用上面的官网构建。内网门户可在入口另加登录验证。参见[部署和协议细节](docs/multiplayer.md)。
+The Node server defaults to `127.0.0.1:8787`. Set `HOST` and `PORT` to override it. For remote play, serve `/soarfpv/` over HTTPS and proxy same-origin WebSocket upgrades on `/soarfpv/ws`. Preserve the original Host, Origin and path, and set X-Forwarded-Proto to the outer protocol. The health endpoint is `/soarfpv/healthz`. Rooms live in one server process and close on restart. Operators can add session checks at their reverse proxy. See [the protocol and proxy example](docs/multiplayer.md).
 
-## 美术与模型
-
-[20 份 Meshy 样品](docs/meshy-gallery.md)包括 15 份入库模型和 5 份评估样品。[五组同棚对照](docs/mesh-comparison.md)展示了选型依据。可将[九架整机导出到 Blender](docs/assets.md#blender)检查舵面、桨叶和起落架。
-
-## 开发与验证
+## Verification
 
 ```sh
 npm run typecheck
@@ -175,7 +173,9 @@ npm run e2e
 npm run e2e:pages
 ```
 
-端到端测试会自动构建并临时启动生产服务。音频检查、资源预览和帧时测试在另一个终端对已运行的开发服务执行。
+Enable **Show frame rate** during flight to see recent timing. On wide screens the graph and P95 readout cover up to 120 frame intervals.
+
+The browser suite builds and starts its own temporary production server. With a development server running separately, you can also check the sound graph, [measure frame times](docs/performance.md) or regenerate scene previews.
 
 ```sh
 npm run audio-check
@@ -184,8 +184,8 @@ node tools/previews.mjs --maps
 node tools/capture-flight.mjs --stills hangar canopy
 ```
 
-[性能测试说明](docs/performance.md)记录了硬件、分辨率、帧时间和显卡队列口径。极高画质默认以设备像素比渲染，只有手动启用 FSR 才会降低内部渲染尺寸。打开「飞行设置 → 显示帧率」，宽屏会额外显示最近 120 帧的间隔曲线和 P95，便于观察卡顿。提交飞行模型、关卡或图形改动时，请给出机型、地图、输入模式与复现步骤，并更新相应测试。修改资源时一并更新来源和制作脚本。
+Include the aircraft, site, input method and steps to reproduce in bug reports. Accompany changes to flight behaviour, courses or rendering with relevant tests. When contributing assets, update the credits and source tooling.
 
-## 许可
+## Licence
 
-本项目采用 [GNU GPL 第三版](LICENSE)（GPL-3.0-only）。第三方代码与字体保留[各自的许可](public/NOTICE.txt)，公共领域数据和 CC0 扫描件的来源见[素材清单](docs/assets.md)。
+[GNU General Public License version 3](LICENSE), GPL-3.0-only. Third-party code and fonts retain their [licence notices](public/NOTICE.txt). Public-domain data and CC0 scans are listed in [the asset manifest](docs/assets.md).

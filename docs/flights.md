@@ -26,9 +26,9 @@ These are browser captures with the flight instruments on. The [input scripts](.
 
 ## 复现 · Reproduction
 
-按 [README](../README.md) 启动开发服务器。下列命令需要支持 WebGPU 的 Chromium 和带有 libx264、AAC 编码器的 FFmpeg。可用 `--stills` 单独生成 PNG，或输入一个或多个片段名。默认输出路径是 `build/flight`。中断后可用 `--resume` 接续同一份源码。修改场景、模型或渲染设置后，请使用新目录或从头录制。
+按 [中文 README](../README.zh-CN.md) 启动开发服务器。下列命令需要支持 WebGPU 的 Chromium 和带有 libx264、AAC 编码器的 FFmpeg。可用 `--stills` 单独生成 PNG，或输入一个或多个片段名。默认输出路径是 `build/flight`。中断后可用 `--resume` 接续同一份源码。修改场景、模型或渲染设置后，请使用新目录或从头录制。
 
-Start the development server as described in the [English README](../README.en.md). Use WebGPU-capable Chromium and install FFmpeg with libx264 and AAC support. In another terminal, run any of these commands.
+Start the development server as described in the [English README](../README.md). Use WebGPU-capable Chromium and install FFmpeg with libx264 and AAC support. In another terminal, run any of these commands.
 
 ```sh
 npx playwright install chromium

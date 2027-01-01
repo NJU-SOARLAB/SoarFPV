@@ -53,7 +53,7 @@ Asset and dependency notices · dist/client/NOTICE.txt, source/docs/assets.md
 Source checkout · https://github.com/NJU-SOARLAB/SoarFPV/tree/{revision}
 The source directory contains the editable project. The public files are stored once, unchanged,
 in dist/client. Run node restore-public.mjs to copy them into source/public. From source/ follow
-README.md or README.en.md for development. Rebuilding needs npm and the development dependencies.
+README.md or README.zh-CN.md for development. Rebuilding needs npm and the development dependencies.
 """
 restore = (
     """import { mkdir, copyFile } from 'node:fs/promises'
