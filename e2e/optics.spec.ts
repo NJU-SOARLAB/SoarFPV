@@ -72,7 +72,8 @@ test('lobby loops, music-only switch, dynamic cue change, master mute and return
   await expect.poll(peak).toBeGreaterThan(0.005)
   await page.click('[data-mode=trial]')
   await page.click('[data-do=go]')
-  await expect(page.locator('.flight-info')).toBeVisible({ timeout: 50000 })
+  // The shell exists during shader compilation. First-frame controls are populated after it.
+  await expect(page.locator('.flight-info [data-flight-mode]')).toBeVisible({ timeout: 50000 })
   await expect(page.locator('dialog')).toBeHidden()
   await expect.poll(async () => (await read()).songs.length).toBe(2)
   expect(loads).toEqual(['/soarfpv/music/apron.mp3', '/soarfpv/music/apex.mp3'])
@@ -119,7 +120,7 @@ test('camera presets, fisheye, flare, shutter and music settings survive a reloa
   await expect(page.locator('[data-range=musicVolume]')).toHaveValue('12')
   await page.click('dialog [data-do=apply]')
   await page.click('[data-do=go]')
-  await expect(page.locator('.flight-info')).toBeVisible({ timeout: 50000 })
+  await expect(page.locator('.flight-info [data-flight-mode]')).toBeVisible({ timeout: 50000 })
   await expect(page.locator('dialog')).toBeHidden()
   await page.keyboard.press('p')
   await page.click('dialog [data-do=options]')

@@ -58,6 +58,8 @@ export class EngineSound {
   private slap?: GainNode
   private airLoss: BiquadFilterNode
   private lastVolume = -1
+  private lastEngineVolume = 1
+  private propulsion: GainNode
   private grounded = true
   private flap = 0
   private gear?: number
@@ -99,7 +101,10 @@ export class EngineSound {
     this.airLoss = ctx.createBiquadFilter()
     this.airLoss.frequency.value = 19000
     this.airLoss.Q.value = 0.47
-    this.engine.connect(this.airLoss).connect(this.mix)
+    // The continuous motor and wind loop has its own fader. Switching,
+    // gate cues, hits and stall warnings feed the main mix directly.
+    this.propulsion = ctx.createGain()
+    this.engine.connect(this.airLoss).connect(this.propulsion).connect(this.mix)
     this.delay = ctx.createDelay(0.3)
     this.delay.delayTime.value = inside ? 0.071 : 0.168
     const refl = ctx.createGain()
@@ -112,7 +117,7 @@ export class EngineSound {
       const n = this.noise.getChannelData(ch)
       for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1
     }
-    this.wind = this.air(this.mix, 'lowpass')
+    this.wind = this.air(this.propulsion, 'lowpass')
     this.intake = this.air(this.engine, 'bandpass')
     this.wash = this.air(this.engine, 'lowpass')
     this.wash.src.playbackRate.value = 0.734
@@ -162,7 +167,11 @@ export class EngineSound {
     src.start()
     return { src, filter, gain }
   }
-  volume(v: number) {
+  volume(v: number, engine = this.lastEngineVolume) {
+    if (engine !== this.lastEngineVolume) {
+      this.lastEngineVolume = engine
+      this.propulsion.gain.setTargetAtTime(clamp(engine), this.ctx.currentTime, 0.025)
+    }
     if (v === this.lastVolume) return
     this.lastVolume = v
     this.master.gain.setTargetAtTime(clamp(v) * 0.88, this.ctx.currentTime, 0.025)
@@ -350,6 +359,7 @@ export class EngineSound {
     this.wash.src.stop()
     this.wind.src.stop()
     this.intake.src.stop()
+    this.propulsion.disconnect()
     this.delay.disconnect()
     this.master.disconnect()
     this.compressor.disconnect()

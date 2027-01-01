@@ -10,6 +10,7 @@ export const english: Readonly<Record<string, string>> = {
   太阳眩光: 'Sun flare',
   '快门拖影 · 极高画质': 'Shutter blur \u00b7 Ultra',
   主音量: 'Master volume',
+  动力与风声: 'Motors & wind',
   背景音乐: 'Soundtrack',
   音乐音量: 'Music volume',
   配乐选择: 'Music track',

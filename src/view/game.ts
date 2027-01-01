@@ -532,6 +532,7 @@ export class Game {
       const phase = this.net?.state?.phase
       this.audio.volume(
         prefs.muted || this.menuOpen || phase === 'lobby' || phase === 'result' ? 0 : prefs.volume / 100,
+        prefs.engineVolume / 100,
       )
       this.audio.update({
         rotor: a.dyn.rotor,

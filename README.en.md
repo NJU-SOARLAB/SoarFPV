@@ -100,7 +100,7 @@ Open **P → Flight settings** to adjust the camera and mix in flight. Select a 
 
 - **Digital HD** starts at 106° horizontal field of view and 60% fisheye with subtle edge fringing. **Analog** adds line jitter, scan lines, noise and chroma delay. For a rectilinear view choose **Clean** and set Fisheye to zero. Chase and ground cameras stay rectilinear.
 - Fly toward the sunset between the dock cranes to see the sun flare disappear behind steelwork. Watch the light through the hangar windows or the garage strips reflected on the concrete. Adjust exposure, bloom and flare separately. On Ultra, shutter blur follows angular velocity and motion past nearby surfaces. Set it to zero for a crisp roll. The OSD stays sharp.
-- Four [original loops](docs/assets.md#music) cover the menu, training and free flight, racing, and combat. Your browser may [wait for a click or keypress](https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Autoplay). Toggle music in the lobby or change its volume under Sound. Select a track under **Sound → Music track** or leave it on **By activity**. The mix drops in flight to keep motors and alerts audible. **V** mutes everything.
+- Four [original loops](docs/assets.md#music) cover the menu, training and free flight, racing, and combat. Your browser may [wait for a click or keypress](https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Autoplay). Toggle music in the lobby or change its volume under Sound. Select a track under **Sound → Music track** or leave it on **By activity**. The music level drops in flight. Use **Motors & wind** to reduce engine noise independently of gate cues and stall warnings. **V** mutes everything.
 
 ## Activities
 

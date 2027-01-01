@@ -167,6 +167,7 @@ export function settings(f: Frame, p: Locale, inGame = false) {
     ${toggle('fps', tr('显示帧率'), prefs.fps, tr('宽屏同时显示最近 120 帧的间隔曲线和 P95 耗时'))}
     <h3>${tr('声音')}</h3>
     ${slider('volume', tr('主音量'), prefs.volume, 0, 100, '%')}
+    ${slider('engineVolume', tr('动力与风声'), prefs.engineVolume, 0, 100, '%')}
     ${toggle('music', tr('背景音乐'), prefs.music, tr('飞行时降低配乐音量，保留动力和告警声'))}
     <label class="track-select">${tr('配乐选择')}<select id="soundtrack">${Object.entries({
       auto: tr('跟随场景'),

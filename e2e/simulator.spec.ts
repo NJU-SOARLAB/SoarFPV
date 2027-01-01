@@ -509,6 +509,17 @@ test('power, HUD RPM and the measured blade tone agree through throttle, mute an
   await expect.poll(async () => (await read()).peak).toBeLessThan(0.0005)
   await page.click('[data-do=resume]')
   await expect.poll(async () => (await read()).peak).toBeGreaterThan(0.01)
+  for (const value of ['0', '100']) {
+    await page.keyboard.press('p')
+    await page.click('dialog [data-do=options]')
+    await page.fill('dialog [data-range=engineVolume]', value)
+    await page.click('dialog [data-do=apply]')
+    await expect(page.locator('dialog')).toBeHidden()
+    if (value === '0') {
+      await expect.poll(async () => (await read()).peak).toBeLessThan(0.0005)
+      expect((await read()).rpm).toBeGreaterThan(9000)
+    } else await expect.poll(async () => (await read()).peak).toBeGreaterThan(0.01)
+  }
   expect(errors).toEqual([])
 })
 

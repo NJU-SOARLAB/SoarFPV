@@ -207,6 +207,7 @@ export type Prefs = {
   windDirection: number
   music: boolean
   track: Cue | 'auto'
+  engineVolume: number
   musicVolume: number
   volume: number
   muted: boolean
@@ -237,6 +238,7 @@ const defaults: Prefs = {
   windDirection: 65,
   music: true,
   track: 'auto',
+  engineVolume: 100,
   musicVolume: 48,
   volume: 40,
   muted: false,
