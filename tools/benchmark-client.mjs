@@ -298,6 +298,10 @@ export async function benchmark({
       game.hud.draw = instruments
       output?.restore()
     }
+    if (!textureMode) {
+      const display = canvas.getContext('webgpu')?.getConfiguration?.()
+      if (display) pipeline.canvas = { alphaMode: display.alphaMode, usage: display.usage, format: display.format }
+    }
     const { vendor, architecture, description, isFallbackAdapter } = device.adapterInfo
     // First-to-next-slot cadence and completed work (including queue drain)
     // have different endpoints. Neither texture metric measures display FPS.

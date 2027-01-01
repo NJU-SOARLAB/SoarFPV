@@ -81,7 +81,17 @@ export class FlightRenderer extends Renderer {
   // and build command buffers. The final colour pass gets the same texture
   // until presentation. XR owns its own targets and never enters this path.
   acquireSurface() {
-    this.display ??= this.domElement.getContext('webgpu')!
+    if (!this.display) {
+      const display = this.domElement.getContext('webgpu')!
+      // This canvas receives a full-screen pass with alpha one. All sampling
+      // and copies use private targets. Preserve the selected device, format
+      // and colour space while dropping the extra swapchain usage.
+      const config = display.getConfiguration?.()
+      const render = GPUTextureUsage.RENDER_ATTACHMENT
+      if (config?.alphaMode === 'opaque' && config.usage === (render | GPUTextureUsage.COPY_SRC))
+        display.configure({ ...config, alphaMode: 'premultiplied', usage: render })
+      this.display = display
+    }
     this.display.getCurrentTexture()
   }
   // PassNode.compileAsync supplies the HDR target but omits the optional

@@ -47,6 +47,18 @@ test('FSR renders a 4× MSAA scene at the selected scale, keeps the HUD native a
     await page.setViewportSize({ width, height })
     const targets = () =>
       page.evaluate(() => Array.from((window as unknown as { targetDimensions: Set<string> }).targetDimensions))
+    // Configuration is tightened once the renderer has presented its
+    // first monitor frame. Verify it survives an output or FSR resize.
+    await expect
+      .poll(() =>
+        page.locator('#view').evaluate((node) => {
+          const c = (node as HTMLCanvasElement).getContext('webgpu')!
+          if (!c.getConfiguration) return true
+          const config = c.getConfiguration()
+          return config?.alphaMode === 'premultiplied' && config.usage === GPUTextureUsage.RENDER_ATTACHMENT
+        }),
+      )
+      .toBe(true)
     const render = [Math.floor(width * scale), Math.floor(height * scale), 4]
     await expect.poll(targets).toContain(render.join('/'))
     await expect.poll(targets).toContain([width, height, 1].join('/'))

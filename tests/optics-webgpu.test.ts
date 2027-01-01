@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three/webgpu'
 import { texture } from 'three/tsl'
 import { gaussian, spreads, SensorBloom, bloomDimensions } from '../src/view/bloom'
+import { FlightRenderer } from '../src/view/gpu'
 import { irradianceTexture, SiteLight } from '../src/view/irradiance'
 import { layer } from '../src/view/atmosphere'
 import { placeById, places } from '../src/world/terrain'
@@ -262,4 +263,48 @@ test('all haze layers have finite height, positive extinction and a clear near f
     assert.ok(extinction(p.vis, 0) > extinction(p.vis, 2 * h))
   }
   assert.equal(ids.size, 8)
+})
+
+test('the flight canvas has one final colour attachment and preserves the browser display configuration', (t) => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'GPUTextureUsage')
+  Object.defineProperty(globalThis, 'GPUTextureUsage', {
+    configurable: true,
+    value: { RENDER_ATTACHMENT: 16, COPY_SRC: 1 },
+  })
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'GPUTextureUsage', previous)
+    else Reflect.deleteProperty(globalThis, 'GPUTextureUsage')
+  })
+  const original = {
+    device: {},
+    format: 'bgra8unorm',
+    colorSpace: 'display-p3',
+    toneMapping: { mode: 'standard' },
+    alphaMode: 'opaque',
+    usage: 17,
+  }
+  function acquire(config?: typeof original) {
+    const events: unknown[] = []
+    const context = {
+      getConfiguration: config ? () => config : undefined,
+      configure: (value: unknown) => events.push(value),
+      getCurrentTexture: () => events.push('frame'),
+    }
+    const instance = {
+      domElement: {
+        getContext: (kind: string) => {
+          assert.equal(kind, 'webgpu')
+          events.push('canvas')
+          return context
+        },
+      },
+    } as unknown as FlightRenderer
+    FlightRenderer.prototype.acquireSurface.call(instance)
+    FlightRenderer.prototype.acquireSurface.call(instance)
+    return events
+  }
+  const expected = { ...original, usage: 16, alphaMode: 'premultiplied' }
+  assert.deepEqual(acquire(original), ['canvas', expected, 'frame', 'frame'])
+  for (const config of [undefined, { ...original, usage: 21 }, { ...original, alphaMode: 'premultiplied' }])
+    assert.deepEqual(acquire(config), ['canvas', 'frame', 'frame'])
 })
