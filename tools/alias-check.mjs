@@ -51,6 +51,9 @@ try {
       try {
         await game.launch()
         cancelAnimationFrame(game.frameHandle)
+        // A fast readback loop can run more than once per browser RAF.
+        // Each pose must produce a new scene, history and bloom pyramid.
+        game.renderer.frameAutoUpdate = false
         game.mission = undefined
         game.goals.visible = false
         const a = game.ship
@@ -74,6 +77,7 @@ try {
         async function draw(degrees, capture) {
           if (game.frames.busy) await game.frames.next
           a.q.copy(level(0, -0.11, (degrees * Math.PI) / 180))
+          game.renderer.updateFrame(1 / 60)
           game.loop(5000 + (1000 * n++) / 60)
           cancelAnimationFrame(game.frameHandle)
           if (capture) read.drawImage(game.canvas, 0, 0)

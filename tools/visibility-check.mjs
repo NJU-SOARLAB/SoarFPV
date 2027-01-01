@@ -7,7 +7,7 @@ const key = (m, i, c) => {
   if (c) s += ':' + c.subarray(i * 4, i * 4 + 3).join(',')
   return s
 }
-function reference(bounds, planes, band, eye) {
+function reference(bounds, planes, band, eye, occlusion) {
   const accepted = []
   for (let i = 0; i < bounds.length; i += 4) {
     const x = bounds[i],
@@ -20,6 +20,15 @@ function reference(bounds, planes, band, eye) {
       const dist = Math.hypot(x - eye.x, y - eye.y, z - eye.z)
       d = Math.min(d, dist - band.min, band.max - dist)
     }
+    if (occlusion)
+      for (let g = 0; g < occlusion.count; g++) {
+        let covered = Infinity
+        for (let j = 0; j < 5; j++) {
+          const p = occlusion.planes[5 * g + j]
+          covered = Math.min(covered, p.x * x + p.y * y + p.z * z + p.w - r)
+        }
+        d = Math.min(d, -covered)
+      }
     // GPU plane coefficients and sphere coordinates use f32. Within this
     // narrow strip both results are valid at the maps' kilometre scale.
     accepted.push(d > 0.002 ? 1 : d < -0.002 ? -1 : 0)
@@ -36,7 +45,7 @@ async function validate(renderer, b, mesh, n, planes, withColor, deep, eye) {
       bounds[4 * i + 1] += dy
       matrices[16 * i + 13] += dy
     }
-  const ref = reference(bounds, planes, b.band, eye)
+  const ref = reference(bounds, planes, b.band, eye, withColor ? b.occlusion : undefined)
   const min = ref.filter((x) => x === 1).length,
     max = ref.filter((x) => x !== -1).length
   if (n < min || n > max)

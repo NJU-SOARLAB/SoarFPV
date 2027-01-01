@@ -14,13 +14,45 @@ type Binding = {
   getViewSubImage(layer: XRProjectionLayer, view: XRView): Slice
 }
 type BindingType = new (session: XRSession, device: GPUDevice) => Binding
-type Output = { target: GPUTextureView; x: number; y: number; w: number; h: number }
+export type EyeOutput = { target: GPUTextureView; x: number; y: number; w: number; h: number }
+type Pair = [EyeOutput, EyeOutput]
+
+function valid(v: XRViewport | null | undefined, width: number, height: number): v is XRViewport {
+  return (
+    !!v &&
+    Number.isInteger(v.x) &&
+    Number.isInteger(v.y) &&
+    Number.isInteger(v.width) &&
+    Number.isInteger(v.height) &&
+    v.x >= 0 &&
+    v.y >= 0 &&
+    v.width > 0 &&
+    v.height > 0 &&
+    v.x + v.width <= width &&
+    v.y + v.height <= height
+  )
+}
+
+function overlap(a: XRViewport, b: XRViewport) {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+}
+
+function eye(target: GPUTextureView, v: XRViewport, framebufferHeight?: number): EyeOutput {
+  // XRWebGLLayer uses a lower-left origin. WebGPU starts at the top.
+  return {
+    target,
+    x: v.x,
+    y: framebufferHeight === undefined ? v.y : framebufferHeight - v.y - v.height,
+    w: v.width,
+    h: v.height,
+  }
+}
 
 export interface StereoOutput {
   readonly format: GPUTextureFormat
   readonly label: 'XRGPUBinding' | 'XRWebGLLayer'
   /** Acquire both views within the session's active animation callback. */
-  acquire(view: XRView): Output | null
+  acquire(left: XRView, right: XRView): Pair | null
   present(): void
   release(): void
 }
@@ -41,16 +73,44 @@ class Projection implements StereoOutput {
     })
     session.updateRenderState({ layers: [this.layer], depthNear: near, depthFar: far })
   }
-  acquire(view: XRView) {
-    const slice = this.binding.getViewSubImage(this.layer, view)
-    const { x, y, width: w, height: h } = slice.viewport
-    if (w < 1 || h < 1) return null
-    return { target: slice.colorTexture.createView(slice.getViewDescriptor()), x, y, w, h }
+  acquire(left: XRView, right: XRView): Pair | null {
+    const a = this.binding.getViewSubImage(this.layer, left)
+    const b = this.binding.getViewSubImage(this.layer, right)
+    if (!a?.colorTexture || !b?.colorTexture) return null
+    const da = a.getViewDescriptor(),
+      db = b.getViewDescriptor()
+    if (!validSlice(a, da) || !validSlice(b, db)) return null
+    // Two GPUTextureViews can refer to the same attachment. Load the left
+    // eye on the second pass only when the subresource really is shared.
+    const shared =
+      a.colorTexture === b.colorTexture &&
+      (da.baseArrayLayer ?? 0) === (db.baseArrayLayer ?? 0) &&
+      (da.baseMipLevel ?? 0) === (db.baseMipLevel ?? 0)
+    if (shared && overlap(a.viewport, b.viewport)) return null
+    const l = a.colorTexture.createView(da)
+    const r = shared ? l : b.colorTexture.createView(db)
+    return [eye(l, a.viewport), eye(r, b.viewport)]
   }
   present() {}
   release() {
     this.layer.destroy?.()
   }
+}
+
+function validSlice(slice: Slice, desc: GPUTextureViewDescriptor) {
+  const t = slice.colorTexture,
+    layer = desc.baseArrayLayer ?? 0,
+    mip = desc.baseMipLevel ?? 0
+  if (
+    !Number.isInteger(layer) ||
+    layer < 0 ||
+    layer >= t.depthOrArrayLayers ||
+    !Number.isInteger(mip) ||
+    mip < 0 ||
+    mip >= t.mipLevelCount
+  )
+    return false
+  return valid(slice.viewport, Math.max(1, t.width >> mip), Math.max(1, t.height >> mip))
 }
 
 // PICO OS 6 exposes WebGPU outside WebXR, but its compositor currently
@@ -66,7 +126,6 @@ class CompositorBridge implements StereoOutput {
   private readonly output: GPUCanvasContext
   private readonly source: WebGLTexture
   private readonly read: WebGLFramebuffer
-  private view?: GPUTextureView
   private w = 0
   private h = 0
   constructor(session: XRSession, device: GPUDevice, near: number, far: number) {
@@ -108,12 +167,12 @@ class CompositorBridge implements StereoOutput {
     })
     session.updateRenderState({ baseLayer: this.layer, depthNear: near, depthFar: far })
   }
-  acquire(view: XRView) {
-    const v = this.layer.getViewport(view)
-    if (!v?.width || !v.height) return null
+  acquire(left: XRView, right: XRView): Pair | null {
+    const a = this.layer.getViewport(left),
+      b = this.layer.getViewport(right)
     const w = this.layer.framebufferWidth,
       h = this.layer.framebufferHeight
-    if (!w || !h) return null
+    if (!valid(a, w, h) || !valid(b, w, h) || overlap(a, b)) return null
     if (this.w !== w || this.h !== h) {
       this.canvas.width = this.w = w
       this.canvas.height = this.h = h
@@ -125,15 +184,14 @@ class CompositorBridge implements StereoOutput {
       if (gl.checkFramebufferStatus(gl.READ_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
         throw new Error(tr('头显无法接收双眼画面'))
     }
-    this.view ??= this.output.getCurrentTexture().createView()
-    // WebXR layer viewports start at the lower left. WebGPU starts at the top.
-    return { target: this.view, x: v.x, y: h - v.y - v.height, w: v.width, h: v.height }
+    // Never carry a canvas view across frame callbacks, even after a skip.
+    const target = this.output.getCurrentTexture().createView()
+    return [eye(target, a, h), eye(target, b, h)]
   }
   present() {
     const gl = this.gl
     const w = this.w,
       h = this.h
-    this.view = undefined
     if (gl.isContextLost()) throw new Error(tr('头显连接已断开'))
     gl.bindTexture(gl.TEXTURE_2D, this.source)
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.canvas)

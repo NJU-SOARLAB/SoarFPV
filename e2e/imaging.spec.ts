@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { readPerformance } from './report'
 import { exposureShader } from '../src/view/exposure'
 
 // Capture allocation sizes at the browser API boundary. A smaller CSS
@@ -87,6 +88,15 @@ test('FSR renders a 4× MSAA scene at the selected scale, keeps the HUD native a
     await page.waitForTimeout(1100)
     await page.screenshot({ path: process.env.RADIO_PROOFS + '/diagnostics.png' })
   }
+  await page.keyboard.press('p')
+  const report = await readPerformance(page)
+  expect(report.scene).toBe('field')
+  expect(report.xr).toBeNull()
+  expect(report.desktop?.output).toEqual({ width: 1100, height: 708 })
+  expect(report.desktop?.window.count).toBeGreaterThan(0)
+  expect(report.desktop?.samples).toBe(4)
+  expect(report.desktop?.lastRenderSize).toContain('FSR 77%')
+  await page.click('dialog [data-do=resume]')
   await page.keyboard.press('r')
   await page.waitForTimeout(270)
   expect(errors).toEqual([])

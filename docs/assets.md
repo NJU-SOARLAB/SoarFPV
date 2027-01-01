@@ -4,6 +4,8 @@
 
 The client loads all runtime assets from its own origin. Normal builds do not need Blender, a Python environment, an API key or any asset service. The optional tools below are for rebuilding art.
 
+[Editable source archive and detailed build instructions](art-pipeline.md) · [Packed asset measurements](art-survey.json)
+
 ## 自制素材 · Original work
 
 The project is distributed under [GPL-3.0-only](../LICENSE) with the third-party and public-domain materials described below. [NOTICE.txt](../public/NOTICE.txt) retains the software and font notices. The cover is an original generated illustration. [Its prompt](cover.md) and the twenty [model prompts](meshy-prompts.json) are included for transparency. The hangar and site cards are real renderer output.
@@ -54,7 +56,7 @@ We used the [Meshy v2 API](https://docs.meshy.ai/en/api/v2) offline with origina
 
 - Runtime filenames under [public/models](../public/models) are `forklift.glb` and the `mesh-` prefixed assets. These include airport vehicles, control tower, tug, mobile cabinet, radar antenna, road cars, cargo ship, cranes, villa, lighthouse and sandstone. The scenes normalize their bounds and reuse instances.
 - The quad, trainer, jet, helicopter and tree samples were evaluated without shipping their meshes. The [sample sheet](meshy-gallery.md) covers all 20 originals. The [studio comparison](mesh-comparison.md) covers the quad, forklift, trainer, jet and helicopter. Generation is stochastic. The packed models and original prompts in this repository can be used without another paid generation.
-- gltfpack applies simplification with locked seams where supported, vertex quantization and embedded WebP texture limits from 1024 to 2048. No model requires a remote decoder.
+- The current build uses Blender Decimate, a high-to-low Cycles bake and a second mask comparison after vertex quantization. Fourteen atlases use KTX2 with embedded small mips and on-demand full levels. The sandstone reference shares the scan LOD path. Meshoptimizer decodes all 65 GLBs locally.
 
 ### OmniNxt geometry
 
@@ -172,9 +174,14 @@ These scans, material maps and skies are [CC0 assets from Poly Haven](https://po
 
 ### Rebuild optional assets
 
-Use Python 3.12 with requests, numpy, affine and rasterio for geodata. For Blender, use a Python version matching the installed bpy release. The tested tools were bpy 5.3.1 and gltfpack 1.3. Source scans can require several gigabytes of temporary space. [Poly Haven API](https://polyhaven.com/our-api) access is subject to its own usage terms. Skip the fetching tools when simply running SoarFPV.
+For a reproducible rebuild from local inputs, follow [the scenery driver](art-pipeline.md). It does not access any provider. For new geodata or replacement scans the separate tools below fetch their named sources. The [Poly Haven API](https://polyhaven.com/our-api) has its own usage terms. Use Python with requests, NumPy, Pillow, affine and rasterio for geodata, and a Python version matching the installed bpy release for Blender. Source scans can require several gigabytes of disk space.
 
 ```sh
+# Extract the verified scenery archive under build/ before the first edit.
+# Run the next two copies only in a new working tree.
+mkdir -p build/source-models build/source-textures
+cp -R build/sources/public/models/. build/source-models/
+cp -R build/sources/public/textures/. build/source-textures/
 python tools/dem.py --cache build/usgs
 python tools/aerial.py --cache build/naip
 python tools/materials.py
@@ -182,14 +189,10 @@ python tools/scans.py --cache build/scans
 
 python tools/workshop.py build/art
 python tools/camera_drones.py build/art
-for name in aura omninxt; do
-  gltfpack -i "build/art/$name.glb" -o "public/models/$name.glb" -km
-done
-node tools/rock-lods.mjs
 python tools/structures.py build/art
 python tools/village.py build/art
-for name in shed racking barn bench lodge; do
-  gltfpack -i "build/art/$name.glb" -o "public/models/$name.glb" -km
+for name in aura omninxt shed racking barn bench lodge; do
+  gltfpack -i "build/art/$name.glb" -o "build/source-models/$name.glb" -km
 done
 
 python tools/forest.py build/scans/fir_tree_01/selected.gltf build/art/fir.png
@@ -198,12 +201,23 @@ for key in island_tree_01 island_tree_02; do
   python tools/forest.py "build/scans/$key/$key.gltf" "build/art/$key.png" --broad
 done
 for key in fir pine island_tree_01 island_tree_02; do
-  ffmpeg -i "build/art/$key.png" -quality 89 -c:v libwebp "public/textures/$key.webp"
+  ffmpeg -i "build/art/$key.png" -quality 89 -c:v libwebp "build/source-textures/$key.webp"
 done
 ```
 
-The [rock index generator](../tools/rock-lods.mjs) uses meshoptimizer offline. It emits two reduced triangle lists per rock. The camera, light and CPU verification harness select the same tier. The mountain light mask and canopy footprints are generated on scene entry from the elevation grid and obstacle placements.
+Choose only the commands for the assets you want to change. The texture fetcher skips existing files. Move the working copy of a specific file aside to refetch it. The terrain and sky tools write directly to the project, so inspect those changes separately. Keep the verified archive intact. Once the [machinery](art-pipeline.md) is baked in `build/prepared/bakes`, repack the edited sources as follows.
 
-See [the asset comparison](mesh-comparison.md) for quad and forklift packing. Texture sizes and author credits are recorded per original asset. Some original meshes have many variants. [scans.py](../tools/scans.py) records the exact node selections. Filenames `*-normal.jpg` and `*-rough.jpg` use OpenGL-convention tangent-space normals and linear roughness maps from the same material set.
+```sh
+mkdir -p build/edited/public
+npm run rock-lods -- build/source-models build/source-models/rock-indices.json
+node tools/pack-geometry.mjs build/source-models build/prepared/bakes build/edited/public build/edited/mesh-report.json
+python tools/texture_mips.py build/source-textures build/edited/textures
+mkdir -p build/edited/public/textures
+cp build/edited/textures/*.ktx2 build/edited/public/textures/
+```
+
+Review the output before installation and rerun `node tools/region-mips.mjs` after replacing the regional textures. The [rock index generator](../tools/rock-lods.mjs) uses Meshoptimizer on the reference vertex ordering. The mountain light mask is baked offline. Footprints reflect the current flight's actual obstacles.
+
+See [the asset comparison](mesh-comparison.md) for quad and forklift candidate selection. Author credits refer to the original source assets. [scans.py](../tools/scans.py) records the exact node selections. Source images ending in `-normal.jpg` and `-rough.jpg` carry OpenGL-style tangent normals and linear roughness.
 
 With the dev server running, `node tools/previews.mjs` captures both the aircraft and scene cards. Use `--fleet` or `--maps` to limit the work, and add site IDs after `--maps` to restrict it further. All previews require WebGPU.

@@ -5,8 +5,8 @@ import { clamp } from '../../sim/math'
 import { prefs } from '../../ui/common'
 import type { FlightRenderer } from '../gpu'
 import type { Stage } from '../scene'
-import type { StereoOutput } from './layer'
-import { XRRig } from './rig'
+import type { EyeOutput, StereoOutput } from './layer'
+import { XRRig, type EyePair } from './rig'
 import {
   XR_HUD_HEIGHT,
   XR_HUD_WIDTH,
@@ -117,7 +117,6 @@ const planeDistance = 2.15,
 const hudHeight = (hudWidth * XR_HUD_HEIGHT) / XR_HUD_WIDTH,
   menuHeight = (menuWidth * XR_MENU_HEIGHT) / XR_MENU_WIDTH
 const clear = { r: 0.005, g: 0.012, b: 0.018, a: 1 }
-type EyeOutput = NonNullable<ReturnType<StereoOutput['acquire']>>
 
 /** One visibility solution, one shadow update and one HDR target per stereo frame. */
 export class Stereo {
@@ -148,7 +147,7 @@ export class Stereo {
   private readonly local = new Matrix4()
   private groups: GPUBindGroup[] = []
   private buffer?: GPUTexture
-  private outputs?: [EyeOutput, EyeOutput]
+  private outputs?: { pair: EyePair; left: EyeOutput; right: EyeOutput }
   private lastPaint = -Infinity
   private menu = false
   private previousAction?: XRMenuAction
@@ -201,23 +200,35 @@ export class Stereo {
     })
     this.hudView = this.hud.createView()
   }
-  track(base: PerspectiveCamera, pose: XRViewerPose, menu: boolean, translation: number) {
-    const l = pose.views.find((v) => v.eye === 'left'),
-      r = pose.views.find((v) => v.eye === 'right')
-    if (!l || !r) return false
-    const left = this.output.acquire(l),
-      right = this.output.acquire(r)
-    if (!left || !right) return false
+  /** Acquire and verify both eyes before the flight simulation advances. */
+  acquire(pose: XRViewerPose) {
+    this.outputs = undefined
+    const pair = this.rig.inspect(pose)
+    if (!pair) return false
+    const outputs = this.output.acquire(pair.left, pair.right)
+    if (!outputs) return false
+    const [left, right] = outputs
     const width = Math.max(left.w, right.w),
       height = Math.max(left.h, right.h)
+    const limit = this.renderer.device.limits.maxTextureDimension2D
+    if (width * 2 > limit || height > limit) return false
     if (width !== this.width || height !== this.h) {
       this.width = width
       this.h = height
       this.surface.setSize(width * 2, height)
       this.buffer = undefined
     }
-    if (!this.rig.update(base, pose, [0, 0, width, height], [width, 0, width, height], translation)) return false
-    this.outputs = [left, right]
+    this.outputs = { pair, left, right }
+    return true
+  }
+  discardFrame() {
+    this.outputs = undefined
+  }
+  track(base: PerspectiveCamera, pose: XRViewerPose, menu: boolean, translation: number) {
+    const { width, height, outputs } = this
+    if (!outputs || outputs.pair.pose !== pose) return false
+    if (!this.rig.place(base, outputs.pair, [0, 0, width, height], [width, 0, width, height], translation))
+      return false
     this.setPanel(menu)
     return true
   }
@@ -246,6 +257,7 @@ export class Stereo {
   invalidate() {
     this.lastPaint = -Infinity
     this.menu = false
+    this.hover = undefined
   }
   private bind(texture: GPUTexture) {
     if (this.buffer === texture) return
@@ -329,7 +341,7 @@ export class Stereo {
     if (!this.outputs) return
     const { renderer, rig, surface, menu } = this
     const device = renderer.device
-    const [left, right] = this.outputs
+    const { left, right } = this.outputs
     this.outputs = undefined
     if (now - this.lastPaint > 90 || this.previousAction !== this.hover) {
       const g = menu ? this.menu2d : this.hud2d

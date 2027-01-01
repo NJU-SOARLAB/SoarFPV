@@ -4,6 +4,10 @@ Use [the public lobby](https://www.soar-lab.org/SoarFPV/) or [Portal](https://po
 
 在头显浏览器打开[官网大厅](https://www.soar-lab.org/SoarFPV/)或 [Portal 游戏工坊](https://portal.soar-lab.org/games/soarfpv)。可用时大厅会显示 **VR 飞行**。也可以在飞行设置中重新检测。选择机型和地图，准备场景后，在 VR 面板中选择操纵设备和视角，面朝前方点 **进入 VR**。从飞行中的眼镜图标或暂停菜单进入，会延续当前架次。设备需要同时支持 WebGPU 和沉浸式 WebXR。
 
+![Hangar Zero through both eyes with a head-tracked instrument panel](images/xr-hangar.webp)
+
+*Two simultaneous eye views from the WebGPU renderer with the IWER test runtime. This is a browser capture. A headset applies its own lens correction.*
+
 ## First flight
 
 1. Start with MICA 3 in Hangar Zero. Pick a ground start. Select **Fly in VR** and let the scene finish loading. You can also enter during a flight from the goggles button or pause menu.
@@ -38,6 +42,21 @@ Use [the public lobby](https://www.soar-lab.org/SoarFPV/) or [Portal](https://po
 
 退出 VR 后可在暂停菜单查看单眼分辨率、设备报告的刷新率、实际重绘帧率、P95 帧间隔及旋转重投影次数。重投影不计入场景帧率。运行时会申请设备支持的 72–120 Hz 档位，实际刷新率由头显决定。
 
+### Capture a session on your headset
+
+Launch a flight, use both head rotation and translation during a lap, then **Exit VR → Export performance report**. Export before starting another session. The browser saves `soarfpv-performance.json` locally. No telemetry is uploaded. The separate `desktop` and `xr` records can be absent. XR does not require the desktop frame counter. Check the reported eye dimensions and nominal refresh rate along with the active seconds, fresh stereo pairs, reprojections and interval distribution. A runtime can omit nominal refresh. Add the headset model and software versions yourself when comparing devices.
+
+退出头显会话，在暂停菜单选择 **导出性能报告**。无需预先打开桌面帧率显示。建议在同一张图上复飞同一段航线，分别查看单眼尺寸、双眼重绘、旋转重投影和 P95。文件只保存在浏览器本地。换头显对比时请自行标注机型与系统版本。
+
+On a machine with a connected development headset and PICO CLI, list the device first and substitute its identifier in the following command.
+
+```sh
+pico-cli device list --format json
+pico-cli url launch --url https://www.soar-lab.org/SoarFPV/ --device "$DEVICE_ID"
+```
+
+The test host was Linux with no PICO device attached. PICO CLI 1.0.0 reported an unsupported emulator platform and found no installable bundle. See [PICO emulator requirements](https://developer.picoxr.com/zh/document/spatial-toolkit/install-pico-emulator/). PICO 4 Ultra and PICO Space Pro both need validation with the actual browser and firmware in use.
+
 ## Validation
 
 ```sh
@@ -45,6 +64,14 @@ node --import tsx --test tests/xr-*.test.ts
 npx playwright test e2e/xr.spec.ts
 ```
 
-The [browser tests](../e2e/xr.spec.ts) run the production bundle against a real WebGPU device with [IWER](https://github.com/meta-quest/immersive-web-emulation-runtime) providing test-only tracking and presentation. They exercise both transport paths, arm interlocks, keyboard and dual-stick control, lost input, gaze selection and session re-entry. Artificial queue delays exercise the rotational presentation path. Image checks inspect both eyes for contrast and disparity. IWER stays out of the shipped application.
+The [browser tests](../e2e/xr.spec.ts) run the production bundle against a real WebGPU device with [IWER](https://github.com/meta-quest/immersive-web-emulation-runtime) providing test-only tracking and presentation. They exercise both transport paths, outdoor entry and return to the monitor with instanced boulders, local JSON export, arm interlocks, keyboard and dual-stick control, lost input, gaze selection and session re-entry. An incomplete stereo pair or unavailable output pauses scene advancement. A continuous loss opens the pause menu at 250 ms and ends the session at five seconds. A held trigger must be released before it can confirm a new selection. Artificial queue delays exercise the rotational presentation path. Image checks inspect both eyes for contrast and disparity. IWER stays out of the shipped application.
+
+For a [reproducible GPU stress test](webgpu.md#stereo-rendering), start the development server, then run the following in a second terminal. Width and height apply to **each eye**.
+
+```sh
+WIDTH=2160 HEIGHT=2160 FRAMES=240 WARMUP=48 IN_FLIGHT=2 OUTPUT=stereo.json npm run bench:xr -- hangar field garage sierra docks islands canyon metro
+```
+
+[The test](../tools/benchmark-xr.mjs) synthesizes two poses, a moving head and centred control inputs. It executes the flight loop at a virtual 120 Hz, acquires both eyes, renders the world, shadows and instruments, and submits to two texture layers. The throughput clock is real wall time through the final GPU fence. The tool rejects missing renders, active reprojections, a wrong IPD or viewport, blank imagery and duplicated eyes. The scanline check runs after the timing window. It excludes the headset runtime, presentation bridge and display.
 
 These checks do not certify frame rate or controller feel on physical PICO units. Use the per-session report on each target build for on-device results. Include the headset model, OS and browser versions, aircraft, site and quality when reporting a performance issue.

@@ -1,4 +1,5 @@
 export const english: Readonly<Record<string, string>> = {
+  读取近景材质: 'Loading nearby surfaces',
   '面朝前方进入，按 N 可重新居中。': 'Look forward when entering. Press N to recenter.',
   每眼: 'per eye',
   双眼渲染: 'Stereo renders',
@@ -8,6 +9,7 @@ export const english: Readonly<Record<string, string>> = {
   头显无法接收双眼画面: 'The headset could not receive the stereo image.',
   头显连接已断开: 'Headset disconnected.',
   '当前浏览器未提供沉浸式 VR': 'Immersive VR is unavailable in this browser.',
+  请将两个摇杆回中后继续: 'Center both sticks to resume',
   'VR 手柄已断开': 'VR controllers disconnected',
   等待头显追踪: 'Waiting for headset tracking',
   头显未返回双眼位姿: 'Stereo headset tracking is unavailable.',
@@ -402,6 +404,16 @@ export const english: Readonly<Record<string, string>> = {
   个人最佳影子: 'Personal best ghost',
   '穿门计时中显示同场地、同机型的最佳航迹': 'Follow your fastest run at this site in this aircraft.',
   显示帧率: 'Show frame rate',
+  导出性能报告: 'Export performance report',
+  '仅下载到本机。': 'Download to this device only.',
+  '此浏览器无法下载报告，请检查下载权限或更换浏览器。':
+    'The report could not be downloaded. Check download permissions or use another browser.',
+  '帧间隔按实际提交绘制的回调时间计算，包含跳帧。未测量显示器扫描时间。':
+    'Intervals use the callback times of submitted frames and include skipped frames. Display scanout was not measured.',
+  '桌面统计取本段飞行最近的提交间隔。GPU 耗时是近期绘制采样的平滑值，资源占用是渲染器的当前估算。':
+    'Desktop intervals cover the latest submissions in this flight segment. GPU draw time is a smoothed reading from recent probes. Memory is the current renderer estimate.',
+  'VR 统计取上次会话，排除菜单时间。帧率仅计双眼重绘，间隔窗口只保留最近的重绘。':
+    'VR statistics cover the last session excluding menu time. Only stereo redraws contribute to the frame rate. The interval window covers the most recent redraws.',
   '宽屏显示最近 120 帧的间隔、P95、内部分辨率和设备支持的 GPU 计时':
     'Wide screens show 120 frame intervals, P95, internal size and GPU time when supported.',
   音量: 'Volume',

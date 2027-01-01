@@ -37,6 +37,7 @@ export async function checkMarkers(game) {
       game.last = 0
       for (let i = 0; i < 18; i++) {
         if (game.frames.busy) await game.frames.next
+        if (!game.renderer.frameAutoUpdate) game.renderer.updateFrame(1 / 60)
         game.loop(2000 + (i * 1000) / 60)
         cancelAnimationFrame(game.frameHandle)
         if (i === 17) read.drawImage(canvas, 0, 0)

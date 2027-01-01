@@ -25,9 +25,11 @@ export class Headset {
   private frame = 0
   private disposed = false
   ending = false
-  private awaitingPose = 0
+  private awaitingPose?: number
   private readonly controls = new XRControllers()
   private menuClick = false
+  private inputTick = 0
+  private readonly seen = new WeakMap<Gamepad, number>()
   sample?: XRControlSample
   menu = false
   reason?: string
@@ -91,6 +93,7 @@ export class Headset {
     this.reason = reason
     this.stereo.invalidate()
     this.menuClick = true
+    if (show) this.stats.measure(0, false, true)
   }
   poll(dt: number, a: Flight, c: Inputs) {
     const sample = (this.sample = this.controls.sample(this.session.inputSources, dt, {
@@ -107,20 +110,33 @@ export class Headset {
     }
     // Some headset browsers do not dispatch select for a gamepad. Check
     // the xr-standard trigger as well, with a release across menu entry.
-    let down = false
+    const tick = ++this.inputTick
+    let down = false,
+      heldOnConnect = false
     for (let i = 0; i < this.session.inputSources.length; i++) {
       const source = this.session.inputSources[i]
       const pad = source.gamepad
-      if (!source.hand && source.targetRayMode === 'tracked-pointer' && pad?.mapping === 'xr-standard') {
+      if (
+        !source.hand &&
+        source.targetRayMode === 'tracked-pointer' &&
+        pad?.connected &&
+        pad.mapping === 'xr-standard'
+      ) {
         const trigger = pad.buttons[0]
-        if (trigger?.pressed || trigger?.value > 0.8) down = true
+        if (trigger?.pressed || trigger?.value > (this.menuClick ? 0.45 : 0.8)) {
+          down = true
+          if (this.seen.get(pad) !== tick - 1) heldOnConnect = true
+        }
+        this.seen.set(pad, tick)
       }
     }
-    if (this.menu && down && !this.menuClick && this.stereo.hover) this.hooks.choose(this.stereo.hover)
+    if (this.menu && down && !this.menuClick && !heldOnConnect && this.stereo.hover)
+      this.hooks.choose(this.stereo.hover)
     this.menuClick = down
     return sample
   }
   private select = (event: XRInputSourceEvent) => {
+    if (this.awaitingPose !== undefined || this.session.visibilityState !== 'visible') return
     if (this.controls.select(event.inputSource)) {
       if (this.menu) {
         if (this.stereo.hover) this.hooks.choose(this.stereo.hover)
@@ -130,7 +146,8 @@ export class Headset {
   private visibility = () => {
     if (this.session.visibilityState !== 'visible' && !this.menu) this.hooks.pause()
     if (this.session.visibilityState === 'visible') {
-      this.awaitingPose = 0
+      this.awaitingPose = undefined
+      this.inputTick++
       this.stereo.invalidate()
     }
   }
@@ -140,14 +157,19 @@ export class Headset {
       this.run()
       if (this.session.visibilityState === 'hidden') return
       const pose = frame.getViewerPose(this.space)
-      if (!pose || pose.views.length < 2) {
-        if (!this.awaitingPose) this.awaitingPose = now
-        if (now - this.awaitingPose > 250 && !this.menu) this.hooks.pause(tr('等待头显追踪'))
-        if (now - this.awaitingPose > 5000) this.end(new Error(tr('头显未返回双眼位姿')))
+      if (!pose || !this.stereo.acquire(pose)) {
+        this.awaitingPose ??= now
+        this.inputTick++
+        if (now - this.awaitingPose >= 250 && !this.menu) this.hooks.pause(tr('等待头显追踪'))
+        if (now - this.awaitingPose >= 5000) this.end(new Error(tr('头显未返回双眼位姿')))
         return
       }
-      this.awaitingPose = 0
-      this.hooks.draw(now, pose)
+      this.awaitingPose = undefined
+      try {
+        this.hooks.draw(now, pose)
+      } finally {
+        this.stereo.discardFrame()
+      }
     } catch (e) {
       this.end(e)
     }

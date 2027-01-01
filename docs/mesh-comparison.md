@@ -17,7 +17,9 @@ Each pair uses the same camera, studio lights, floor, colour management and rend
 - **Aircraft**. The generated carbon finish and wiring read well, but the two diagonal wheelbases differ by about 17% of their mean. The simulated ESCs, motor torque arms and animated props use dimensions from the authored hulls. The stretched seven-inch geometry and the guarded three-inch version share that tooling.
 - **Forklifts**. Meshy supplies convincing paint wear and rounded castings. The authored truck has explicit tines, cylinders, chain links, tread blocks and controls. Both appear in Hangar Zero.
 
-| Runtime candidate | Triangles | GLB, MiB | Material groups |
+This table records the original studio comparison. The current WebGPU build uses a new [quantized, silhouette-tested bake](art-pipeline.md) for the yellow Meshy forklift. Its near mesh has 58,144 triangles, its base GLB is 1.78 MiB and its higher-resolution maps stream separately.
+
+| Original studio candidate | Triangles | GLB, MiB | Material groups |
 | --- | ---: | ---: | ---: |
 | Meshy quad, evaluation only | 50,000 | 2.61 | 1 |
 | VOLT 5, Blender | 63,934 | 1.09 | 17 |

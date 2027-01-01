@@ -1,35 +1,30 @@
-// Reduce only triangle indices. Each LOD keeps the original packed scan's
-// vertex coordinates, UVs, material and transformation.
-import { readFile, writeFile } from 'node:fs/promises'
+// Reduce only triangle indices. The Meshopt triangle codec may rotate a
+// triangle's first vertex, which changes ties in the simplifier. Regenerate
+// from the editable source GLBs, before tools/pack-geometry.mjs runs.
+import assert from 'node:assert/strict'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier'
-import { strict as assert } from 'node:assert'
+import { source, values } from './geometry-codec.mjs'
+
+const [directory, output] = process.argv.slice(2)
+if (!directory || !output)
+  throw Error('Usage: npm run rock-lods -- source-models rock-indices.json (or - for stdout)')
 await MeshoptSimplifier.ready
 const models = ['stone', 'lichen', 'sandstone', 'mesh-rock', 'duplex', 'talus', 'reef', 'escarpment']
 const records = {}
 for (const id of models) {
-  const data = await readFile('public/models/' + id + '.glb')
-  const length = data.readUInt32LE(12)
-  const gltf = JSON.parse(data.subarray(20, 20 + length))
-  const start = 28 + length
-  function unpack(index, dimensions) {
-    const a = gltf.accessors[index]
-    assert.equal(a.componentType, 5123)
-    const v = gltf.bufferViews[a.bufferView]
-    const base = start + (v.byteOffset ?? 0) + (a.byteOffset ?? 0)
-    const stride = v.byteStride ?? dimensions * 2
-    const numbers = new Float32Array(a.count * dimensions)
-    for (let i = 0; i < a.count; i++)
-      for (let j = 0; j < dimensions; j++) {
-        numbers[dimensions * i + j] = data.readUInt16LE(base + i * stride + j * 2)
-      }
-    return numbers
-  }
-  assert.equal(gltf.meshes.length, 1)
-  assert.equal(gltf.meshes[0].primitives.length, 1)
-  const m = gltf.meshes[0].primitives[0]
-  const indices = Uint32Array.from(unpack(m.indices, 1))
-  const points = unpack(m.attributes.POSITION, 3)
-  const uv = unpack(m.attributes.TEXCOORD_0, 2).map((x) => x / 65535)
+  const doc = await source(join(directory, id + '.glb'))
+  const { g } = doc
+  assert.equal(g.meshes.length, 1)
+  assert.equal(g.meshes[0].primitives.length, 1)
+  const m = g.meshes[0].primitives[0]
+  for (const i of [m.indices, m.attributes.POSITION, m.attributes.TEXCOORD_0])
+    assert.equal(g.accessors[i].componentType, 5123)
+  assert.equal(g.accessors[m.attributes.TEXCOORD_0].normalized, true)
+  const indices = values(doc, m.indices, 1)
+  const points = values(doc, m.attributes.POSITION, 3)
+  const uv = values(doc, m.attributes.TEXCOORD_0, 2)
   const lod = (target, error) => {
     const [result] = MeshoptSimplifier.simplifyWithAttributes(
       indices,
@@ -48,7 +43,10 @@ for (const id of models) {
   }
   const medium = lod(416, 0.073),
     distant = lod(91, 0.23)
-  console.log(id, indices.length / 3, medium.length / 3, distant.length / 3)
+  assert.ok(distant.length < medium.length)
+  console.error(id, indices.length / 3, medium.length / 3, distant.length / 3)
   records[id] = [medium, distant]
 }
-await writeFile('public/models/rock-indices.json', JSON.stringify(records) + '\n')
+const json = JSON.stringify(records) + '\n'
+if (output === '-') process.stdout.write(json)
+else await writeFile(output, json)

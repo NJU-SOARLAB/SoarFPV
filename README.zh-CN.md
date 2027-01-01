@@ -1,8 +1,8 @@
 # SoarFPV
 
-**[在 SOARLAB 官网开始飞行](https://www.soar-lab.org/SoarFPV/)**　·　免安装，使用支持 WebGPU 的浏览器
+**[官网直接起飞](https://www.soar-lab.org/SoarFPV/)**　·　[Portal 游戏工坊](https://portal.soar-lab.org/games/soarfpv)（需要登录）　·　[VR 飞行指南](docs/vr.md)
 
-[English](README.md) · 简体中文　|　[GPL-3.0-only](LICENSE)　|　[机体与气动](docs/flight-model.md)　|　[动力学试验台](docs/dynamics.md)　|　[VR 头显](docs/vr.md)　|　[联机协议](docs/multiplayer.md)　|　[素材来源](docs/assets.md)
+[English](README.md) · 简体中文　|　[GPL-3.0-only](LICENSE)　|　[机体与气动](docs/flight-model.md)　|　[动力学试验台](docs/dynamics.md)　|　[联机协议](docs/multiplayer.md)　|　[素材来源](docs/assets.md)
 
 ![SoarFPV 概念封面](public/art/cover.webp)
 
@@ -20,7 +20,17 @@ SoarFPV 是 SOAR Lab 的开源浏览器飞行模拟器。用 3 寸小机穿过�
 
 ## 三分钟起飞
 
-安装 Node.js 22.14 或更新版本，推荐 Node.js 24。需要可用的 **WebGPU** 适配器、支持硬件加速的浏览器，以及 HTTPS 或 localhost 安全上下文。渲染器只有 WebGPU 一条路径。浏览器无法建立设备时，游戏会给出诊断提示。
+用支持 WebGPU 的浏览器打开[官网大厅](https://www.soar-lab.org/SoarFPV/)，开启硬件加速即可游玩，无需安装或注册。需要服务器主持比赛时，可以登录 [Portal 游戏工坊](https://portal.soar-lab.org/games/soarfpv)。联机飞手要从同一个站点进入。
+
+1. 选择 **MICA 3 → 零号机库 → 飞行练习**。油门归零后按 **E** 或 **Enter** 立即解锁。
+2. 按住 **W** 爬升，自稳模式松开 W 会逐渐停止爬升。轻按 **↑** 向前飞。按 **C** 切换第三人称，同时观察机体和目标球。
+3. 花飞可以用 **VOLT 5** 在自由飞行中从空中开始。按 **3** 进入角速度模式，按 **1** 回到自稳。按 **P** 暂停后可打开操纵说明或动力学试验台。
+
+界面默认跟随浏览器语言。中文环境使用简体中文，其他语言使用英语。在「飞行设置 → 语言」中可选择跟随系统、简体中文或 English。浏览器保存你的选择，飞行中切换语言会保留当前场景。
+
+### 在本地运行
+
+安装 Node.js 22.14 或更新版本，推荐 Node.js 24。游戏运行无需素材服务的密钥。
 
 ```sh
 git clone https://github.com/NJU-SOARLAB/SoarFPV.git
@@ -29,9 +39,7 @@ npm ci
 npm run dev
 ```
 
-打开 [本地飞行大厅](http://127.0.0.1:8787/soarfpv/)。第一次建议选择 **MICA 3 → 零号机库 → 飞行练习**。油门归零后按 **E** 或 **Enter** 立即解锁，再按住 **W** 爬升。自稳模式松开 W 会逐渐停止爬升，轻按 ↑ 向前飞。按 C 可切到第三人称观察机体。按 P 暂停，可以随时打开操作指南。
-
-界面首次打开跟随浏览器语言。中文环境使用简体中文，其他语言使用英语。在右上角的「飞行设置 → 语言」可选择跟随系统、简体中文或 English。选择保存在当前浏览器。飞行中切换语言会保留当前场景。
+打开 [本地飞行大厅](http://127.0.0.1:8787/soarfpv/)。跨设备访问需使用 HTTPS。渲染器要求 WebGPU，无法建立设备时会给出诊断提示。
 
 ## 机库
 
@@ -179,7 +187,9 @@ docker run --rm --read-only --cap-drop ALL -p 127.0.0.1:8787:8787 soarfpv:local
 
 ## 美术与模型
 
-[20 份 Meshy 样品](docs/meshy-gallery.md)包括 15 份入库模型和 5 份评估样品。[五组同棚对照](docs/mesh-comparison.md)展示了选型依据。可将[九架整机导出到 Blender](docs/assets.md#blender)检查舵面、桨叶和起落架。
+[八张地图的同机位对比](docs/scenery.md)展示了场景变化。[20 份 Meshy 样品](docs/meshy-gallery.md)包括 15 份入库模型和 5 份评估样品。[五组同棚对照](docs/mesh-comparison.md)展示了选型依据。可将[13 架整机导出到 Blender](docs/assets.md#blender)检查舵面、桨叶和起落架。
+
+可下载[素材源包](https://github.com/NJU-SOARLAB/SoarFPV/releases/download/scenery-sources-v1/SoarFPV-Scenery-Sources-v1.zip)，按[制作指南](docs/art-pipeline.md)重新烘焙和打包。游戏使用 glTF 实例化、基于投影误差的细节分级以及 KTX2 贴图分段加载。[素材报告](docs/art-survey.json)列出各模型的面数预算和轮廓校验结果。
 
 ## 开发与验证
 
@@ -200,7 +210,11 @@ node tools/previews.mjs --maps
 node tools/capture-flight.mjs --stills hangar canopy
 ```
 
-[性能测试说明](docs/performance.md)记录了硬件、分辨率、帧时间和显卡队列口径。极高画质默认以设备像素比渲染，只有手动启用 FSR 才会降低内部渲染尺寸。打开「飞行设置 → 显示帧率」，宽屏会额外显示最近 120 帧的间隔曲线和 P95，便于观察卡顿。提交飞行模型、关卡或图形改动时，请给出机型、地图、输入模式与复现步骤，并更新相应测试。修改资源时一并更新来源和制作脚本。
+[八图原生 1440p、4K 和双眼测试](docs/webgpu.md)记录了硬件、分辨率、帧时间和显卡队列口径。极高画质默认以设备像素比渲染，只有手动启用 FSR 才会降低内部渲染尺寸。打开「飞行设置 → 显示帧率」，宽屏会额外显示最近 120 帧的间隔曲线和 P95，便于观察卡顿。
+
+打开帧率显示后飞一圈，按 **P → 导出性能报告** 即可在本地下载 JSON。退出 VR 后可直接导出上一段头显记录。报告最多保留 3,600 个间隔，分开统计双眼重绘和旋转重投影，不含飞手身份或头部位姿。复测整套地图可用 `npm run bench:sites`，双眼离屏测试用 `npm run bench:xr`。
+
+提交飞行模型、关卡或图形改动时，请给出机型、地图、输入模式与复现步骤，并更新相应测试。修改资源时一并更新来源和制作脚本。
 
 ## 许可
 

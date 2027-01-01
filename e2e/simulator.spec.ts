@@ -48,6 +48,31 @@ test('unsupported WebGPU gives an actionable message without allocating a WebGL 
   expect(errors).toEqual([])
 })
 
+test('core WebGPU flies on Ultra without optional filtering, timestamp or texture compression features', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const request = GPUAdapter.prototype.requestDevice
+    GPUAdapter.prototype.requestDevice = async function (this: GPUAdapter, options?: GPUDeviceDescriptor) {
+      return request.call(this, { ...options, requiredFeatures: [] })
+    }
+    const context = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...args: unknown[]) {
+      if (kind.includes('webgl')) throw new Error('Unexpected WebGL context')
+      return Reflect.apply(context, this, [kind, ...args])
+    } as typeof context
+  })
+  const errors = report(page)
+  await home(page, { camera: 'fpv', air: true, temporal: true, muted: true })
+  await start(page)
+  await page.keyboard.press('c')
+  await expect(page.locator('#cam')).toHaveText('Chase')
+  await page.waitForTimeout(450)
+  await page.keyboard.press('p')
+  await expect(page.locator('dialog [data-do=resume]')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
 test('both languages, all aircraft, indoor compatibility and maps', async ({ browser }) => {
   test.setTimeout(140000)
   const page = await browser.newPage({ locale: 'zh-HK', viewport: { width: 1320, height: 812 } })
@@ -336,7 +361,7 @@ test('losing the WebGPU device ends the flight and reloads with a fresh device',
 test('a missing texture stops loading and retry restores the complete scene', async ({ page }) => {
   const exceptions: string[] = []
   page.on('pageerror', (e) => exceptions.push(e.message))
-  await page.route('**/textures/hangar_concrete_floor.jpg', (r) => r.abort(), { times: 1 })
+  await page.route('**/textures/hangar_concrete_floor.ktx2', (r) => r.abort(), { times: 1 })
   await home(page, { quality: 'medium' })
   await page.click('[data-do=go]')
   await expect(page.locator('dialog')).toContainText('Some scene assets could not be downloaded.')

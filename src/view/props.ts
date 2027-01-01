@@ -1,11 +1,14 @@
+import type { Occlusion } from './occlusion'
 import type { TerrainPins } from './terrain-pins'
 import * as T from 'three/webgpu'
 import { texture } from 'three/tsl'
 import { blade as rotorBlade, batch, ball, rod as modelRod, paint, group } from './models/parts'
 import { Visibility } from './visibility'
+import { canopyMaterial, canopyShape, crownGeometry, registerCanopy, type Species } from './canopy'
 import { bridgeDetails } from './bridge'
 import { Windsock } from './windsock'
 import { Signs } from './signage'
+import { GroundPaint } from './ground-paint'
 import { facades } from './facades'
 import { useModel } from './library'
 import type { Prop } from '../world/objects'
@@ -20,29 +23,6 @@ const none = new T.Quaternion()
 const unit = new T.Vector3()
 const size = new T.Vector3()
 const turn = new T.Quaternion()
-function crown() {
-  const verts: number[] = [],
-    uv: number[] = [],
-    idx: number[] = [],
-    normals: number[] = []
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 4,
-      c = Math.cos(a),
-      s = Math.sin(a)
-    const k = i * 4
-    verts.push(-0.5 * c, -0.5, -0.5 * s, 0.5 * c, -0.5, 0.5 * s, 0.52 * c, 0.5, 0.52 * s, -0.52 * c, 0.5, -0.52 * s)
-    for (let j = 0; j < 4; j++)
-      normals.push(c * (j === 1 || j === 2 ? 0.41 : -0.41), 0.91, s * (j === 1 || j === 2 ? 0.41 : -0.41))
-    uv.push(0, 0, 1, 0, 1, 1, 0, 1)
-    idx.push(k, k + 1, k + 2, k, k + 2, k + 3)
-  }
-  const g = new T.BufferGeometry()
-  g.setAttribute('position', new T.Float32BufferAttribute(verts, 3))
-  g.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
-  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-  g.setIndex(idx)
-  return g
-}
 
 function shadow() {
   const c = document.createElement('canvas')
@@ -67,12 +47,11 @@ function shadow() {
 export class Scenery extends T.Group {
   private batches = new Map<string, Instance[]>()
   private materials = new Map<string, T.Material>()
-  private geometries: Record<Shape, T.BufferGeometry> = {
+  private geometries: Record<Exclude<Shape, 'crown'>, T.BufferGeometry> = {
     box: new T.BoxGeometry(),
     cylinder: new T.CylinderGeometry(0.5, 0.5, 1, 12),
 
     trunk: new T.CylinderGeometry(0.18, 0.55, 1, 5),
-    crown: crown(),
     shadow: new T.PlaneGeometry(1, 1).rotateX(-Math.PI * 0.5),
   }
   private rotating: T.Group[] = []
@@ -80,22 +59,22 @@ export class Scenery extends T.Group {
   private pin = 0
   readonly visibility: Visibility
   readonly signs = new Signs()
+  readonly paint = new GroundPaint()
   constructor(
     readonly site: Site,
     readonly quality: Quality,
     readonly resources: Resources,
     pins?: TerrainPins,
+    occlusion?: Occlusion,
   ) {
     super()
-    this.visibility = new Visibility(pins?.shifts)
+    this.visibility = new Visibility(pins?.shifts, occlusion)
     if (!site.indoor && site.place.id !== 'docks') {
-      for (const k of site.place.id === 'islands' ? ['island_tree_01', 'island_tree_02'] : ['fir', 'pine']) {
+      const crowns: Species[] = site.place.id === 'islands' ? ['island_tree_01', 'island_tree_02'] : ['fir', 'pine']
+      for (const k of crowns) {
         const map = resources.texture(k)
         map.anisotropy = 4
-        this.materials.set(
-          k,
-          new T.MeshBasicMaterial({ map, side: T.DoubleSide, alphaTest: 0.28, alphaToCoverage: true }),
-        )
+        this.materials.set(k, canopyMaterial(k, map, site.place))
       }
     }
     if (site.place.id === 'metro' || site.place.id === 'docks') this.add(facades(site.props, !!site.place.night))
@@ -163,6 +142,7 @@ export class Scenery extends T.Group {
     this.instance('cylinder', c, x, y, z, w, h, w, tex)
   }
   finish() {
+    this.paint.attach(this)
     for (const [key, items] of this.batches) {
       const [shape, tex] = key.split(':')
       const s = shape as Shape
@@ -175,13 +155,17 @@ export class Scenery extends T.Group {
         this.materials.set(tex, material)
       }
       const lit = tex !== 'shadow' && tex !== 'shine'
+      const geometry = s === 'crown' ? crownGeometry(tex as Species) : this.geometries[s]
+      const foliage = this.quality !== 'low' && (s === 'trunk' || s === 'crown')
+      const crown = s === 'crown' ? { image: tex as Species, material } : undefined
       // A standalone compute pass costs more than a small direct draw.
       // Terrain attachments also need a pass to shift their matrices.
       if (items.length >= 1536 || items.some((item) => item.pin)) {
-        this.visibility.add(this, this.geometries[s], material, items, lit && this.quality !== 'low', lit)
+        this.visibility.add(this, geometry, material, items, lit && this.quality !== 'low', lit)
+        if (foliage) registerCanopy(this.visibility, this.visibility.batches.at(-1)!.matrices, items, crown)
         continue
       }
-      const mesh = new T.InstancedMesh(this.geometries[s], material, items.length)
+      const mesh = new T.InstancedMesh(geometry, material, items.length)
       items.forEach(({ transform, color }, i) => {
         mesh.setMatrixAt(i, transform)
         mesh.setColorAt(i, color)
@@ -189,6 +173,7 @@ export class Scenery extends T.Group {
       mesh.receiveShadow = lit
       mesh.castShadow = mesh.receiveShadow && this.quality !== 'low'
       mesh.computeBoundingSphere()
+      if (foliage) registerCanopy(this.visibility, mesh.instanceMatrix, items, crown)
       this.add(mesh)
     }
     this.batches.clear()
@@ -217,10 +202,17 @@ export class Scenery extends T.Group {
       light = '#ecf1eb'
     const metal = 'corrugated_iron_02'
     if (kind === 'tree') {
-      this.instance('trunk', '#604737', x, base + h * 0.28, z, 0.112 * w, 0.56 * h, 0.112 * w)
-      const coast = site.place.id === 'islands'
-      const species = coast ? (id % 2 ? 'island_tree_01' : 'island_tree_02') : id % 2 ? 'fir' : 'pine'
-      const crownWidth = coast ? h * 1.053 : h * 0.5
+      const tree = canopyShape(o, p)
+      this.instance(
+        'trunk',
+        tree.bark,
+        x,
+        base + tree.stemHeight * 0.5,
+        z,
+        tree.stemWidth,
+        tree.stemHeight,
+        tree.stemWidth,
+      )
       if (night) {
         block('#434951', x, 0.17, z, 2.45, 0.34, 2.45)
         block('#213636', x, 0.36, z, 2.1, 0.09, 2.1)
@@ -228,15 +220,15 @@ export class Scenery extends T.Group {
       }
       this.instance(
         'crown',
-        night ? pick('#607d98', '#998c74', '#89abc5') : pick('#f3ffed', '#d9ebda', '#d5e4de', '#a6c6bd'),
+        tree.tint,
         x,
-        y,
+        top - tree.crownHeight * 0.5,
         z,
-        crownWidth,
-        h,
-        crownWidth,
-        species,
-        turn.setFromAxisAngle(yUp, t * 6),
+        tree.treeWidth,
+        tree.crownHeight,
+        tree.treeWidth,
+        tree.image,
+        turn.setFromAxisAngle(yUp, tree.yaw),
       )
       if (night) this.instance('shadow', '#ffffff', x, base + 0.026, z, w * 1.51, 1, w * 1.51, 'shadow')
       return
@@ -288,22 +280,19 @@ export class Scenery extends T.Group {
         block('#374356', x - side * (w * 0.5 - 0.089), 4.96, plateZ + mount * 1.06, 0.072, 0.78, 0.067)
       for (const sign of [-1, 1]) {
         // Parking stripes and a hatched safe lane along the tooling wall.
-        block('#e4b538', x, 0.016, z + sign * 3.18, 8.1, 0.011, 0.075)
-        block('#dbd8cd', x - side * 3.96, 0.016, z + sign * 2.48, 0.071, 0.011, 1.36)
+        this.paint.put('#e4b538', x, z + sign * 3.18, 8.1, 0.075)
+        this.paint.put('#dbd8cd', x - side * 3.96, z + sign * 2.48, 0.071, 1.36)
         for (let j = -6; j <= 6; j++)
-          block(
+          this.paint.put(
             j % 2 ? '#e8bb48' : '#424541',
             x + side * 3.22,
-            0.015,
             z + j * 0.38 + sign * 6.72,
             0.61,
-            0.011,
             0.153,
-            'lit',
             0.56,
           )
       }
-      for (let j = -3; j <= 3; j++) block('#dddacd', x + side * 0.96 * j, 0.016, z, 0.46, 0.012, 0.061)
+      for (let j = -3; j <= 3; j++) this.paint.put('#dddacd', x + side * 0.96 * j, z, 0.46, 0.061)
     }
     if (useModel(kind)) return
     switch (kind) {

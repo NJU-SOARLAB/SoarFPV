@@ -1,11 +1,12 @@
 import * as T from 'three/webgpu'
 import { attribute } from 'three/tsl'
+import { mergeModelIndices, type ModelIndices } from '../model-lod'
 
 // gltfpack emits a single rigid node with multiple indexed paint groups.
 // Put their PBR constants into vertex attributes once. This keeps the
 // original triangles, hard edges and highlights without one draw per colour.
 // Textured materials (e.g. twill) remain separate.
-export function batchPaint(model: T.Group) {
+export function batchPaint(model: T.Group, levels?: ModelIndices) {
   const groups = new Map<T.Object3D, T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[]>()
   model.traverse((m) => {
     if (!(m instanceof T.Mesh) || !(m.material instanceof T.MeshStandardMaterial) || !m.parent) return
@@ -45,9 +46,6 @@ export function batchPaint(model: T.Group) {
       const idx = m.geometry.index!
       for (let j = 0; j < idx.count; j++) index[start++] = idx.getX(j) + off
       off += p.count
-      group.remove(m)
-      m.geometry.dispose()
-      mat.dispose()
     }
     const geometry = new T.BufferGeometry()
     geometry.setIndex(new T.BufferAttribute(index, 1))
@@ -56,6 +54,12 @@ export function batchPaint(model: T.Group) {
     geometry.setAttribute('paintColor', color)
     geometry.setAttribute('finish', finish)
     geometry.setAttribute('glow', glow)
+    if (levels) mergeModelIndices(geometry, parts, levels)
+    for (const m of parts) {
+      group.remove(m)
+      m.geometry.dispose()
+      m.material.dispose()
+    }
     const material = new T.MeshStandardNodeMaterial({ side: T.DoubleSide })
     material.colorNode = attribute('paintColor', 'vec3')
     material.roughnessNode = attribute('finish', 'vec2').x

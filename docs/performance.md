@@ -1,8 +1,12 @@
-# WebGPU 性能与复测 · Measuring performance
+# Measuring performance · WebGPU 性能与复测
+
+**[Current 1440p, 4K and stereo profiles](webgpu.md)** · [All eight sites and repeatable commands](webgpu.md#reproduce) · [Scenery pipeline](art-pipeline.md) · [Headset reports](vr.md)
+
+[本轮逐图性能报告](webgpu.md)以桌面独显原生极高画质、每秒 120 帧为目标。下方保留 1080p 历史结果供复查。
 
 渲染器直接创建 WebGPU 后端。极高档默认使用完整设备像素比、4× MSAA、时域抗锯齿、2048² 太阳阴影、环境反射、近景模型、地表细节、环境光遮蔽和辉光。分辨率不会因为掉帧自动降低。视锥裁剪作用于可见实例和投影物两套列表，镜头外的物体仍能向镜头内投影。地形网格重复使用索引，高度和法线常驻存储缓冲区，切换层级时只更新变化的区块。
 
-The renderer directly uses WebGPU. Ultra defaults to native device pixel ratio, 4× MSAA, temporal anti-aliasing and all visual passes. Spatial upscaling is opt-in. Terrain topology is shared, with one instanced draw per active grid resolution. PBR material constants are packed into vertex attributes on authored machinery. Static file compression runs at build time. The [frame queue](../src/view/frame-queue.ts) allows up to two outstanding frames. The optional wide-screen readout plots the latest 120 frame intervals and recomputes their P95 twice per second. Pausing or resetting clears the sample window.
+The renderer directly uses WebGPU. Ultra defaults to native device pixel ratio, 4× MSAA, temporal anti-aliasing and all visual passes. Spatial upscaling is opt-in. Terrain topology is shared, with one instanced draw per active grid resolution. The [material pipeline](art-pipeline.md) includes Meshopt geometry, embedded KTX2 mip tails and larger PBR chains fetched along each approach. Static file compression runs at build time. The [frame queue](../src/view/frame-queue.ts) allows up to two outstanding frames. The optional wide-screen readout plots the latest 120 frame intervals and recomputes their P95 twice per second. Pausing or resetting clears the sample window.
 
 ## 镜头与超分辨率 · Camera and FSR 1
 
@@ -24,20 +28,22 @@ The renderer directly uses WebGPU. Ultra defaults to native device pixel ratio, 
 
 The GPU drawing interval excludes visibility preparation. Completed FPS includes JavaScript, queue backpressure, browser pacing and a final GPU drain. At 1440p the measured draw interval fell on all three maps, while end-to-end throughput fell slightly on two. At 4K all three maps completed more frames with 67%. These are test-host measurements. Choose settings by timing a representative route on the target device.
 
+<a id="edge-tests"></a>
+
 ### 边缘稳定性 · Edge stability
 
 [Image readback test](../tools/alias-check.mjs) · [Measurements and crop coordinates](benchmark-aliasing.json). The camera observes Green Valley from 9 m at 1280 × 720. Exposure time is zero and the HUD is excluded. After 19 warmup frames the test measures 19 static frames and 28 frames of slow roll at 0.04° per step. Each pair of numbers in the JSON is the RMS of the first and second frame differences in 8-bit display luma. The second difference is a proxy for high-frequency temporal change. It includes true motion and does not measure optical resolution.
 
 | Slow roll, RMS second difference ↓ | 4× MSAA | 4× MSAA + temporal |
 | --- | ---: | ---: |
-| Full image | 6.829 | 2.210 |
-| Hangar roofs | 13.486 | 3.670 |
-| Treetops | 6.980 | 2.664 |
-| Runway | 6.870 | 2.024 |
+| Full image | 7.181 | 1.605 |
+| Hangar roofs | 15.501 | 2.831 |
+| Treetops | 6.697 | 1.382 |
+| Runway | 6.939 | 1.766 |
 
-The slow-roll image has less high-frequency change with accumulation. At complete rest the temporal subpixel pattern leaves some residual variation. The full-screen first difference was 0.867 luma levels with accumulation and 0.001 without. Select direct MSAA for a static capture. No readback runs during normal play.
+The slow-roll image has less high-frequency change with accumulation. At complete rest the temporal subpixel pattern leaves some residual variation. The full-screen first difference was 0.285 luma levels with accumulation and 0.000 without. Receiver illumination enters history before the shutter and lens. In a separate run with the same new scenery but receiver shadows applied after history, the stationary first difference was 1.207 and the slow-roll second difference was 2.574. [Prior order and readbacks](benchmark-shadow-order.json). Select direct MSAA for a static capture. No readback runs during normal play.
 
-The [projection check](../tools/marker-check.mjs) runs after the image test. With temporal AA and FSR 67% enabled it renders a magenta sphere 14 m down a known velocity ray. The tool compares the centroid of the actual sphere in the reconstructed 1280 × 720 image against the OSD projection. Across two GS and two wind-relative AS cases including a fully inverted view, errors were 0.126, 0.090, 0.540 and 0.032 pixels. This checks camera projection and composition. It does not establish the accuracy of the aerodynamic model.
+The [projection check](../tools/marker-check.mjs) runs after the image test. With temporal AA and FSR 67% enabled it renders a magenta sphere 14 m down a known velocity ray. The tool compares the centroid of the actual sphere in the reconstructed 1280 × 720 image against the OSD projection. Across two GS and two wind-relative AS cases including a fully inverted view, errors were 0.126, 0.073, 0.314 and 0.009 pixels. This checks camera projection and composition. It does not establish the accuracy of the aerodynamic model.
 
 ## Reproduce
 
@@ -67,11 +73,13 @@ CAMERA=fpv ROLL_DPS=540 WIDTH=1600 HEIGHT=900 UNPACED=1 SAMPLE_EVERY=4 FRAMES=22
 - `fps` counts render callbacks per elapsed second. **completedFps** includes the final wait for the GPU queue. Neither is a physical monitor counter. `frameMs` reports intervals, `cpuMs` the synchronous game loop and `gpuMs` the sampled GPU pass span. These overlap. Never add them or turn a single subsystem's rate into display FPS. The default GPU sample interval is six frames, adjustable with `SAMPLE_EVERY`. Zero disables timestamp queries.
 - `UNPACED=1` asks the Chromium test process to disable its frame-rate limiter and GPU vsync. The compositor, driver or virtual GPU can still pace frames. The tool still waits for work to finish. `TRACE=1` retains individual samples. The fixed 120 Hz physics clock has no bearing on monitor refresh.
 
-The definitions follow the browser's [animation timing](https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame) and [queue completion](https://developer.mozilla.org/en-US/docs/Web/API/GPUQueue/onSubmittedWorkDone) APIs. An animation callback is not proof of a presented frame. At 10,000 frames/s the entire frame budget would be 0.1 ms. The measured renderer is well above this budget.
+The definitions follow the browser's [animation timing](https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame) and [queue completion](https://developer.mozilla.org/en-US/docs/Web/API/GPUQueue/onSubmittedWorkDone) APIs. An animation callback is not proof of a presented frame. The current target is 120 FPS, which gives a full-frame budget of 8.33 ms.
 
-## 逐图复测 · Interleaved 1080p Ultra results
+## Historical runs · 早期版本实测
 
-[版本 `5765397`](https://github.com/NJU-SOARLAB/SoarFPV/commit/576539763a81209f017d997b7d746b360f58a003) 包含[岩层、山体遮挡和物体贴地更新](terrain-comparison.md)。每张地图运行两次，使用相同的机型与相机轨迹。每次从新的 Chromium 进程开始，先预热 60 帧，再测 240 帧。第一张图先用默认调度再关闭限帧，第二张图反过来，以此交替。八张图默认调度为 **50.51–59.99 FPS**，关闭浏览器限帧后为 **59.88–69.23 FPS**。表中的 P95 为帧间隔，单位是毫秒。后两列为两种调度模式各自的场景启动时间，单位是秒。保留全部慢帧。10,000 FPS 的整帧预算为 0.1 毫秒，本次未达到。
+### 逐图复测 · Interleaved 1080p Ultra results
+
+[版本 `5765397`](https://github.com/NJU-SOARLAB/SoarFPV/commit/576539763a81209f017d997b7d746b360f58a003) 包含[岩层、山体遮挡和物体贴地更新](terrain-comparison.md)。每张地图运行两次，使用相同的机型与相机轨迹。每次从新的 Chromium 进程开始，先预热 60 帧，再测 240 帧。第一张图先用默认调度再关闭限帧，第二张图反过来，以此交替。八张图默认调度为 **50.51–59.99 FPS**，关闭浏览器限帧后为 **59.88–69.23 FPS**。表中的 P95 为帧间隔，单位是毫秒。后两列为两种调度模式各自的场景启动时间，单位是秒。保留全部慢帧。
 
 The [interleaved harness](../tools/paired-benchmark.mjs) launches a fresh Chromium process for each case. It alternates order at each site. The [16 runs](benchmark-terrain.json) used a shared NVIDIA RTX5880-Ada-24Q virtual GPU, driver 570.172.18 and Chromium 156.0.8078.4. All cases checked hardware WebGPU, 1920 × 1080 at DPR 1, 4× MSAA, 2048² sun shadows, reversed depth, post-processing and HUD. Results include a GPU queue drain. P95 columns are milliseconds. Start columns are seconds to the first completed scene render.
 
@@ -127,7 +135,7 @@ The original Green Valley build had a procedural terrain loader that could compl
 
 ## 更新前的交替测量 · Previous interleaved runs
 
-[版本 `3a0f9fe`](https://github.com/NJU-SOARLAB/SoarFPV/commit/3a0f9fe5e2ea7c344af4bb2edf472af25ffaa956) 使用相同的地图、机型与相机轨迹，各跑两次。每次从新的 Chromium 进程开始，先预热 60 帧，再测 240 帧。第一张图先用默认调度再关闭限帧，第二张图反过来，以此交替。八张图默认调度为 **49.77–58.99 FPS**，解除浏览器限帧后为 **51.89–61.42 FPS**。以下 P95 为帧间隔，单位是毫秒。所有数据保留慢帧。10,000 FPS 要求整帧在 0.1 ms 内完成，本次未达到。
+[版本 `3a0f9fe`](https://github.com/NJU-SOARLAB/SoarFPV/commit/3a0f9fe5e2ea7c344af4bb2edf472af25ffaa956) 使用相同的地图、机型与相机轨迹，各跑两次。每次从新的 Chromium 进程开始，先预热 60 帧，再测 240 帧。第一张图先用默认调度再关闭限帧，第二张图反过来，以此交替。八张图默认调度为 **49.77–58.99 FPS**，解除浏览器限帧后为 **51.89–61.42 FPS**。以下 P95 为帧间隔，单位是毫秒。所有数据保留慢帧。
 
 The [interleaved harness](../tools/paired-benchmark.mjs) launches a fresh Chromium process for each case. It alternates the order at each site so the second mode does not always run later. The [16 measurements in run order](benchmark-paired.json) used a shared NVIDIA RTX5880-Ada-24Q virtual GPU, driver 570.172.18 and Chromium 156.0.8078.4. Every case checked hardware WebGPU, 1920 × 1080 at DPR 1, 4× MSAA, 2048² sun shadows, reversed depth, post-processing and HUD. Results include a GPU queue drain. P95 columns are milliseconds.
 

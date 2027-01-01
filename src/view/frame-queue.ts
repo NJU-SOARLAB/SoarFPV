@@ -1,3 +1,53 @@
+// At 120 Hz the optional history holds 30 seconds in 14 KiB. The HUD
+// continues to use just its latest 120 intervals.
+const capacity = 3600
+const milliseconds = (n: number) => Math.round(n * 1000) / 1000
+
+export class FrameHistory {
+  private values?: Float32Array
+  private cursor = 0
+  count = 0
+  reset() {
+    this.cursor = this.count = 0
+  }
+  push(ms: number) {
+    if (!(ms > 0 && Number.isFinite(ms))) return
+    this.values ??= new Float32Array(capacity)
+    this.values[this.cursor] = ms
+    this.cursor = (this.cursor + 1) % capacity
+    this.count = Math.min(this.count + 1, capacity)
+  }
+  at(index: number) {
+    return this.values![(this.cursor - this.count + index + capacity) % capacity]
+  }
+  // Build a chronological copy only on pause or XR exit. Skipped callbacks
+  // stay in the duration between consecutive submissions.
+  report() {
+    if (!this.count) return null
+    const sorted = this.values!.slice(0, this.count).sort()
+    const percentile = (p: number) => milliseconds(sorted[Math.floor((this.count - 1) * p)])
+    let total = 0,
+      over = 0
+    const intervalsMs = Array.from({ length: this.count }, (_, i) => {
+      const dt = this.at(i)
+      total += dt
+      if (dt > 1000 / 120) over++
+      return milliseconds(dt)
+    })
+    return {
+      capacity,
+      count: this.count,
+      durationMs: milliseconds(total),
+      fps: Math.round((this.count * 100000) / total) / 100,
+      p50Ms: percentile(0.5),
+      p95Ms: percentile(0.95),
+      maxMs: percentile(1),
+      over120HzBudget: over,
+      intervalsMs,
+    }
+  }
+}
+
 // Keep submitted work bounded when display pacing is disabled, e.g. high
 // refresh VRR and headless Chromium. Queuing stale input for seconds can look
 // fast to a requestAnimationFrame counter while making the aircraft unflyable.
@@ -31,15 +81,16 @@ export class FrameQueue {
     )
   }
   private last?: number
-  private cursor = 0
-  private samples = 0
-  private readonly intervals = new Float32Array(120)
-  private readonly sorted = new Float32Array(this.intervals.length)
+  private readonly history = new FrameHistory()
+  private readonly sorted = new Float32Array(120)
   get size() {
-    return this.samples
+    return Math.min(this.history.count, this.sorted.length)
   }
   interval(index: number) {
-    return this.intervals[(this.cursor - this.samples + index + this.intervals.length) % this.intervals.length]
+    return this.history.at(this.history.count - this.size + index)
+  }
+  report() {
+    return this.history.report()
   }
   get busy() {
     return this.work.length >= 2
@@ -55,30 +106,26 @@ export class FrameQueue {
     this.internal = ''
     this.start = 0
     this.frames = 0
-    this.fps = this.p95 = this.cursor = this.samples = 0
+    this.fps = this.p95 = 0
+    this.history.reset()
     this.last = undefined
   }
   submit(queue: Pick<GPUQueue, 'onSubmittedWorkDone'>, now: number, timing = false) {
     if (timing) {
-      if (this.last !== undefined) {
-        this.intervals[this.cursor] = now - this.last
-        this.cursor = (this.cursor + 1) % this.intervals.length
-        this.samples = Math.min(this.intervals.length, this.samples + 1)
-      }
+      if (this.last !== undefined) this.history.push(now - this.last)
       this.last = now
     } else if (this.last !== undefined) {
-      this.last = undefined
-      this.samples = this.p95 = this.cursor = 0
+      this.reset()
     }
     if (!this.frames) this.start = now
     this.frames++
     if (now - this.start >= 500) {
       this.fps = ((this.frames - 1) * 1000) / (now - this.start)
-      if (this.samples) {
-        const recent = this.sorted.subarray(0, this.samples)
-        recent.set(this.intervals.subarray(0, this.samples))
+      if (this.size) {
+        const recent = this.sorted.subarray(0, this.size)
+        for (let i = 0; i < recent.length; i++) recent[i] = this.interval(i)
         recent.sort()
-        this.p95 = recent[Math.floor((this.samples - 1) * 0.95)]
+        this.p95 = recent[Math.floor((recent.length - 1) * 0.95)]
       }
       this.start = now
       this.frames = 1

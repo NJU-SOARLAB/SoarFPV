@@ -1,6 +1,8 @@
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 import { TerrainPins } from './terrain-pins'
 import { AssetError } from '../ui/errors'
-import { reflectedStructures } from './water-light'
+import { cargoLight, cargoWaves, reflectedStructures } from './water-light'
+import { moorings } from './cargo-water'
 import { groundCover } from './ground-light'
 import { horizon } from '../world/load'
 import { TilePool, quadtree } from './terrain-grid'
@@ -8,6 +10,8 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 import * as T from 'three/webgpu'
 import {
   float,
+  modelViewProjection,
+  vec4,
   cameraViewMatrix,
   wgslFn,
   positionWorld,
@@ -29,6 +33,25 @@ import { horizonSize, type Locale } from '../world/terrain'
 
 export type Quality = 'low' | 'medium' | 'high'
 export class Resources {
+  readonly decoder: KTX2Loader
+  constructor(device: GPUDevice) {
+    // Resource requests start before Renderer.init completes. The device
+    // already exposes the exact enabled formats, including on mobile GPUs.
+    // The local Basis build uses static bindings under the same CSP as the
+    // game. Never fetch a third-party decoder while loading a flight.
+    this.decoder = new KTX2Loader()
+      .setTranscoderPath('./codec/')
+      .setWorkerLimit(Math.min(4, Math.max(1, Math.floor(navigator.hardwareConcurrency / 3) || 2)))
+    this.decoder.workerConfig = {
+      bptcSupported: device.features.has('texture-compression-bc'),
+      astcSupported: device.features.has('texture-compression-astc'),
+      etc2Supported: device.features.has('texture-compression-etc2'),
+      dxtSupported: false,
+      etc1Supported: false,
+      astcHDRSupported: false,
+      pvrtcSupported: false,
+    }
+  }
   private files = new Map<string, T.Texture>()
   private loading: Promise<void>[] = []
   private radiance: Promise<void>[] = []
@@ -68,15 +91,23 @@ export class Resources {
   texture(id: string) {
     if (!this.files.has(id)) {
       const { loaded, failed } = this.track()
-      const t = new T.TextureLoader().load(
-        './textures/' + id + (['fir', 'pine', 'island_tree_01', 'island_tree_02'].includes(id) ? '.webp' : '.jpg'),
-        loaded,
+      // The node graph keeps this texture object. All levels are encoded
+      // offline, including the vertical flip used by the previous UV layout.
+      const t = new T.CompressedTexture([], 1, 1)
+      this.decoder.load(
+        './textures/' + id + '.ktx2',
+        (source) => {
+          t.copy(source)
+          t.name = id
+          t.colorSpace = /-(rough|normal)$/.test(id) ? T.NoColorSpace : T.SRGBColorSpace
+          t.wrapS = t.wrapT = T.RepeatWrapping
+          t.anisotropy = 4
+          t.needsUpdate = true
+          loaded()
+        },
         undefined,
         failed,
       )
-      t.colorSpace = /-(rough|normal)$/.test(id) ? T.NoColorSpace : T.SRGBColorSpace
-      t.wrapS = t.wrapT = T.RepeatWrapping
-      t.anisotropy = 4
       this.files.set(id, t)
     }
     return this.files.get(id)!
@@ -102,6 +133,7 @@ export class Resources {
   dispose() {
     this.files.forEach((t) => t.dispose())
     this.files.clear()
+    this.decoder.dispose()
   }
 }
 
@@ -146,7 +178,12 @@ export function skyDome(p: Locale, assets: Resources) {
       .fract(),
     skyLatitude(p, dir.y),
   )
-  const mat = new T.MeshBasicNodeMaterial({ side: T.BackSide, depthWrite: false, depthTest: false, fog: false })
+  const mat = new T.MeshBasicNodeMaterial({ side: T.BackSide, depthWrite: false, fog: false })
+  // Draw the sky last among opaque surfaces. The reversed-Z clear value
+  // is zero. Leave XY and W untouched so the panorama still follows the
+  // physical ray, including each eye's off-axis projection.
+  const clip = modelViewProjection as T.Node<'vec4'>
+  mat.vertexNode = vec4(clip.xy, 0, clip.w)
   const disk = dir.dot(vec3(...p.angle).normalize()).max(0)
   const scattering = disk.pow(66).mul(0.075).add(disk.pow(630).mul(0.24)).add(disk.pow(22000).mul(5.5))
   const radiance = texture(atlas, skyUV).rgb.mul(tint)
@@ -158,7 +195,7 @@ export function skyDome(p: Locale, assets: Resources) {
   mat.colorNode = mix(color(p.haze), skyLight, smoothstep(-0.04, 0.114, dir.y))
   const sky = new T.Mesh(new T.SphereGeometry(12, 32, 24), mat)
   sky.frustumCulled = false
-  sky.renderOrder = -999
+  sky.renderOrder = 500
   return sky
 }
 
@@ -283,14 +320,31 @@ export function sea(site: Site, assets: Resources) {
     .pow(590)
     .mul(port ? 8.9 : 6.7)
   const waterSky = reflectedStructures(p, positionWorld, reflected, sky)
-  const glitter = mix(base, waterSky, f).add(vec3(1, 0.87, 0.68).mul(light))
+  const glare = vec3(1, 0.87, 0.68).mul(light)
+  const ships = port || p.id === 'islands' ? moorings(site) : undefined
+  let glitter = mix(base, waterSky, f).add(glare)
+  if (ships) {
+    m.positionNode = cargoWaves(clock)
+    glitter = cargoLight(
+      ships,
+      p,
+      clock,
+      reflected,
+      toEye.normalize(),
+      vec3(a.x, detail.y, w.z),
+      glitter,
+      base,
+      glare,
+      f,
+    )
+  }
   const foam = smoothstep(0.19, 2.8, depth.add(w.z.mul(3.2)))
     .oneMinus()
     .mul(smoothstep(-0.12, 0.42, a.x.add(detail.y)))
     .mul(0.46)
   const seaColor = port ? glitter : mix(glitter, vec3(0.79, 0.88, 0.89), foam)
   m.colorNode = mix(seaColor, color(p.haze), smoothstep(440, 3030, toEye.length()))
-  const mesh = Object.assign(new T.Mesh(new T.PlaneGeometry(10000, 10000), m), { clock })
+  const mesh = Object.assign(new T.Mesh(ships?.geometry ?? new T.PlaneGeometry(10000, 10000), m), { clock })
   mesh.rotation.x = -Math.PI / 2
   mesh.position.y = p.water ?? -10
   mesh.renderOrder = 1
@@ -540,8 +594,8 @@ export class Terrain extends T.Group {
     if (this.last.distanceToSquared(p) >= 169) {
       this.last.copy(p)
       quadtree(p, this.site.place.vis, (x, z, size) => (size >= 320 ? this.far : this.near).request(x, z, size))
-      this.near.resolve(this.pins)
-      if (this.far !== this.near) this.far.resolve(this.pins)
+      this.near.resolve(this.pins, p)
+      if (this.far !== this.near) this.far.resolve(this.pins, p)
       this.pins.flush()
     }
     this.near.cull(frustum)

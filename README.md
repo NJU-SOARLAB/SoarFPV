@@ -1,8 +1,8 @@
 # SoarFPV
 
-**[Fly SoarFPV on the SOARLAB website](https://www.soar-lab.org/SoarFPV/)** · Requires WebGPU · No installation
+**[Fly on the SOARLAB website](https://www.soar-lab.org/SoarFPV/)** · [Portal workshop](https://portal.soar-lab.org/games/soarfpv) (sign-in required) · [VR guide](docs/vr.md)
 
-English · [简体中文](README.zh-CN.md)　|　[GPL-3.0-only](LICENSE)　|　[Flight model](docs/flight-model.md)　|　[Dynamics Lab](docs/dynamics.md)　|　[VR](docs/vr.md)　|　[Performance](docs/performance.md)　|　[Asset credits](docs/assets.md)
+English · [简体中文](README.zh-CN.md)　|　[GPL-3.0-only](LICENSE)　|　[Flight model](docs/flight-model.md)　|　[Dynamics Lab](docs/dynamics.md)　|　[Performance](docs/webgpu.md)　|　[Asset credits](docs/assets.md)
 
 ![Concept illustration for SoarFPV](public/art/cover.webp)
 
@@ -20,7 +20,17 @@ The opening artwork is a [concept illustration](docs/cover.md). These images com
 
 ## First flight
 
-Install Node.js 22.14 or newer. Node.js 24 is recommended. You need a **WebGPU** adapter, hardware acceleration, and a secure browser context such as HTTPS or localhost. The flight renderer uses native WebGPU exclusively. No account or asset-service credentials are required.
+Open the [public lobby](https://www.soar-lab.org/SoarFPV/) in a browser with WebGPU and hardware acceleration. No account or installation is needed. For a hosted multiplayer room with server-side scoring, sign in to the [Portal workshop](https://portal.soar-lab.org/games/soarfpv). Pilots need to use the same site to join one another.
+
+1. Choose **MICA 3**, **Hangar Zero** and guided practice. Lower the throttle and press **E** or **Enter** to arm.
+2. Hold **W** to climb. In assist mode releasing W eases into a hover. Tap **↑** to pitch forward. Press **C** to see the aircraft and target together.
+3. Try **VOLT 5** at altitude in free flight. Press **3** for Acro or **1** for Angle. Press **P** to pause. [Bind an ARM switch](#radio-switches-and-acro) or [tune an aircraft](#dynamics-lab) before the next flight.
+
+Chinese browser locales start in Simplified Chinese and others in English. You can select System, 简体中文 or English in flight settings. The browser remembers your choice.
+
+### Run locally
+
+Install Node.js 22.14 or newer. Node.js 24 is recommended. No asset-service credentials are needed.
 
 ```sh
 git clone https://github.com/NJU-SOARLAB/SoarFPV.git
@@ -29,9 +39,7 @@ npm ci
 npm run dev
 ```
 
-Open the [flight lobby](http://127.0.0.1:8787/soarfpv/). Choose **MICA 3**, **Hangar Zero** and the guided practice mode. At zero throttle press **E** or **Enter** for immediate arming, then hold **W** to climb. In assist mode releasing W eases into a hover. Tap ↑ to pitch forward. Press C to follow the aircraft from behind and P to pause.
-
-The interface follows the browser language by default. Chinese locales use Simplified Chinese and other locales use English. Select System, 简体中文 or English in the flight settings. The browser remembers the selection and you can change it without leaving a flight.
+Open the [local lobby](http://127.0.0.1:8787/soarfpv/). Use HTTPS for remote access. The renderer requires WebGPU.
 
 ## Aircraft
 
@@ -133,7 +141,7 @@ With a latched switch, lower the throttle and go from DISARM to ARM. A high swit
 
 Press **M** to toggle assist, **2** for Horizon or **3** for Acro. In Acro the sticks command body rates. Release to hold attitude, manage throttle manually and press **1** to recover to Angle. Try a VOLT 5 roll at altitude with left Shift and an arrow key. The on-screen buttons show your active bindings.
 
-**Sticks & rates** saves settings per airframe. Set travel and stick expo before adjusting Actual Rates center sensitivity, max rate and expo on each axis. The graph shows the combined target, distinct from the physical response of the motors. Set stick expo to zero when your transmitter already shapes the signal. Throttle mid and expo apply to manual throttle. Conventional wings use direct surface inputs. The ZMO has a separate body-rate controller. See [EdgeTX inputs](https://manual.edgetx.org/bw-radios/model-select/inputs-mixes-and-outputs/inputs), [Betaflight AUX](https://betaflight.com/docs/wiki/app/auxiliary-tab) and [Actual Rates](https://betaflight.com/docs/wiki/guides/current/Rate-Calculator).
+**Sticks & rates** saves settings per airframe. Set travel and stick expo before adjusting Actual Rates center sensitivity, max rate and expo on each axis. The graph shows the combined target, distinct from the physical response of the motors. Non-centring transmitters start with zero input deadband and zero calibration expo. Keep stick expo at zero if your radio already shapes the signal. Throttle mid and expo apply to manual throttle. Conventional wings use direct surface inputs. The ZMO has a separate body-rate controller. See [EdgeTX inputs](https://manual.edgetx.org/bw-radios/model-select/inputs-mixes-and-outputs/inputs), [Betaflight AUX](https://betaflight.com/docs/wiki/app/auxiliary-tab) and [Actual Rates](https://betaflight.com/docs/wiki/guides/current/Rate-Calculator).
 
 ### Camera and soundtrack
 
@@ -153,7 +161,9 @@ Open **P → Flight settings** to adjust the camera and mix in flight. Select a 
 
 ## Models and artwork
 
-See the [20 Meshy samples](docs/meshy-gallery.md) and [five studio comparisons](docs/mesh-comparison.md) for asset selection and geometry checks. You can [export all nine airframes to Blender](docs/assets.md#blender) with separate surface, wheel and rotor pivots.
+Compare [the eight sites from matched viewpoints](docs/scenery.md). See the [20 Meshy samples](docs/meshy-gallery.md) and [five studio comparisons](docs/mesh-comparison.md) for asset selection and geometry checks. You can [export all 13 airframes to Blender](docs/assets.md#blender) with separate surface, wheel and rotor pivots.
+
+[Rebuild the scenery](docs/art-pipeline.md) from the optional [source archive](https://github.com/NJU-SOARLAB/SoarFPV/releases/download/scenery-sources-v1/SoarFPV-Scenery-Sources-v1.zip). It includes the 15 original scenery masters and the pre-compression inputs. The in-game loader uses instanced glTF meshes, screen-space LODs and streamed KTX2 mip levels. [The asset report](docs/art-survey.json) lists budgets and silhouette checks.
 
 ## Public website
 
@@ -191,13 +201,15 @@ npm run e2e
 npm run e2e:pages
 ```
 
-Enable **Show frame rate** during flight to see recent timing. On wide screens the graph and P95 readout cover up to 120 frame intervals.
+For a check on your own hardware, enable **Show frame rate** in flight settings. The wide-screen graph shows the last 120 frame intervals. Fly a lap, then select **P → Export performance report**. After VR, exit to the pause menu and use the same button. The local JSON keeps up to 3,600 intervals, separates headset reprojections from stereo renders and contains no pilot identity or head poses. See [1440p, 4K and stereo results](docs/webgpu.md) for measurement limits.
 
 The browser suite builds and starts its own temporary production server. With a development server running separately, you can also check the sound graph, [measure frame times](docs/performance.md) or regenerate scene previews.
 
 ```sh
 npm run audio-check
 npm run bench -- field hangar sierra docks
+npm run bench:sites
+npm run bench:xr -- hangar field
 node tools/previews.mjs --maps
 node tools/capture-flight.mjs --stills hangar canopy
 ```

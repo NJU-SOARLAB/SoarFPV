@@ -1,0 +1,1065 @@
+{
+  "source": "https://github.com/NJU-SOARLAB/SoarFPV/releases/download/scenery-sources-v1/SoarFPV-Scenery-Sources-v1.zip",
+  "sourceSHA256": "4ebc0e4700d7ffb9ddef5db54d07fe0c5d24377d1083bde9bef6da90c44acf75",
+  "notes": {
+    "triangles": "Three index levels per GLB. Aircraft bodies keep their full index count.",
+    "length": "GLB bytes including embedded textures",
+    "payload": "Encoded mesh buffer bytes",
+    "decoded": "Decoded mesh buffer bytes",
+    "deviation": "Relative simplification errors for the secondary levels",
+    "detailBytes": "Optional full-resolution base, tangent and ORM chains together",
+    "IoU": "Worst intersection over union over eight 768 px views after packing, compared with the 70k source",
+    "psnr": "Mip zero UASTC to RGBA8 reconstruction in dB. Normal maps are normalized during encoding. Angular errors are in degrees."
+  },
+  "models": {
+    "atlas": {
+      "kind": "aircraft",
+      "budget": 90000,
+      "triangles": [63918, 63918, 63918],
+      "length": 452016,
+      "payload": 437375,
+      "decoded": 1134020
+    },
+    "aura": {
+      "kind": "aircraft",
+      "budget": 90000,
+      "triangles": [69431, 69431, 69431],
+      "length": 455748,
+      "payload": 445832,
+      "decoded": 1191308
+    },
+    "barn": {
+      "kind": "architecture",
+      "budget": 20000,
+      "triangles": [5340, 2402, 658],
+      "deviation": [0.0034996, 0.0136517],
+      "length": 76084,
+      "payload": 65135,
+      "decoded": 174528
+    },
+    "barrel": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [1300, 1151, 336],
+      "deviation": [0.0034827, 0.0149578],
+      "length": 364960,
+      "payload": 13301,
+      "decoded": 32964
+    },
+    "barrier": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [3198, 1118, 314],
+      "deviation": [0.0034447, 0.0082676],
+      "length": 619976,
+      "payload": 24869,
+      "decoded": 57060
+    },
+    "bench": {
+      "kind": "architecture",
+      "budget": 20000,
+      "triangles": [11972, 4768, 1456],
+      "deviation": [0.0034567, 0.0147649],
+      "length": 138944,
+      "payload": 116483,
+      "decoded": 320904
+    },
+    "bush": {
+      "kind": "vegetation",
+      "budget": 24000,
+      "triangles": [1850, 777, 227],
+      "deviation": [0.0024891, 0.0095304],
+      "length": 192096,
+      "payload": 17556,
+      "decoded": 39032
+    },
+    "cart": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [4262, 1446, 424],
+      "deviation": [0.0022748, 0.0113106],
+      "length": 210112,
+      "payload": 39685,
+      "decoded": 94712
+    },
+    "case": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [3200, 1430, 374],
+      "deviation": [0.0034549, 0.014834],
+      "length": 443044,
+      "payload": 32292,
+      "decoded": 70712
+    },
+    "coastal": {
+      "kind": "vegetation",
+      "budget": 24000,
+      "triangles": [23355, 9992, 3017],
+      "deviation": [0.005852, 0.0186728],
+      "length": 1318244,
+      "payload": 612919,
+      "decoded": 1070028
+    },
+    "coastal2": {
+      "kind": "vegetation",
+      "budget": 24000,
+      "triangles": [19700, 8479, 2508],
+      "deviation": [0.0059994, 0.0180409],
+      "length": 1202668,
+      "payload": 515900,
+      "decoded": 899332
+    },
+    "cooler": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [3899, 2076, 434],
+      "deviation": [0.0034646, 0.0149168],
+      "length": 904108,
+      "payload": 41121,
+      "decoded": 91000
+    },
+    "crate": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [2099, 916, 246],
+      "deviation": [0.0034901, 0.0147215],
+      "length": 419876,
+      "payload": 22552,
+      "decoded": 48176
+    },
+    "dolly": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [6200, 2170, 620],
+      "deviation": [0.0015007, 0.0056634],
+      "length": 381964,
+      "payload": 68410,
+      "decoded": 153764
+    },
+    "duplex": {
+      "kind": "outcrop",
+      "budget": 6500,
+      "triangles": [2848, 416, 90],
+      "length": 644852,
+      "payload": 19757,
+      "decoded": 42848
+    },
+    "escarpment": {
+      "kind": "outcrop",
+      "budget": 6500,
+      "triangles": [5249, 412, 91],
+      "length": 700248,
+      "payload": 42663,
+      "decoded": 92600
+    },
+    "factory-window": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [1048, 391, 323],
+      "deviation": [0.0029654, 0.0102265],
+      "length": 2465080,
+      "payload": 14683,
+      "decoded": 32336
+    },
+    "fin": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [5400, 1889, 540],
+      "deviation": [0.0031576, 0.0086571],
+      "length": 670512,
+      "payload": 53387,
+      "decoded": 115104
+    },
+    "fir": {
+      "kind": "vegetation",
+      "budget": 24000,
+      "triangles": [16986, 7046, 1975],
+      "deviation": [0.0008273, 0.0021588],
+      "length": 1322928,
+      "payload": 180534,
+      "decoded": 446140
+    },
+    "forklift": {
+      "kind": "equipment",
+      "budget": 64000,
+      "triangles": [58144, 20340, 6587],
+      "deviation": [0.0020119, 0.0149121],
+      "length": 1861992,
+      "payload": 888160,
+      "decoded": 1884500,
+      "repairs": 6,
+      "singularities": 2,
+      "source": 70000,
+      "normalPixels": 2048,
+      "aoSamples": 32,
+      "previousMinIoU": 0.996084,
+      "minIoU": 0.997475,
+      "meanIoU": 0.998253,
+      "embeddedMips": 969887,
+      "detailBytes": 14988834,
+      "basePSNR": 47.19,
+      "normalP95Degrees": 3.14
+    },
+    "granite": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [4298, 2731, 462],
+      "deviation": [0.0034493, 0.0149847],
+      "length": 696788,
+      "payload": 38267,
+      "decoded": 88884
+    },
+    "grass": {
+      "kind": "vegetation",
+      "budget": 24000,
+      "triangles": [310, 177, 62],
+      "deviation": [0.0059603, 0.0184176],
+      "length": 280716,
+      "payload": 4468,
+      "decoded": 8960
+    },
+    "gravel": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [2476, 1355, 267],
+      "deviation": [0.0034991, 0.0148559],
+      "length": 352488,
+      "payload": 30404,
+      "decoded": 62416
+    },
+    "hydrant": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [4640, 2432, 560],
+      "deviation": [0.0034946, 0.0149767],
+      "length": 267024,
+      "payload": 48137,
+      "decoded": 105968
+    },
+    "lamp": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [1748, 1538, 350],
+      "deviation": [0.0034825, 0.0148987],
+      "length": 210792,
+      "payload": 20681,
+      "decoded": 47252
+    },
+    "lichen": {
+      "kind": "outcrop",
+      "budget": 6500,
+      "triangles": [1560, 416, 90],
+      "length": 213752,
+      "payload": 12320,
+      "decoded": 25424
+    },
+    "lift": {
+      "kind": "landmark",
+      "budget": 70000,
+      "triangles": [62736, 22594, 6681],
+      "deviation": [0.0034925, 0.0149833],
+      "length": 503948,
+      "payload": 485671,
+      "decoded": 1236128
+    },
+    "lodge": {
+      "kind": "architecture",
+      "budget": 20000,
+      "triangles": [7688, 4160, 1098],
+      "deviation": [0.0034863, 0.0144145],
+      "length": 108688,
+      "payload": 91672,
+      "decoded": 250476
+    },
+    "log": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [3100, 1084, 310],
+      "deviation": [0.0021187, 0.0050673],
+      "length": 351140,
+      "payload": 25175,
+      "decoded": 57412
+    },
+    "mesa": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [6500, 2274, 649],
+      "deviation": [0.0033101, 0.0097611],
+      "length": 611844,
+      "payload": 55156,
+      "decoded": 123948
+    },
+    "mesh-cabinet": {
+      "kind": "equipment",
+      "budget": 64000,
+      "triangles": [19099, 9113, 7585],
+      "deviation": [0.0034622, 0.0148026],
+      "length": 1272100,
+      "payload": 366553,
+      "decoded": 776048,
+      "repairs": 4,
+      "singularities": 4,
+      "source": 70000,
+      "normalPixels": 1024,
+      "aoSamples": 20,
+      "previousMinIoU": 0.996405,
+      "minIoU": 0.997068,
+      "meanIoU": 0.997829,
+      "embeddedMips": 901586,
+      "detailBytes": 3626249,
+      "basePSNR": 43.38,
+      "normalP95Degrees": 2.78
+    },
+    "mesh-cargo": {
+      "kind": "equipment",
+      "budget": 64000,
+      "triangles": [42100, 14722, 12407],
+      "deviation": [0.0023859, 0.0148392],
+      "length": 1724020,
+      "payload": 753185,
+      "decoded": 1558252,
+      "repairs": 5,
+      "singularities": 4,
+      "source": 70000,
+      "normalPixels": 2048,
+      "aoSamples": 20,
+      "previousMinIoU": 0.995595,
+      "minIoU": 0.996521,
+      "meanIoU": 0.997513,
+      "embeddedMips": 966878,
+      "detailBytes": 15003044,
+      "basePSNR": 43.8,
+      "normalP95Degrees": 4
+    },
+    "mesh-coupe": {
+      "kind": "equipment",
+      "budget": 64000,
+      "triangles": [15699, 9376, 8149],
+      "deviation": [0.0034523, 0.0148801],
+      "length": 1263180,
+      "payload": 336352,
+      "decoded": 689180,
+      "repairs": 6,
+      "singularities": 4,
+      "source": 70000,
+      "normalPixels": 1024,
+      "aoSamples": 20,
+      "previousMinIoU": 0.992016,
+      "minIoU": 0.9933,
+      "meanIoU": 0.995383,
+      "embeddedMips": 922890,
+      "detailBytes": 3638257,
+      "basePSNR": 47.07,
+      "normalP95Degrees": 4.03
+    },
+    "mesh-crane": {
+      "kind": "landmark",
+      "budget": 70000,
+      "triangles": [62200, 21550, 8109],
+      "deviation": [0.0016553, 0.0148588],
+      "length": 2078780,
+      "payload": 1080736,
+      "decoded": 2201056,
+      "repairs": 2,
+      "singularities": 1,
+      "source": 70000,
+      "normalPixels": 2048,
+      "aoSamples": 24,
+      "previousMinIoU": 0.961782,
+      "minIoU": 0.991917,
+      "meanIoU": 0.995391,
+      "embeddedMips": 994089,
+      "detailBytes": 15744200,
+      "basePSNR": 40.34,
+      "normalP95Degrees": 4.07
+    },
+    "mesh-fire": {
+      "kind": "equipment",
+      "budget": 64000,
+      "triangles": [41100, 17691, 12598],
+      "deviation": [0.0034839, 0.0148682],
+      "length": 1298556,
+      "payload": 743781,
+      "decoded": 1529688,
+      "repairs": 1,
+      "singularities": 1,
+      "source": 70000,
+      "normalPixels": 1536,
+      "aoSamples": 24,
+      "previousMinIoU": 0.992759,
+      "minIoU": 0.995256,
+      "meanIoU": 0.996976,
+      "embeddedMips": 550826,
+      "detailBytes": 8541527,
+      "basePSNR": 43.25,
+      "normalP95Degrees": 4.9
+    },
+    "mesh-hatch": {
+      "kind": "equipment",
+      "budget": 64000,
+      "triangles": [16600, 9214, 8050],
+      "deviation": [0.0034697, 0.014825],
+      "length": 1266460,
+      "payload": 336611,
+      "decoded": 695816,
+      "repairs": 1,
+      "singularities": 1,
+      "source": 70000,
+      "normalPixels": 1024,
+      "aoSamples": 20,
+      "previousMinIoU": 0.994252,
+      "minIoU": 0.995047,
+      "meanIoU": 0.9964,
+      "embeddedMips": 925908,
+      "detailBytes": 3632572,
+      "basePSNR": 45.28,
+      "normalP95Degrees": 4.1
+    },
+    "mesh-lighthouse": {
+      "kind": "equipment",
+      "budget": 64000,
+      "triangles": [41848, 14647, 7993],
+      "deviation": [0.0009764, 0.0130887],
+      "length": 1158764,
+      "payload": 628925,
+      "decoded": 1371048,
+      "repairs": 2,
+      "singularities": 2,
+      "source": 70000,
+      "normalPixels": 1536,
+      "aoSamples": 20,
+      "previousMinIoU": 0.995367,
+      "minIoU": 0.996785,
+      "meanIoU": 0.997415,
+      "embeddedMips": 525847,
+      "detailBytes": 8261302,
+      "basePSNR": 44.89,
+      "normalP95Degrees": 2.69
+    },
+    "mesh-rock": {
+      "kind": "outcrop",
+      "budget": 6500,
+      "triangles": [6054, 416, 90],
+      "length": 678024,
+      "payload": 73580,
+      "decoded": 142772
+    },
+    "mesh-satel": {
+      "kind": "equipment",
+      "budget": 64000,
+      "triangles": [42331, 14797, 7846],
+      "deviation": [0.0021276, 0.0148241],
+      "length": 1232256,
+      "payload": 681162,
+      "decoded": 1416132,
+      "repairs": 1,
+      "singularities": 1,
+      "source": 70000,
+      "normalPixels": 1536,
+      "aoSamples": 24,
+      "previousMinIoU": 0.993949,
+      "minIoU": 0.996641,
+      "meanIoU": 0.997931,
+      "embeddedMips": 547139,
+      "detailBytes": 8545753,
+      "basePSNR": 44.67,
+      "normalP95Degrees": 4.16
+    },
+    "mesh-tower": {
+      "kind": "equipment",
+      "budget": 64000,
+      "triangles": [37099, 12985, 9916],
+      "deviation": [0.0014215, 0.0147713],
+      "length": 1554072,
+      "payload": 601162,
+      "decoded": 1285432,
+      "repairs": 0,
+      "singularities": 0,
+      "source": 70000,
+      "normalPixels": 2048,
+      "aoSamples": 24,
+      "previousMinIoU": 0.996531,
+      "minIoU": 0.996888,
+      "meanIoU": 0.997843,
+      "embeddedMips": 948954,
+      "detailBytes": 14888255,
+      "basePSNR": 48.01,
+      "normalP95Degrees": 2.42
+    },
+    "mesh-tug": {
+      "kind": "equipment",
+      "budget": 64000,
+      "triangles": [29000, 12726, 11378],
+      "deviation": [0.0034803, 0.0148837],
+      "length": 1105844,
+      "payload": 550915,
+      "decoded": 1139892,
+      "repairs": 2,
+      "singularities": 2,
+      "source": 70000,
+      "normalPixels": 1536,
+      "aoSamples": 24,
+      "previousMinIoU": 0.995401,
+      "minIoU": 0.99673,
+      "meanIoU": 0.997229,
+      "embeddedMips": 550991,
+      "detailBytes": 8537110,
+      "basePSNR": 44.32,
+      "normalP95Degrees": 4.34
+    },
+    "mesh-utility": {
+      "kind": "equipment",
+      "budget": 64000,
+      "triangles": [24100, 12118, 10393],
+      "deviation": [0.003491, 0.0149005],
+      "length": 1019088,
+      "payload": 469828,
+      "decoded": 971464,
+      "repairs": 3,
+      "singularities": 3,
+      "source": 70000,
+      "normalPixels": 1536,
+      "aoSamples": 20,
+      "previousMinIoU": 0.994016,
+      "minIoU": 0.995123,
+      "meanIoU": 0.996491,
+      "embeddedMips": 545308,
+      "detailBytes": 8504861,
+      "basePSNR": 43.7,
+      "normalP95Degrees": 3.83
+    },
+    "mesh-van": {
+      "kind": "equipment",
+      "budget": 64000,
+      "triangles": [36258, 12690, 7793],
+      "deviation": [0.0015427, 0.014953],
+      "length": 1460368,
+      "payload": 549175,
+      "decoded": 1184956,
+      "repairs": 8,
+      "singularities": 0,
+      "source": 70000,
+      "normalPixels": 1024,
+      "aoSamples": 20,
+      "previousMinIoU": 0.996702,
+      "minIoU": 0.998166,
+      "meanIoU": 0.998615,
+      "embeddedMips": 907256,
+      "detailBytes": 3547245,
+      "basePSNR": 47.06,
+      "normalP95Degrees": 3.15
+    },
+    "mesh-villa": {
+      "kind": "equipment",
+      "budget": 64000,
+      "triangles": [39432, 18614, 13186],
+      "deviation": [0.0034988, 0.0149422],
+      "length": 1295992,
+      "payload": 741060,
+      "decoded": 1537172,
+      "repairs": 5,
+      "singularities": 1,
+      "source": 70000,
+      "normalPixels": 1536,
+      "aoSamples": 20,
+      "previousMinIoU": 0.995651,
+      "minIoU": 0.998476,
+      "meanIoU": 0.998723,
+      "embeddedMips": 550978,
+      "detailBytes": 8692538,
+      "basePSNR": 41.48,
+      "normalP95Degrees": 5.74
+    },
+    "mica": {
+      "kind": "aircraft",
+      "budget": 90000,
+      "triangles": [66901, 66901, 66901],
+      "length": 488264,
+      "payload": 473605,
+      "decoded": 1199652
+    },
+    "omninxt": {
+      "kind": "aircraft",
+      "budget": 90000,
+      "triangles": [88015, 88015, 88015],
+      "length": 645064,
+      "payload": 613112,
+      "decoded": 1551432
+    },
+    "pendant": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [2188, 832, 280],
+      "deviation": [0.0033683, 0.0143671],
+      "length": 195808,
+      "payload": 30181,
+      "decoded": 62176
+    },
+    "pine": {
+      "kind": "vegetation",
+      "budget": 24000,
+      "triangles": [23477, 8979, 2936],
+      "deviation": [0.0024281, 0.005961],
+      "length": 1399252,
+      "payload": 209250,
+      "decoded": 526636
+    },
+    "racking": {
+      "kind": "architecture",
+      "budget": 20000,
+      "triangles": [10084, 6012, 1838],
+      "deviation": [0.0032805, 0.0140837],
+      "length": 130204,
+      "payload": 109337,
+      "decoded": 305772
+    },
+    "reef": {
+      "kind": "outcrop",
+      "budget": 6500,
+      "triangles": [4599, 415, 90],
+      "length": 569976,
+      "payload": 34309,
+      "decoded": 76252
+    },
+    "sandstone": {
+      "kind": "outcrop",
+      "budget": 6500,
+      "triangles": [1800, 415, 91],
+      "length": 680508,
+      "payload": 18316,
+      "decoded": 36080
+    },
+    "sapling": {
+      "kind": "vegetation",
+      "budget": 24000,
+      "triangles": [7394, 3050, 824],
+      "deviation": [0.0018591, 0.0040911],
+      "length": 388096,
+      "payload": 107682,
+      "decoded": 204696
+    },
+    "sconce": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [1498, 1168, 406],
+      "deviation": [0.0034565, 0.014967],
+      "length": 164176,
+      "payload": 26901,
+      "decoded": 53552
+    },
+    "scrub": {
+      "kind": "vegetation",
+      "budget": 24000,
+      "triangles": [1548, 1107, 827],
+      "deviation": [0.0059904, 0.0157453],
+      "length": 281452,
+      "payload": 34478,
+      "decoded": 61648
+    },
+    "shed": {
+      "kind": "architecture",
+      "budget": 20000,
+      "triangles": [19180, 6802, 2024],
+      "deviation": [0.0034981, 0.0140862],
+      "length": 216684,
+      "payload": 201051,
+      "decoded": 573228
+    },
+    "slab": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [4500, 2156, 449],
+      "deviation": [0.0034865, 0.0120382],
+      "length": 642948,
+      "payload": 36697,
+      "decoded": 84856
+    },
+    "sorrel": {
+      "kind": "vegetation",
+      "budget": 24000,
+      "triangles": [343, 248, 150],
+      "deviation": [0.0059755, 0.0184343],
+      "length": 75200,
+      "payload": 4591,
+      "decoded": 9344
+    },
+    "stone": {
+      "kind": "outcrop",
+      "budget": 6500,
+      "triangles": [2044, 416, 90],
+      "length": 665536,
+      "payload": 21223,
+      "decoded": 41368
+    },
+    "street": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [2421, 868, 266],
+      "deviation": [0.0024868, 0.0137634],
+      "length": 107720,
+      "payload": 23698,
+      "decoded": 53012
+    },
+    "stump": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [2939, 1434, 293],
+      "deviation": [0.0034887, 0.0120188],
+      "length": 411660,
+      "payload": 26718,
+      "decoded": 59456
+    },
+    "talus": {
+      "kind": "outcrop",
+      "budget": 6500,
+      "triangles": [1928, 416, 90],
+      "length": 376772,
+      "payload": 14180,
+      "decoded": 30000
+    },
+    "tank": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [3671, 1174, 356],
+      "deviation": [0.0034471, 0.0135861],
+      "length": 193700,
+      "payload": 59325,
+      "decoded": 140616
+    },
+    "twigs": {
+      "kind": "vegetation",
+      "budget": 24000,
+      "triangles": [1120, 466, 136],
+      "deviation": [0.0039026, 0.008861],
+      "length": 193540,
+      "payload": 10830,
+      "decoded": 23596
+    },
+    "valve": {
+      "kind": "prop",
+      "budget": 7000,
+      "triangles": [2099, 1677, 810],
+      "deviation": [0.0034811, 0.0148699],
+      "length": 266232,
+      "payload": 30710,
+      "decoded": 68016
+    },
+    "volt": {
+      "kind": "aircraft",
+      "budget": 90000,
+      "triangles": [63934, 63934, 63934],
+      "length": 465732,
+      "payload": 451087,
+      "decoded": 1131092
+    }
+  },
+  "textures": {
+    "aerial_grass_rock": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "colour",
+      "size": 1323275,
+      "psnr": 40.56,
+      "sha256": "891de113298badccf0b97df476d401e178b29c735102d3103c4d5b0a59ffdd0a"
+    },
+    "aerial_rocks_02": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "colour",
+      "size": 1362962,
+      "psnr": 39.01,
+      "sha256": "86aaaac3d368f2cd40336040b160883d78bac4f11149ab0aa94b03eb9b000c58"
+    },
+    "asphalt_02": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "colour",
+      "size": 1257939,
+      "psnr": 44.05,
+      "sha256": "f2816ea66b90c60b2a341430272389b2b2b5c7fda23790b86456453777358c12"
+    },
+    "asphalt_02-normal": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "normal",
+      "size": 1280703,
+      "psnr": 32.54,
+      "sha256": "57d7c86d0a16a41c012ceb0cbff9238db47c9c7936e12898d8b9e74ef14623b0",
+      "normalAngleP95": 6.33
+    },
+    "asphalt_02-rough": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "data",
+      "size": 1038953,
+      "psnr": 48.98,
+      "sha256": "6c914ee05144b80dc18ca42fc629aab2dc52441ca65ce44e2a5907432827a1b9"
+    },
+    "coast_sand_01": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "colour",
+      "size": 1286167,
+      "psnr": 45.72,
+      "sha256": "0263023553e603095f66dda4cef49bac40339e171ca2b6d3c19838cb04021a14"
+    },
+    "coast_sand_01-normal": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "normal",
+      "size": 1299790,
+      "psnr": 32.37,
+      "sha256": "446c8caaaf13abb6df2133ea99a34d618679445b7b53869176bee5d7c46e9852",
+      "normalAngleP95": 4.38
+    },
+    "concrete_wall_004": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "colour",
+      "size": 960884,
+      "psnr": 53.94,
+      "sha256": "c0a822118e946a4071e8596194a9538f2e64467db494a2bb133ad30f37222e28"
+    },
+    "concrete_wall_004-normal": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "normal",
+      "size": 1204044,
+      "psnr": 34.31,
+      "sha256": "0c59c39c61239f027a6316c9a0c01ca5b42e09f851fb98a15284c0c0ce791bd5",
+      "normalAngleP95": 3.09
+    },
+    "concrete_wall_004-rough": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "data",
+      "size": 457469,
+      "psnr": 67.38,
+      "sha256": "7f0d7d0b422274720582576183cb34d64c46bbee95ad500c3185d61e81034362"
+    },
+    "corrugated_iron_02": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "colour",
+      "size": 1126992,
+      "psnr": 50.83,
+      "sha256": "983a9b18ee5d7c778589197bcfcfd84292cddfad47fef56b0f15a24c76562269"
+    },
+    "corrugated_iron_02-normal": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "normal",
+      "size": 805822,
+      "psnr": 43.39,
+      "sha256": "c460ceb13877ce7767252c0a9aaaadb6920bc869b491c03235c35e65762c0fec",
+      "normalAngleP95": 1.44
+    },
+    "corrugated_iron_02-rough": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "data",
+      "size": 1001663,
+      "psnr": 51.13,
+      "sha256": "c5c426331767fee01c4a0241379f02ee86f7b8dc0855f1ec683f052f8763aeea"
+    },
+    "dirt_aerial_02": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "colour",
+      "size": 1256849,
+      "psnr": 49.35,
+      "sha256": "9d7cbf4e65e5a9478b279f603b000fd6f70a72e0936848320e79c65712e9c183"
+    },
+    "fir": {
+      "width": 1024,
+      "height": 2048,
+      "kind": "colour",
+      "size": 554424,
+      "psnr": 39.8,
+      "sha256": "733d96b2bf52d6cf6275dc8807aedbd10420ab8dc5452c3317662ed047951e27"
+    },
+    "grass_ground": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "colour",
+      "size": 1244885,
+      "psnr": 46.22,
+      "sha256": "ca6f00f88fc6a3d92b0240dca33c56683aa76a1a36d371a1a37677eda29a84ad"
+    },
+    "grass_ground-normal": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "normal",
+      "size": 1307938,
+      "psnr": 23.04,
+      "sha256": "be306910d3d47a74dde01b38aebb8796b5f8b861d7f10274555a6c44c1284c83",
+      "normalAngleP95": 5.72
+    },
+    "hangar_concrete_floor": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "colour",
+      "size": 1067139,
+      "psnr": 51.75,
+      "sha256": "27473ee452138c42469489fd8207a663bf2423b04aa15cc8d644c4c0e7ea7410"
+    },
+    "hangar_concrete_floor-normal": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "normal",
+      "size": 1147112,
+      "psnr": 41.2,
+      "sha256": "5f1be37dc962affa71aa30a9f4bf2a722025f4e1fc83a38972bcf4e96194a4eb",
+      "normalAngleP95": 1.89
+    },
+    "hangar_concrete_floor-rough": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "data",
+      "size": 898819,
+      "psnr": 56.66,
+      "sha256": "a99bedd96968afe15bdf9112c6d53854b4600bf1db8f8e10ece9af14a7362088"
+    },
+    "island_tree_01": {
+      "width": 1536,
+      "height": 1536,
+      "kind": "colour",
+      "size": 1275482,
+      "psnr": 37.86,
+      "sha256": "b6a651f529f6e2849095d17989af6bc85252e8d4d34d84deb3a7223ccdd758b2"
+    },
+    "island_tree_02": {
+      "width": 1536,
+      "height": 1536,
+      "kind": "colour",
+      "size": 1024081,
+      "psnr": 39.66,
+      "sha256": "7a35ccffb638415f32a1888a56f3dcd2b95e6ace769c9eefa6fa11ba96170fb5"
+    },
+    "metal_plate": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "colour",
+      "size": 1278687,
+      "psnr": 47.85,
+      "sha256": "759e806f766738608c0a06dd01ec45ab4230bffdb6c64245c405c24d7af7a602"
+    },
+    "metal_plate-normal": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "normal",
+      "size": 1152482,
+      "psnr": 42.14,
+      "sha256": "a3521b0bca17601b27022b3780c6120b54578551c31aa3bcbccb026ae461acfb",
+      "normalAngleP95": 1.85
+    },
+    "metal_plate-rough": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "data",
+      "size": 1090289,
+      "psnr": 50.3,
+      "sha256": "d3a9f48c2c2fa1258aa02f379d83ffd21944591313c12ded480059e12014cc71"
+    },
+    "pine": {
+      "width": 1024,
+      "height": 2048,
+      "kind": "colour",
+      "size": 928479,
+      "psnr": 38.15,
+      "sha256": "ad96a53505a12f1c7dede0965c24afce3baa9a1130668d27fdbae35044d6cf5c"
+    },
+    "red_sand": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "colour",
+      "size": 1011265,
+      "psnr": 51.52,
+      "sha256": "ffff9724b4556501df70cc7198db477ad83e772af2669f8d1c91376708e416c1"
+    },
+    "red_sand-normal": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "normal",
+      "size": 1297977,
+      "psnr": 34.24,
+      "sha256": "68685318a0c1f1bf7855caaa5a30542749e099c3dbf58d41a62f9e315549296b",
+      "normalAngleP95": 3.9
+    },
+    "rock_face": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "colour",
+      "size": 1238031,
+      "psnr": 47.88,
+      "sha256": "9fa942c7d4c2e17ed8aa6cfacc49aaf5ea1b87f24494e774c918ced953ede3aa"
+    },
+    "rock_face-normal": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "normal",
+      "size": 1306427,
+      "psnr": 33.65,
+      "sha256": "f5e6b5bb1c09ec281972f934e31a2323bac2bd08ff7a1abf8fe6fa0f27e280c2",
+      "normalAngleP95": 3.87
+    },
+    "rock_face_03": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "colour",
+      "size": 1308096,
+      "psnr": 45.24,
+      "sha256": "620347494a636bf61c8754fa527155a8ac10f3873a416c2ddbf63a9660ca242f"
+    },
+    "rock_face_03-normal": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "normal",
+      "size": 1323903,
+      "psnr": 32.43,
+      "sha256": "34334760c41a4c65cc27e64d83644d19a4f2b1c0269c5be29ee66e1f4fe55f69",
+      "normalAngleP95": 3.97
+    },
+    "sandstone_cracks": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "colour",
+      "size": 1285025,
+      "psnr": 43.06,
+      "sha256": "443e4f0ed46f88fd947bcd776960f38ad396943553655128fb1e0119673038cf"
+    },
+    "sandstone_cracks-normal": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "normal",
+      "size": 1317196,
+      "psnr": 32.39,
+      "sha256": "e95b1d314b5c9c4b95cede98527a91dc59abcdc18c5aad5ca1e47853395b546a",
+      "normalAngleP95": 6.89
+    },
+    "snow_field_aerial": {
+      "width": 1024,
+      "height": 1024,
+      "kind": "colour",
+      "size": 1349864,
+      "psnr": 39.35,
+      "sha256": "dac0491acc91fd19816cb2deb130ab497e975565c5cff352d91096fd3f12fa13"
+    },
+    "canyon": {
+      "width": 4096,
+      "height": 4096,
+      "kind": "colour",
+      "size": 20113213,
+      "psnr": 47.45,
+      "sha256": "220fa0422be26145672ee7e073603c364ec650e2b38b75fa0fdf60fdca60ef49"
+    },
+    "sierra": {
+      "width": 4096,
+      "height": 4096,
+      "kind": "colour",
+      "size": 21410416,
+      "psnr": 41.5,
+      "sha256": "77e3246dbe7bd51fbe1fdc6ef71179929d73c95b77954be04e4c70ea7341b109"
+    }
+  }
+}

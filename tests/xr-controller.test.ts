@@ -351,3 +351,23 @@ test('XR forward stick flies forward and releasing the climb axis restores an as
   for (let i = 0; i < 2 / STEP; i++) ship.step(sample(STEP).sticks!)
   assert.ok(Math.abs(ship.vel.y) < 0.15)
 })
+
+test('airborne replacement reports connection separately from readiness and will not resume before centring', () => {
+  const { ctx, enable, sample, xr, left, l, r } = rig('spark5', true)
+  assert.ok(enable().ready)
+  ctx.paused = true
+  assert.ok(!xr.sample([left], 0.01, ctx).ready)
+  r.axes[2] = 0.9
+  const replacement = sample()
+  assert.ok(replacement.connected && !replacement.ready)
+  l.buttons[3].pressed = true
+  assert.deepEqual(sample().actions, [])
+  r.axes[2] = 0
+  const centered = sample()
+  assert.ok(centered.ready)
+  assert.deepEqual(centered.actions, [])
+  l.buttons[3].pressed = false
+  sample()
+  l.buttons[3].pressed = true
+  assert.deepEqual(sample().actions, ['pause'])
+})

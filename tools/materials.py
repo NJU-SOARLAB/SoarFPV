@@ -19,7 +19,7 @@ def fetch(key):
         variants["nor_gl"] = "-normal"
     if key in ARCHITECTURE:
         variants.update({"nor_gl": "-normal", "Rough": "-rough"})
-    directory = Path("public") / ("sky" if sky else "textures")
+    directory = Path("public/sky") if sky else Path("build/source-textures")
     directory.mkdir(exist_ok=True, parents=True)
     ext = "hdr" if sky else "jpg"
     data = None

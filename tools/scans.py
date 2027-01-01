@@ -104,7 +104,7 @@ def extract(folder, key, index):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--cache", type=Path, default=Path("build/scans"))
-    parser.add_argument("--out", type=Path, default=Path("public/models"))
+    parser.add_argument("--out", type=Path, default=Path("build/source-models"))
     parser.add_argument("names", nargs="*", help="Only these runtime basenames")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)

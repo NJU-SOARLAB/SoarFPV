@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import { rtt, texture, screenUV, uniform, sampler, wgslFn } from 'three/tsl'
+import { float, rtt, texture, screenUV, uniform, sampler, wgslFn } from 'three/tsl'
 import { ProjectionHistory } from './reprojection'
 import type { FlightRenderer } from './gpu'
 
@@ -8,10 +8,10 @@ import type { FlightRenderer } from './gpu'
 // neighbourhood and reject disocclusions before the lens and its shutter.
 const resolveShader = (multisampled: boolean) => `
 fn resolveHistory(picture:texture_2d<f32>,zBuffer:${multisampled ? 'texture_depth_multisampled_2d' : 'texture_depth_2d'},
-    history:texture_2d<f32>,linearFilter:sampler,uv:vec2f,previous:mat4x4f,blend:f32)->vec4f{
+    history:texture_2d<f32>,linearFilter:sampler,uv:vec2f,previous:mat4x4f,blend:f32,illumination:f32)->vec4f{
   let dims=vec2f(textureDimensions(picture));
   let px=vec2i(uv*dims);
-  let present=textureLoad(picture,px,0).rgb;
+  let present=textureLoad(picture,px,0).rgb*illumination;
   let z=textureLoad(zBuffer,px,0);
   let fresh=vec4f(present,sqrt(max(0.,z)));
   if(blend<.01){return fresh;}
@@ -29,6 +29,9 @@ fn resolveHistory(picture:texture_2d<f32>,zBuffer:${multisampled ? 'texture_dept
   let stable=1.-smoothstep(.1,1.65,distancePx);
   let reliability=mix(1.-smoothstep(.032,.16,depthError),1.,stable);
   if(reliability<.001){return fresh;}
+  // Express the clipping bounds in the receiver's light. Reusing its
+  // scalar for the bounds avoids a second full-size HDR target. Every
+  // actual colour sample still uses its own contact and horizon terms.
   var lo=present;
   var hi=present;
   var sum=vec3f(0.);
@@ -36,7 +39,7 @@ fn resolveHistory(picture:texture_2d<f32>,zBuffer:${multisampled ? 'texture_dept
   for(var y=-1;y<=1;y++){
     for(var x=-1;x<=1;x++){
       let q=clamp(px+vec2i(x,y),vec2i(0),vec2i(dims)-1);
-      let rgb=textureLoad(picture,q,0).rgb;
+      let rgb=textureLoad(picture,q,0).rgb*illumination;
       lo=min(lo,rgb);
       hi=max(hi,rgb);
       sum+=rgb;
@@ -66,6 +69,7 @@ export function temporalResolve(
   source: T.TextureNode,
   depth: T.TextureNode,
   scale: number,
+  visibility?: T.Node<'float'>,
 ) {
   const view = new ProjectionHistory()
   const previous = uniform(view.matrix)
@@ -74,10 +78,15 @@ export function temporalResolve(
   let back = new T.RenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false })
   const old = texture(back.texture)
   const resolve = wgslFn<T.Node[]>(resolveShader(renderer.sceneSamples > 1))
-  const surface = rtt(resolve(source, depth, old, sampler(old), screenUV, previous, blend), null, null, {
-    depthBuffer: false,
-    resolutionScale: scale,
-  })
+  const surface = rtt(
+    resolve(source, depth, old, sampler(old), screenUV, previous, blend, visibility ?? float(1)),
+    null,
+    null,
+    {
+      depthBuffer: false,
+      resolutionScale: scale,
+    },
+  )
   surface.name = 'temporalColour'
   return {
     surface,

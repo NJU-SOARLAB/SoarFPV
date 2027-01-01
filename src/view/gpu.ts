@@ -27,9 +27,22 @@ export async function requestGpu() {
       : null
     const adapter = compatible ?? (await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }))
     if (!adapter) throw new Error('No adapter')
-    const device = await adapter.requestDevice({
-      requiredFeatures: adapter.features.has('timestamp-query') ? ['timestamp-query'] : [],
-    })
+    const requiredFeatures: GPUFeatureName[] = []
+    if (adapter.features.has('float32-filterable')) requiredFeatures.push('float32-filterable')
+    if (adapter.features.has('timestamp-query')) requiredFeatures.push('timestamp-query')
+    // Request one native block format. The Basis transcoder can also
+    // supply ordinary RGBA texels to a core WebGPU device.
+    for (const feature of [
+      'texture-compression-bc',
+      'texture-compression-astc',
+      'texture-compression-etc2',
+    ] as const) {
+      if (adapter.features.has(feature)) {
+        requiredFeatures.push(feature)
+        break
+      }
+    }
+    const device = await adapter.requestDevice({ requiredFeatures })
     if (compatible) xrDevices.add(device)
     return device
   } catch (cause) {
@@ -62,6 +75,14 @@ export class FlightRenderer extends Renderer {
     this.shadowMap.type = PCFShadowMap
     this.toneMapping = ACESFilmicToneMapping
     this.toneMappingExposure = 1.04
+  }
+  private display?: GPUCanvasContext
+  // Let the compositor acquire the next image while we sample the controls
+  // and build command buffers. The final colour pass gets the same texture
+  // until presentation. XR owns its own targets and never enters this path.
+  acquireSurface() {
+    this.display ??= this.domElement.getContext('webgpu')!
+    this.display.getCurrentTexture()
   }
   // PassNode.compileAsync supplies the HDR target but omits the optional
   // progress argument. Forward the renderer's actual material counts only

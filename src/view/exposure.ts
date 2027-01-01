@@ -94,12 +94,12 @@ export class Exposure {
 // is reversed WebGPU depth. Translation vanishes at infinity. Depth taps
 // gate incompatible parallax across a silhouette, but a pure pan or roll
 // remains continuous across sky and ground.
-export const exposureShader = (pairs: number, multisampled: boolean) => `
-fn cameraExposure(picture:texture_2d<f32>,linearFilter:sampler,zBuffer:${multisampled ? 'texture_depth_multisampled_2d' : 'texture_depth_2d'},
+export const exposureShader = (pairs: number, multisampled: boolean | 'r32') => `
+fn cameraExposure(picture:texture_2d<f32>,linearFilter:sampler,zBuffer:${multisampled === 'r32' ? 'texture_2d<f32>' : multisampled ? 'texture_depth_multisampled_2d' : 'texture_depth_2d'},
   uv:vec2f,base:vec3f,projection:vec4f,turn:vec3f,shift:vec3f,locked:f32)->vec3f{
   if(dot(turn,turn)+dot(shift,shift)<1e-12){return base;}
   let size=vec2f(textureDimensions(picture));
-  let zi=textureLoad(zBuffer,vec2i(clamp(uv*size,vec2f(0.),size-1.)),0);
+  let zi=textureLoad(zBuffer,vec2i(clamp(uv*size,vec2f(0.),size-1.)),0)${multisampled === 'r32' ? '.r' : ''};
   let invZ=select(0.,zi*projection.z+projection.w,zi>0.);
   if(invZ*locked>1.){return base;}
   let tanF=projection.xy;
@@ -132,7 +132,7 @@ fn cameraExposure(picture:texture_2d<f32>,linearFilter:sampler,zBuffer:${multisa
       let point=center+select(displacement,-displacement,side==1u);
       let coord=vec2f(.5)+toUV*point.xy/max(.1,-point.z);
       let loc=clamp(coord*size,vec2f(0.),size-1.);
-      let z=textureLoad(zBuffer,vec2i(loc),0);
+      let z=textureLoad(zBuffer,vec2i(loc),0)${multisampled === 'r32' ? '.r' : ''};
       let other=select(0.,z*projection.z+projection.w,z>0.);
       let parallax=offset*tau*abs(other-invZ);
       var weight=rolloff*(1.-smoothstep(1.,4.,parallax));

@@ -102,6 +102,7 @@ try {
           position(game.ship, shot)
           await game.launch()
           cancelAnimationFrame(game.frameHandle)
+          game.renderer.frameAutoUpdate = false
           await document.fonts.ready
           let t = 0,
             events = [],
@@ -132,9 +133,12 @@ try {
               game.camera.freeY = 0.11 * (1 - u) + 0.18 * Math.sin(Math.PI * u)
             }
             if (skip) {
-              game.fly(1 / fps)
+              const now = 1000 + (index * 1000) / fps
+              game.fly(game.last ? (now - game.last) / 1000 : 0)
+              game.last = now
             } else {
               if (game.frames.busy) await game.frames.next
+              game.renderer.updateFrame(1 / fps)
               game.loop(1000 + (index * 1000) / fps)
               cancelAnimationFrame(game.frameHandle)
               await device.queue.onSubmittedWorkDone()
@@ -143,6 +147,7 @@ try {
             signals.push({ state: input, events })
             events = []
           }
+          window.waitForScenery = () => game.scene.library.stream.ready()
           window.renderSound = async () => {
             const rate = 48000
             const ctx = new OfflineAudioContext(2, Math.round((signals.length * rate) / fps), rate)
@@ -219,9 +224,12 @@ try {
       const done = enc ? finished(enc) : null
       if (stills) {
         await page.evaluate(async (pick) => {
-          for (let i = 0; i < pick; i++) await window.advance(i, true)
-          await window.advance(pick, false)
-          await window.advance(pick + 1, false)
+          // Two eight-sample jitter cycles plus the requested exposure.
+          // Match the reel's clock and retain motion in the last frames.
+          const first = Math.max(0, pick - 16)
+          for (let i = 0; i < first; i++) await window.advance(i, true)
+          await window.waitForScenery()
+          for (let i = first; i <= pick; i++) await window.advance(i, false)
         }, pick)
         await page.screenshot({ path: target + '.png' })
       } else {

@@ -34,14 +34,16 @@ function topology(n: number) {
   const edge: number[] = [],
     triangles: number[] = [],
     vertices: number[] = []
-  for (let j = 0; j <= n; j++)
-    for (let i = 0; i <= n; i++) {
-      vertices.push(i / n, 0, j / n)
-      if (i < n && j < n) {
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) vertices.push(i / n, 0, j / n)
+  // Short strips retain both rows in the post-transform cache on wide
+  // grids. Keep the same vertices, winding, diagonal and perimeter.
+  const strip = 8
+  for (let first = 0; first < n; first += strip)
+    for (let j = 0; j < n; j++)
+      for (let i = first; i < Math.min(first + strip, n); i++) {
         const k = j * side + i
         triangles.push(k, k + side, k + 1, k + 1, k + side, k + side + 1)
       }
-    }
   for (let i = 0; i < n; i++) edge.push(i)
   for (let i = 0; i < n; i++) edge.push(n + side * i)
   for (let i = n; i > 0; i--) edge.push(n * side + i)
@@ -138,9 +140,10 @@ export class TilePool extends T.Mesh<T.InstancedBufferGeometry, T.MeshLambertNod
   private readonly visits: Visit[] = []
   private readonly next = new Set<number>()
   private readonly previous: Resident[] = []
+  private readonly ordered: Resident[] = []
   private dirty = false
   constructor(
-    private readonly site: Site,
+    private readonly site: Pick<Site, 'height'>,
     mat: T.MeshLambertNodeMaterial,
     readonly n: number,
     capacity: number,
@@ -161,6 +164,9 @@ export class TilePool extends T.Mesh<T.InstancedBufferGeometry, T.MeshLambertNod
     })()
     for (let i = capacity; i > 0; i--) this.available.push(i - 1)
     this.frustumCulled = false
+    // Let opaque props occlude the multi-layer surface shader. Keep both
+    // terrain pools ahead of water, atmospheric sky and transparent decals.
+    this.renderOrder = 0.5
     this.receiveShadow = true
     this.name = 'Terrain ' + n
     this.geometry.addEventListener('dispose', () => this.data.dispose())
@@ -170,7 +176,7 @@ export class TilePool extends T.Mesh<T.InstancedBufferGeometry, T.MeshLambertNod
     this.next.add(key)
     if (!this.used.has(key)) this.visits.push({ x, z, size, key })
   }
-  resolve(pins: TerrainPins) {
+  resolve(pins: TerrainPins, eye: T.Vector3) {
     for (const [key, patch] of this.used)
       if (!this.next.has(key)) {
         this.used.delete(key)
@@ -199,11 +205,16 @@ export class TilePool extends T.Mesh<T.InstancedBufferGeometry, T.MeshLambertNod
     if (this.dirty) this.data.needsUpdate = true
     this.visits.length = 0
     this.next.clear()
+    this.ordered.length = 0
+    for (const patch of this.used.values()) this.ordered.push(patch)
+    // The resident set is rebuilt only after 13 m. Put nearby opaque
+    // terrain first to reject distant overlapping fragments early.
+    this.ordered.sort((a, b) => a.bounds.distanceToPoint(eye) - b.bounds.distanceToPoint(eye))
   }
   cull(frustum: T.Frustum) {
     let count = 0,
       changed = this.dirty
-    for (const patch of this.used.values()) {
+    for (const patch of this.ordered) {
       if (!frustum.intersectsBox(patch.bounds)) continue
       if (this.dirty || patch !== this.previous[count]) {
         this.visiblePatches.setXYZW(count, patch.x, patch.z, patch.size, patch.slot * this.stride)

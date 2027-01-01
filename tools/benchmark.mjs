@@ -5,6 +5,8 @@ import { writeFile } from 'node:fs/promises'
 const url = process.env.URL || 'http://127.0.0.1:8787/soarfpv/'
 const width = Number(process.env.WIDTH || 1920),
   height = Number(process.env.HEIGHT || 1080)
+const frameTarget = process.env.FRAME_TARGET ?? 'canvas'
+if (!['canvas', 'texture'].includes(frameTarget)) throw Error('FRAME_TARGET must be canvas or texture')
 const upscale = process.env.UPSCALE ?? 'native'
 const shutter = Number(process.env.SHUTTER ?? 18)
 if (!Number.isFinite(shutter) || shutter < 0 || shutter > 100) throw Error('Invalid shutter')
@@ -24,7 +26,9 @@ if (
 )
   throw Error('Invalid benchmark settings')
 if (!sites.length) sites.push('hangar', 'field', 'sierra', 'docks')
-const browser = await chromium.launch(browserOptions())
+const options = browserOptions()
+if (process.env.PROFILE === '1') options.args.push('--enable-precise-memory-info')
+const browser = await chromium.launch(options)
 const runs = []
 try {
   for (const siteId of sites) {
@@ -40,6 +44,7 @@ try {
       async (options) => (await import('./tools/benchmark-client.mjs')).benchmark(options),
       {
         siteId,
+        frameTarget,
         fpv,
         rollDps,
         upscale,
@@ -51,6 +56,8 @@ try {
         sampleEvery,
         bundlePairs,
         trace: !!process.env.TRACE,
+        profile: process.env.PROFILE === '1',
+        gpuPasses: process.env.GPU_PASSES === '1',
         verify: process.env.VERIFY === '1',
       },
     )
@@ -62,7 +69,11 @@ try {
   if (process.env.OUTPUT)
     await writeFile(
       process.env.OUTPUT,
-      JSON.stringify({ browser: browser.version(), unpaced: process.env.UNPACED === '1', runs }, null, 2) + '\n',
+      JSON.stringify(
+        { browser: browser.version(), frameTarget, unpaced: process.env.UNPACED === '1', runs },
+        null,
+        2,
+      ) + '\n',
     )
 } finally {
   await browser.close()

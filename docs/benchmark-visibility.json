@@ -1,0 +1,413 @@
+{
+  "browser": "156.0.8078.4",
+  "runs": [
+    {
+      "site": "hangar",
+      "frame": "whoop3",
+      "width": 1344,
+      "height": 756,
+      "camera": "fpv",
+      "quality": "high",
+      "pipeline": {
+        "backend": "webgpu",
+        "reversedDepth": true,
+        "samples": 4,
+        "outputSamples": 0,
+        "internal": {
+          "upscale": "native",
+          "scale": 1,
+          "width": 1344,
+          "height": 756,
+          "samples": 4,
+          "temporal": true
+        },
+        "shutter": 18,
+        "postProcessing": true,
+        "hud": true,
+        "shadowSize": 2048,
+        "pixelRatio": 1
+      },
+      "lastIndirect": {
+        "batches": 0,
+        "draws": 0,
+        "testedInstances": 0,
+        "camera": 0,
+        "shadow": 0,
+        "triangles": 0
+      },
+      "turns": {
+        "camera": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "bundlePixels": {
+          "peak": 0,
+          "over3": 0,
+          "mean": 0,
+          "stablePeak": 0,
+          "frames": 0
+        }
+      }
+    },
+    {
+      "site": "field",
+      "frame": "spark5",
+      "width": 1344,
+      "height": 756,
+      "camera": "fpv",
+      "quality": "high",
+      "pipeline": {
+        "backend": "webgpu",
+        "reversedDepth": true,
+        "samples": 4,
+        "outputSamples": 0,
+        "internal": {
+          "upscale": "native",
+          "scale": 1,
+          "width": 1344,
+          "height": 756,
+          "samples": 4,
+          "temporal": true
+        },
+        "shutter": 18,
+        "postProcessing": true,
+        "hud": true,
+        "shadowSize": 2048,
+        "pixelRatio": 1
+      },
+      "lastIndirect": {
+        "batches": 9,
+        "draws": 16,
+        "testedInstances": 30453,
+        "camera": 5772,
+        "shadow": 2077,
+        "triangles": 405942
+      },
+      "turns": {
+        "camera": [
+          7161,
+          9869,
+          8726,
+          2261,
+          2882
+        ],
+        "bundlePixels": {
+          "peak": 4,
+          "over3": 2.460474930713026e-07,
+          "mean": 5.65909234063996e-06,
+          "stablePeak": 0,
+          "frames": 5
+        }
+      }
+    },
+    {
+      "site": "garage",
+      "frame": "whoop3",
+      "width": 1344,
+      "height": 756,
+      "camera": "fpv",
+      "quality": "high",
+      "pipeline": {
+        "backend": "webgpu",
+        "reversedDepth": true,
+        "samples": 4,
+        "outputSamples": 0,
+        "internal": {
+          "upscale": "native",
+          "scale": 1,
+          "width": 1344,
+          "height": 756,
+          "samples": 4,
+          "temporal": true
+        },
+        "shutter": 18,
+        "postProcessing": true,
+        "hud": true,
+        "shadowSize": 2048,
+        "pixelRatio": 1
+      },
+      "lastIndirect": {
+        "batches": 0,
+        "draws": 0,
+        "testedInstances": 0,
+        "camera": 0,
+        "shadow": 0,
+        "triangles": 0
+      },
+      "turns": {
+        "camera": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "bundlePixels": {
+          "peak": 0,
+          "over3": 0,
+          "mean": 0,
+          "stablePeak": 0,
+          "frames": 0
+        }
+      }
+    },
+    {
+      "site": "sierra",
+      "frame": "spark5",
+      "width": 1344,
+      "height": 756,
+      "camera": "fpv",
+      "quality": "high",
+      "pipeline": {
+        "backend": "webgpu",
+        "reversedDepth": true,
+        "samples": 4,
+        "outputSamples": 0,
+        "internal": {
+          "upscale": "native",
+          "scale": 1,
+          "width": 1344,
+          "height": 756,
+          "samples": 4,
+          "temporal": true
+        },
+        "shutter": 18,
+        "postProcessing": true,
+        "hud": true,
+        "shadowSize": 2048,
+        "pixelRatio": 1
+      },
+      "lastIndirect": {
+        "batches": 9,
+        "draws": 16,
+        "testedInstances": 63368,
+        "camera": 15530,
+        "shadow": 2595,
+        "triangles": 546328
+      },
+      "turns": {
+        "camera": [
+          21806,
+          18322,
+          25334,
+          4512,
+          3820
+        ],
+        "bundlePixels": {
+          "peak": 0,
+          "over3": 0,
+          "mean": 0,
+          "stablePeak": 0,
+          "frames": 5
+        }
+      }
+    },
+    {
+      "site": "docks",
+      "frame": "spark5",
+      "width": 1344,
+      "height": 756,
+      "camera": "fpv",
+      "quality": "high",
+      "pipeline": {
+        "backend": "webgpu",
+        "reversedDepth": true,
+        "samples": 4,
+        "outputSamples": 0,
+        "internal": {
+          "upscale": "native",
+          "scale": 1,
+          "width": 1344,
+          "height": 756,
+          "samples": 4,
+          "temporal": true
+        },
+        "shutter": 18,
+        "postProcessing": true,
+        "hud": true,
+        "shadowSize": 2048,
+        "pixelRatio": 1
+      },
+      "lastIndirect": {
+        "batches": 1,
+        "draws": 2,
+        "testedInstances": 22212,
+        "camera": 7471,
+        "shadow": 10509,
+        "triangles": 215760
+      },
+      "turns": {
+        "camera": [
+          7689,
+          17794,
+          9002,
+          350,
+          269
+        ],
+        "bundlePixels": {
+          "peak": 0,
+          "over3": 0,
+          "mean": 0,
+          "stablePeak": 0,
+          "frames": 0
+        }
+      }
+    },
+    {
+      "site": "islands",
+      "frame": "spark5",
+      "width": 1344,
+      "height": 756,
+      "camera": "fpv",
+      "quality": "high",
+      "pipeline": {
+        "backend": "webgpu",
+        "reversedDepth": true,
+        "samples": 4,
+        "outputSamples": 0,
+        "internal": {
+          "upscale": "native",
+          "scale": 1,
+          "width": 1344,
+          "height": 756,
+          "samples": 4,
+          "temporal": true
+        },
+        "shutter": 18,
+        "postProcessing": true,
+        "hud": true,
+        "shadowSize": 2048,
+        "pixelRatio": 1
+      },
+      "lastIndirect": {
+        "batches": 10,
+        "draws": 18,
+        "testedInstances": 12252,
+        "camera": 4105,
+        "shadow": 790,
+        "triangles": 584358
+      },
+      "turns": {
+        "camera": [
+          5486,
+          5129,
+          2534,
+          826,
+          1455
+        ],
+        "bundlePixels": {
+          "peak": 1,
+          "over3": 0,
+          "mean": 4.674902368354749e-06,
+          "stablePeak": 0,
+          "frames": 5
+        }
+      }
+    },
+    {
+      "site": "canyon",
+      "frame": "spark5",
+      "width": 1344,
+      "height": 756,
+      "camera": "fpv",
+      "quality": "high",
+      "pipeline": {
+        "backend": "webgpu",
+        "reversedDepth": true,
+        "samples": 4,
+        "outputSamples": 0,
+        "internal": {
+          "upscale": "native",
+          "scale": 1,
+          "width": 1344,
+          "height": 756,
+          "samples": 4,
+          "temporal": true
+        },
+        "shutter": 18,
+        "postProcessing": true,
+        "hud": true,
+        "shadowSize": 2048,
+        "pixelRatio": 1
+      },
+      "lastIndirect": {
+        "batches": 14,
+        "draws": 24,
+        "testedInstances": 15805,
+        "camera": 1560,
+        "shadow": 447,
+        "triangles": 1102375
+      },
+      "turns": {
+        "camera": [
+          1789,
+          2585,
+          1714,
+          725,
+          811
+        ],
+        "bundlePixels": {
+          "peak": 1,
+          "over3": 0,
+          "mean": 2.460474930713026e-06,
+          "stablePeak": 0,
+          "frames": 5
+        }
+      }
+    },
+    {
+      "site": "metro",
+      "frame": "spark5",
+      "width": 1344,
+      "height": 756,
+      "camera": "fpv",
+      "quality": "high",
+      "pipeline": {
+        "backend": "webgpu",
+        "reversedDepth": true,
+        "samples": 4,
+        "outputSamples": 0,
+        "internal": {
+          "upscale": "native",
+          "scale": 1,
+          "width": 1344,
+          "height": 756,
+          "samples": 4,
+          "temporal": true
+        },
+        "shutter": 18,
+        "postProcessing": true,
+        "hud": true,
+        "shadowSize": 2048,
+        "pixelRatio": 1
+      },
+      "lastIndirect": {
+        "batches": 4,
+        "draws": 6,
+        "testedInstances": 26285,
+        "camera": 3102,
+        "shadow": 513,
+        "triangles": 50456
+      },
+      "turns": {
+        "camera": [
+          3599,
+          336,
+          2917,
+          1262,
+          1127
+        ],
+        "bundlePixels": {
+          "peak": 0,
+          "over3": 0,
+          "mean": 0,
+          "stablePeak": 0,
+          "frames": 0
+        }
+      }
+    }
+  ]
+}

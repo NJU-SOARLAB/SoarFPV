@@ -1,3 +1,4 @@
+import { type Occlusion, occlusionCapacity } from './occlusion'
 import * as T from 'three/webgpu'
 import { Fn, If, atomicAdd, atomicStore, instanceIndex, storage, uint, uniform, uniformArray } from 'three/tsl'
 
@@ -22,6 +23,7 @@ function culler(
   origin: T.Vector3,
   shifts?: T.StorageBufferAttribute,
   band?: Band,
+  occlusion?: Occlusion,
 ) {
   const count = items.length
   const indices = geometry.index?.count ?? geometry.attributes.position.count
@@ -65,6 +67,9 @@ function culler(
   const shadowMatrices = caster ? storage(caster.instanceMatrix, 'mat4') : undefined
   const viewPlanes = uniformArray(eye, 'vec4' as const)
   const lightPlanes = uniformArray(light, 'vec4' as const)
+  // The eight storage bindings already occupy the core compute limit.
+  // The small set of wall planes is a uniform buffer, shared in world space.
+  const barriers = occlusion ? uniformArray(occlusion.planes, 'vec4' as const) : undefined
   const reset = Fn(() => {
     atomicStore(counts.element(1), uint(0))
     atomicStore(counts.element(6), uint(0))
@@ -95,7 +100,25 @@ function culler(
         accepted = accepted.and(distance.greaterThanEqual(band.min)).and(distance.lessThan(band.max))
       return accepted
     }
-    If(inside(viewPlanes), () => {
+    const visible = inside(viewPlanes)
+    const allowed = visible.toVar()
+    if (barriers) {
+      If(visible, () => {
+        for (let i = 0; i < occlusionCapacity; i++) {
+          const covered = (j: number) => {
+            const plane = barriers.element(i * 5 + j)
+            return plane.xyz.dot(bound.xyz).add(plane.w).greaterThan(bound.w)
+          }
+          // Near face first. Inactive entries have an impossible near plane.
+          const behind = covered(0)
+          If(behind.and(allowed), () => {
+            const full = covered(1).and(covered(2)).and(covered(3)).and(covered(4))
+            allowed.assign(full.not())
+          })
+        }
+      })
+    }
+    If(allowed, () => {
       const i = atomicAdd(counts.element(1), uint(1)).toVar()
       cameraMatrices.element(i).assign(model())
       cameraColors.element(i).assign(paint.element(instanceIndex).xyz)
@@ -111,14 +134,17 @@ function culler(
   const dispose = () => {
     for (const item of [reset, compact, matrices, colors, bounds, args]) item.dispose()
   }
-  return { view, caster, args, bounds, matrices, colors, shifts, band, reset, compact, dispose }
+  return { view, caster, args, bounds, matrices, colors, shifts, band, reset, compact, dispose, occlusion }
 }
 
 // Large static populations stay in VRAM. One compute submission builds
 // independent compacted buffers and indirect counts for the main and sun
 // cameras. The simulation uses the unabridged collision grid throughout.
 export class Visibility {
-  constructor(readonly shifts?: T.StorageBufferAttribute) {}
+  constructor(
+    readonly shifts?: T.StorageBufferAttribute,
+    private readonly occlusion?: Occlusion,
+  ) {}
   private readonly eye = makePlanes()
   private readonly light = makePlanes()
   private readonly origin = new T.Vector3()
@@ -144,6 +170,7 @@ export class Visibility {
       this.origin,
       items.some((it) => it.pin) ? this.shifts : undefined,
       band,
+      this.occlusion?.candidates ? this.occlusion : undefined,
     )
     this.commands.push(batch.reset, batch.compact)
     this.batches.push(batch)

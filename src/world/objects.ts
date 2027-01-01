@@ -58,6 +58,67 @@ export type Prop = {
 }
 export type Solid = { x: number; y: number; z: number; w: number; h: number; d: number }
 
+// Surveyed alternatives in the two open channels east of the airport.
+// Reserve the original usable berths first so a replacement cannot take
+// a later ship's place. The search never consumes the scenery RNG.
+function islandBerths(
+  slots: Prop[],
+  place: Locale,
+  height: (x: number, z: number) => number,
+  gates: Gate[],
+  frame: Frame,
+  bridge: number,
+) {
+  const alternatives = [
+    [309, -191],
+    [355, -68],
+    [541, -38],
+    [594, -182],
+    [676, -41],
+    [687, -176],
+    [750, -14],
+    [764, -137],
+    [838, -66],
+    [834, -206],
+  ]
+  const { w, h, d, y } = slots[0]
+  const margin = 0.5 * Math.hypot(w, d) + 1
+  const top = frame.kind === 'wing' ? y + h / 2 + Math.max(1, frame.span * 0.55) : Infinity
+  const reserved: Prop[] = []
+  function clear(x: number, z: number) {
+    if (Math.abs(z - bridge) < d / 2 + 20 || nearLine(x, z, gates, margin, top)) return false
+    for (const g of gates) {
+      if (top < g.center.y - g.radius) continue
+      const lead = launchLead(place, frame, g)
+      if (Math.hypot(x - g.center.x + g.axis.x * lead, z - g.center.z + g.axis.z * lead) < margin + g.radius)
+        return false
+    }
+    for (const p of reserved) {
+      const dx = Math.max(0, Math.abs(x - p.x) - w)
+      const dz = Math.max(0, Math.abs(z - p.z) - d)
+      if (dx * dx + dz * dz < 50 ** 2) return false
+    }
+    // The entire 16 x 68 m collision box encloses the narrower waterline.
+    // Require four metres of water below the keel and a four-metre apron.
+    for (let i = -w / 2 - 4; i <= w / 2 + 4; i += 2)
+      for (let j = -d / 2 - 4; j <= d / 2 + 4; j += 2) if (height(x + i, z + j) > y - h / 2 - 4) return false
+    return true
+  }
+  for (const p of slots) if (clear(p.x, p.z)) reserved.push(p)
+  return slots.flatMap((p) => {
+    if (reserved.includes(p)) return [p]
+    const distance = ([x, z]: number[]) => (p.x - x) ** 2 + (p.z - z) ** 2
+    const berth = alternatives
+      .slice()
+      .sort((a, b) => distance(a) - distance(b))
+      .find(([x, z]) => clear(x, z))
+    if (!berth) return []
+    const replacement = { ...p, x: berth[0], z: berth[1] }
+    reserved.push(replacement)
+    return [replacement]
+  })
+}
+
 export function objects(place: Locale, height: (x: number, z: number) => number, gates: Gate[], frame: Frame) {
   const props: Prop[] = []
   const solids: Solid[] = []
@@ -241,7 +302,22 @@ export function objects(place: Locale, height: (x: number, z: number) => number,
         add('turbine', x, z, 76, 84, 76, Math.max(-6, height(x, z) - 1))
       }
       add('beacon', -62, -145, 6, 29, 6, Math.max(-6, height(-62, -145)))
-      for (let i = 0; i < 6; i++) add('ship', 300 + rng() * 550, rng() * 450 - 215, 16, 10, 68, -6, true)
+      // Retain the original three samples per slot, including its heading.
+      const keel = place.water! - 2
+      const ships = Array.from({ length: 6 }, (): Prop => ({
+        kind: 'ship',
+        x: 300 + rng() * 550,
+        y: keel + 5,
+        z: rng() * 450 - 215,
+        w: 16,
+        h: 10,
+        d: 68,
+        seed: rng(),
+      }))
+      for (const ship of islandBerths(ships, place, height, gates, frame, bridge)) {
+        props.push(ship)
+        solids.push(ship)
+      }
     }
   }
   if (place.id === 'metro' || place.id === 'docks') {

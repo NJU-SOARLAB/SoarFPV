@@ -15,7 +15,7 @@ for (const name of (await readdir(root, { recursive: true, withFileTypes: true }
   const raw = await readFile(file)
   const digest = createHash('sha256').update(raw).digest('base64url').slice(0, 20)
   const meta = (catalog[key] = { size: raw.length, digest })
-  if (!/\.(js|html|css|svg|glb|hdr|txt|json)$/.test(key) || raw.length < 960) continue
+  if (!/\.(js|html|css|svg|glb|hdr|txt|json|wasm)$/.test(key) || raw.length < 960) continue
   const high = /\.(html|js|css|svg|json|txt)$/.test(key)
   const candidates = {
     br: brotliCompressSync(raw, { params: { [constants.BROTLI_PARAM_QUALITY]: high ? 9 : 4 } }),

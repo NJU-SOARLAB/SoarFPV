@@ -11,6 +11,7 @@ import {
 
 /** x, y, width, height in pixels of the side-by-side WebGPU render target. */
 export type XRViewport = readonly [number, number, number, number]
+export type EyePair = { pose: XRViewerPose; left: XRView; right: XRView }
 
 function viewportValid(v: XRViewport) {
   return v[0] >= 0 && v[1] >= 0 && v[2] > 0 && v[3] > 0 && v.every(Number.isInteger)
@@ -77,6 +78,24 @@ export class XRRig {
     this.pending = true
   }
 
+  /** Check physical tracking without moving the rig or consuming a recenter. */
+  inspect(pose: XRViewerPose | null): EyePair | null {
+    if (!pose || !rigid(pose.transform.matrix, this.matrix)) return null
+    let left: XRView | undefined, right: XRView | undefined
+    for (const view of pose.views) {
+      if (view.eye === 'left') left ??= view
+      if (view.eye === 'right') right ??= view
+    }
+    if (!left || !right || !usable(left, this.matrix) || !usable(right, this.matrix)) return null
+    // Symmetric lenses are valid. The origins must still be separated
+    // along the viewer's right axis, including when the head rolls over.
+    const h = pose.transform.matrix,
+      l = left.transform.matrix,
+      r = right.transform.matrix
+    const baseline = h[0] * (r[12] - l[12]) + h[1] * (r[13] - l[13]) + h[2] * (r[14] - l[14])
+    return baseline > 1e-6 ? { pose, left, right } : null
+  }
+
   update(
     base: PerspectiveCamera,
     pose: XRViewerPose | null,
@@ -84,21 +103,25 @@ export class XRRig {
     rightViewport: XRViewport,
     maxTranslation = 0.35,
   ) {
+    const pair = this.inspect(pose)
+    return !!pair && this.place(base, pair, leftViewport, rightViewport, maxTranslation)
+  }
+
+  /** Anchor a validated pair to the observer after this frame's flight step. */
+  place(
+    base: PerspectiveCamera,
+    { pose, left, right }: EyePair,
+    leftViewport: XRViewport,
+    rightViewport: XRViewport,
+    maxTranslation: number,
+  ) {
     if (
-      !pose ||
       !viewportValid(leftViewport) ||
       !viewportValid(rightViewport) ||
       !Number.isFinite(maxTranslation) ||
-      maxTranslation < 0 ||
-      !rigid(pose.transform.matrix, this.matrix)
+      maxTranslation < 0
     )
       return false
-    let left: XRView | undefined, right: XRView | undefined
-    for (const view of pose.views) {
-      if (view.eye === 'left') left ??= view
-      if (view.eye === 'right') right ??= view
-    }
-    if (!left || !right || !usable(left, this.matrix) || !usable(right, this.matrix)) return false
 
     this.matrix.fromArray(pose.transform.matrix)
     this.tracked.setFromMatrixPosition(this.matrix)

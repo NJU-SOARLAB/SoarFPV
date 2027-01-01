@@ -1,7 +1,10 @@
+import { microSurface } from './pavement'
 import { stayRadius } from '../world/stays'
 import * as T from 'three/webgpu'
 import { cameraPosition, positionWorld, texture, float, wgslFn } from 'three/tsl'
 import { streets } from './streets'
+import { panelHeight } from './ground-paint'
+import { runwayLights } from './runway-lights'
 import { random } from '../sim/math'
 import type { Scenery } from './props'
 
@@ -73,6 +76,8 @@ function panel(
     mat.roughnessMap = s.resources.texture(tex + '-rough')
     mat.roughness = tex === 'hangar_concrete_floor' ? 0.68 : 1
     mat.metalness = tex === 'metal_plate' || tex === 'corrugated_iron_02' ? 0.53 : 0.04
+    if (Math.abs(rx + Math.PI / 2) < 0.01 && (tex === 'asphalt_02' || tex === 'hangar_concrete_floor'))
+      microSurface(mat, tex === 'asphalt_02')
     if (s.site.indoor && tex === 'hangar_concrete_floor') {
       mat.emissiveNode = lampImage(
         positionWorld,
@@ -134,24 +139,34 @@ function sign(
   map.colorSpace = T.SRGBColorSpace
   const p = new T.Mesh(
     new T.PlaneGeometry(w, h),
-    new T.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.15, toneMapped: false }),
+    flat
+      ? new T.MeshLambertMaterial({ map, transparent: true, depthWrite: false, opacity: 0.89, alphaTest: 0.04 })
+      : new T.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.15, toneMapped: false }),
   )
   p.position.set(x, y, z)
   p.rotation.y = yaw
-  if (flat) p.rotateX(-Math.PI / 2)
+  if (flat) {
+    p.rotateX(-Math.PI / 2)
+    p.receiveShadow = true
+    p.renderOrder = -2
+  }
   s.add(p)
 }
 function stripe(s: Scenery, c: string, x: number, z: number, w: number, d: number, angle = 0) {
-  s.block(c, x, 0.009, z, w, 0.009, d, 'lit', angle)
+  s.paint.put(c, x, z, w, d, angle)
 }
 function pad(s: Scenery, x: number, z: number, r: number, c: string) {
   const g = new T.RingGeometry(r * 0.93, r, 56)
-  const mesh = new T.Mesh(g, new T.MeshBasicMaterial({ color: c }))
+  const mesh = new T.Mesh(
+    g,
+    new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.92, depthWrite: false }),
+  )
   mesh.rotation.x = -Math.PI / 2
-  mesh.position.set(x, 0.021, z)
+  mesh.position.set(x, panelHeight(s, x) + 0.0008, z)
+  mesh.renderOrder = -2
   s.add(mesh)
-  for (const dir of [-1, 1]) stripe(s, c, x + dir * r * 0.29, z, r * 0.14, r * 0.97)
-  stripe(s, c, x, z, r * 0.59, r * 0.12)
+  for (const dir of [-1, 1]) s.paint.put(c, x + dir * r * 0.29, z, r * 0.14, r * 0.97, 0, 'pad')
+  s.paint.put(c, x, z, r * 0.449, r * 0.12, 0, 'pad')
 }
 function arrow(s: Scenery, x: number, z: number, c: string, yaw = 0) {
   stripe(s, c, x, z, 0.22, 1.76, yaw)
@@ -356,16 +371,24 @@ export function airfield(s: Scenery) {
   panel(s, 'asphalt_02', '#999899', 17.5, 310, 0, 0.006, 0, -Math.PI / 2, 0, 9)
   for (const side of [-1, 1])
     panel(s, 'hangar_concrete_floor', '#a59e92', 17.5, 144, side * 17.5, 0.004, -34, -Math.PI / 2, 0, 8)
+  runwayLights(s)
   for (const side of [-1, 1]) {
     stripe(s, white, side * 7.91, 0, 0.17, 303)
     stripe(s, yellow, side * 8.38, 0, 0.066, 305)
-    for (let j = -15; j <= 15; j++) {
-      const z = j * 9.75
-      b('#bebaab', 9 * side, 0.085, z, 0.17, 0.17, 0.17)
-      b(Math.abs(z) > 139 ? '#fe7455' : '#a9e2ff', 9 * side, 0.2, z, 0.14, 0.085, 0.14, 'shine')
-    }
     for (let i = -5; i <= 5; i++) if (i) stripe(s, white, i * 1.29, side * 145, 0.79, 9)
-    sign(s, side > 0 ? '36' : '18', 0, 0.023, side * 132, 5.7, 5.86, side > 0 ? 0 : Math.PI, '', white, true)
+    sign(
+      s,
+      side > 0 ? '36' : '18',
+      0,
+      panelHeight(s, 0) + 0.0008,
+      side * 132,
+      5.7,
+      5.86,
+      side > 0 ? 0 : Math.PI,
+      '',
+      white,
+      true,
+    )
     for (const x of [-5, 5]) stripe(s, white, x, side * 104, 1.38, 9)
     // Apron lead-ins, marked safety lanes and maintenance bays. The walk
     // line and tie-down marks end at the concrete edge on both sides.
@@ -397,11 +420,15 @@ export function airfield(s: Scenery) {
         '#ffdd47',
       )
   }
-  for (let j = -11; j <= 11; j++) stripe(s, white, 0, j * 11, 0.23, 5.36)
+  // Leave the quad landing disc clear of the runway centre line.
+  for (let j = -11; j <= 11; j++) {
+    if (j === 3) stripe(s, white, 0, 34.75, 0.23, 1.86)
+    else stripe(s, white, 0, j * 11, 0.23, 5.36)
+  }
   for (let j = -4; j <= 4; j++) {
     const z = 15 + j * 31
     for (const side of [-1, 1])
-      stripe(s, '#3e4144', side * (1.25 + rng() * 0.53), z, 0.078 + rng() * 0.16, 4 + rng() * 16)
+      s.paint.put('#101216', side * (1.25 + rng() * 0.53), z, 0.078 + rng() * 0.16, 4 + rng() * 16, 0, 'rubber')
   }
   pad(s, 0, 32, 1.33, yellow)
 }

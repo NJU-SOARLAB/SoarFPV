@@ -20,6 +20,8 @@ export type XRControlSample = {
   sticks: Sticks | null
   actions: XRAction[]
   connected: boolean
+  /** The selected pair has also passed the airborne neutral-stick check. */
+  ready: boolean
   lost: boolean
   armThrottle: number
   firing: boolean
@@ -162,6 +164,7 @@ export class XRControllers {
       sticks: null,
       actions: [],
       connected: !!left && !!right,
+      ready: false,
       lost: false,
       armThrottle: 1,
       firing: false,
@@ -185,6 +188,7 @@ export class XRControllers {
     const seconds = Number.isFinite(dt) ? clamp(dt, 0, 0.1) : 0
     const raw = buttons(left, this.previous) | (buttons(right, this.previous >> rightShift) << rightShift)
     if (fresh) {
+      result.lost = !!this.left
       this.left = left
       this.right = right
       this.heldThrottle = undefined
@@ -204,8 +208,9 @@ export class XRControllers {
     const roll = axis(right.axes[2]),
       pitch = axis(right.axes[3])
     if (yaw === 0 && vertical === 0 && roll === 0 && pitch === 0) this.waitingForCenter = false
+    result.ready = !this.waitingForCenter
 
-    if (edge & click) result.actions.push('pause')
+    if (edge & click && (!ctx.paused || result.ready)) result.actions.push('pause')
     if (ctx.paused || this.waitingForCenter) {
       this.holdTime = 0
       result.sticks = fallback()

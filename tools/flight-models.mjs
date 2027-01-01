@@ -1,3 +1,4 @@
+import { MeshoptDecoder } from 'meshoptimizer/decoder'
 // Browser-only export helper. The game never includes this module.
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -18,7 +19,8 @@ export async function exportFleet(ids, comparisons) {
       // constants into custom vertex attributes. glTF understands its PBR
       // materials directly. Keep the four animated motor stations intact.
       const asset = quadBodies[frame.id]
-      const body = (await new GLTFLoader().loadAsync('./models/' + asset + '.glb')).scene
+      const body = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('./models/' + asset + '.glb'))
+        .scene
       body.name = 'Chassis'
       body.traverse((mesh) => {
         if (mesh.material?.name === 'Lime') mesh.material.color.set(frame.paint)

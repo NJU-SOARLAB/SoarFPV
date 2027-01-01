@@ -1,0 +1,16 @@
+.flight-menu .flight-report-link {
+  justify-self: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 2px 8px;
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.flight-report-link span {
+  font: 500 11px var(--mono);
+  color: inherit;
+}
+.flight-report-link:is(:hover, :focus-visible) {
+  color: var(--acid);
+}

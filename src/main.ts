@@ -15,6 +15,8 @@ import { tr, language, setLanguage, preferredLanguage, languageKey, type Languag
 import { GpuError, AssetError } from './ui/errors'
 import './ui/ui.css'
 import './ui/flight.css'
+import './ui/flight-report.css'
+import { downloadPerformance, performanceReport } from './ui/flight-report'
 import './ui/pilot.css'
 import { ArenaClient, type Mode, type RoomState } from './net/client'
 import { fleet, frameById, supported, type Frame } from './sim/fleet'
@@ -52,12 +54,14 @@ let score: Music | undefined
 let modal = '',
   lastRound = -1,
   roomKey = ''
+let performanceData: ReturnType<typeof performanceReport>
 let preferredDevice = saved<Device>('device', input.device)
 let preferredPad = saved<string>('preferredPad', '')
 if (preferredDevice !== 'gamepad') input.device = preferredDevice
 if (!supported(f, p.indoor)) p = places[0]
 
 function modalBox(kind: string, name: string, body: string, close = true) {
+  performanceData = undefined
   controlsPanel = undefined
   modal = kind
   dialog.dataset.kind = kind
@@ -67,6 +71,7 @@ function modalBox(kind: string, name: string, body: string, close = true) {
   syncScore()
 }
 function dismiss() {
+  performanceData = undefined
   modal = ''
   controlsPanel = undefined
   dialog.close()
@@ -286,6 +291,7 @@ function showMenu(menu: Menu) {
   }
   const failed = menu === 'crash' || menu === 'timeout',
     result = g.mission?.finished
+  const report = performanceReport(g, prefs.fps)
   const heading = failed
     ? menu === 'crash'
       ? tr(g.ship.fault)
@@ -317,8 +323,10 @@ function showMenu(menu: Menu) {
     ${g.net ? '' : `<button data-do="dynamics" class="secondary">${icon('activity', 18)} ${tr('动力学试验台')}</button>`}
     <button data-do="retry" class="${failed || result ? 'primary' : 'secondary'}">${icon('restart', 18)} ${g.net ? tr('复位') : result ? tr('再飞一次') : tr('重新开始')} <kbd>${keyText(input.keymap.reset)}</kbd></button>
     <button data-do="leave" class="secondary">${icon('exit', 18)} ${g.net ? tr('退出房间') : tr('返回大厅')}</button>
+    ${report ? `<button type="button" class="flight-report-link" data-do="export-performance" title="${tr('仅下载到本机。')}">${icon('down', 15)} ${tr('导出性能报告')} <span aria-hidden="true">JSON</span></button>` : ''}
   </div>`,
   )
+  performanceData = report
 }
 function leave() {
   lab?.close()
@@ -524,6 +532,11 @@ function recovery(title: string, description: string, multiplayer: boolean) {
   modalBox('recovery', title, '<p>' + esc(description) + '</p>' + retry)
 }
 function action(key: string) {
+  if (key === 'export-performance') {
+    if (performanceData && !downloadPerformance(performanceData))
+      notify(tr('此浏览器无法下载报告，请检查下载权限或更换浏览器。'))
+    return
+  }
   if (key === 'leave') {
     leave()
     return
@@ -846,6 +859,9 @@ window.addEventListener('storage', (e) => {
 window.addEventListener('blur', loseFocus)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) loseFocus()
+  // Multiplayer keeps simulating while the tab is hidden. A suspended
+  // window animation clock must not count as one very slow flight frame.
+  if (game?.net && !game.immersive && prefs.fps) game.frames.reset()
   syncScore()
 })
 document.addEventListener('fullscreenchange', () => {

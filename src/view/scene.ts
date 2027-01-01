@@ -1,3 +1,6 @@
+import { atmosphere } from './atmosphere'
+import { SiteLight } from './irradiance'
+import { Occlusion } from './occlusion'
 import { SunGrid, outdoorShadow } from './sun'
 import * as T from 'three/webgpu'
 import { FlightRenderer, requestGpu } from './gpu'
@@ -6,6 +9,7 @@ import { Resources, Terrain, grass, sea, skyDome, type Quality } from './landsca
 import { Library } from './library'
 import { Scenery } from './props'
 import { airfield } from './airfield'
+import { addSurfaceFinish } from './site-finish'
 import { disposeTree, environment } from './studio'
 import { opticalPass } from './optics'
 import { CourseArches } from './gates'
@@ -13,12 +17,15 @@ import { hasGround, type Locale } from '../world/terrain'
 import type { Vec } from '../sim/arena'
 
 export class Stage extends T.Scene {
-  readonly assets = new Resources()
+  readonly assets: Resources
   readonly terrain?: Terrain
   readonly library: Library
+  readonly occlusion: Occlusion
+  private pixelHeight = 1080
   readonly decor: Scenery
   readonly sky?: ReturnType<typeof skyDome>
   readonly water?: ReturnType<typeof sea>
+  readonly fill: SiteLight
   private sunGrid: SunGrid
   readonly sun = new T.DirectionalLight()
   private readonly origin = new T.Vector3()
@@ -29,21 +36,28 @@ export class Stage extends T.Scene {
   constructor(
     readonly site: Site,
     readonly quality: Quality,
-    showGates = false,
+    showGates: boolean,
+    device: GPUDevice,
   ) {
     super()
+    this.assets = new Resources(device)
     const p = site.place
     this.background = new T.Color(p.haze)
     this.fog = new T.FogExp2(p.haze, (p.indoor ? 0.94 : 1.69) / p.vis)
     const day = !p.night
     const fill = p.id === 'garage' ? 0.54 : p.indoor ? 0.87 : p.night ? 0.83 : p.id === 'docks' ? 0.94 : 1.23
-    this.add(
-      new T.HemisphereLight(
-        day ? '#d9eaff' : '#a2baff',
-        p.id === 'canyon' ? '#ba896c' : day ? '#9e9c96' : '#50607e',
-        fill,
-      ),
+    this.fill = new SiteLight(
+      day ? '#d9eaff' : '#a2baff',
+      p.id === 'canyon' ? '#ba896c' : day ? '#9e9c96' : '#50607e',
+      fill,
     )
+    this.add(this.fill)
+    if (quality !== 'low')
+      this.assets.add(
+        this.fill.prepare(site).then(() => {
+          this.fogNode = atmosphere(p, this.fill)
+        }),
+      )
     this.sun.color.set(p.sun)
     this.sun.intensity =
       p.id === 'garage'
@@ -98,10 +112,12 @@ export class Stage extends T.Scene {
         this.add(this.water)
       }
     }
-    this.decor = new Scenery(site, quality, this.assets, this.terrain?.pins)
+    this.occlusion = new Occlusion(site)
+    this.decor = new Scenery(site, quality, this.assets, this.terrain?.pins, this.occlusion)
     this.library = new Library(site, quality, this.decor.visibility, this.assets)
     this.add(this.library)
     airfield(this.decor)
+    addSurfaceFinish(this.decor)
     if (showGates) {
       this.rings = new CourseArches(site.gates, this.decor)
       this.add(this.rings)
@@ -154,7 +170,15 @@ export class Stage extends T.Scene {
       }
     }
   }
-  update(camera: T.PerspectiveCamera, dt: number, goal = 0, clock = 0) {
+  update(
+    camera: T.PerspectiveCamera,
+    dt: number,
+    goal = 0,
+    clock = 0,
+    pixelHeight = this.pixelHeight,
+    velocity?: T.Vector3,
+  ) {
+    this.pixelHeight = pixelHeight
     const p = camera.position
     this.origin.copy(p)
     camera.updateMatrixWorld()
@@ -173,7 +197,17 @@ export class Stage extends T.Scene {
       this.sun.target.updateMatrixWorld()
       this.sun.shadow.updateMatrices(this.sun)
     }
-    this.library.focus(p, this.frustum, this.sun.castShadow ? this.sun.shadow.getFrustum() : undefined)
+    this.occlusion.update(camera)
+    this.library.focus(
+      p,
+      this.frustum,
+      this.sun.castShadow ? this.sun.shadow.getFrustum() : undefined,
+      camera,
+      pixelHeight,
+      velocity,
+      dt,
+      this.occlusion,
+    )
     this.decor.tick(dt, clock)
     this.rings?.focus(goal)
   }
@@ -188,6 +222,7 @@ export class Stage extends T.Scene {
   dispose() {
     this.decor.visibility.dispose()
     this.terrain?.pins.shifts.dispose()
+    this.fill.release()
     this.library.release()
     this.assets.dispose()
     disposeTree(this)
@@ -233,7 +268,7 @@ export async function preview(canvas: HTMLCanvasElement, site: Site) {
   const renderer = new FlightRenderer(await requestGpu(), canvas, 'high')
   await renderer.prepare()
   renderer.setSize(960, 540, false)
-  const scene = new Stage(site, 'high', site.indoor)
+  const scene = new Stage(site, 'high', site.indoor, renderer.device)
   await scene.assets.skyReady()
   const probe = scene.probe(renderer)
   scene.environment = probe.texture
@@ -241,17 +276,23 @@ export async function preview(canvas: HTMLCanvasElement, site: Site) {
   const [origin, look] = locations[site.place.id]
   camera.position.set(...origin)
   camera.lookAt(...look)
-  scene.update(camera, 0)
+  scene.update(camera, 0, 0, 0, 540)
   await scene.assets.ready()
   scene.freezeScenery()
-  scene.update(camera, 0)
+  scene.update(camera, 0, 0, 0, 540)
+  await scene.library.stream.ready()
   scene.cull(renderer)
-  const lens = opticalPass(renderer, scene, camera)
+  const lens = opticalPass(renderer, scene, camera, 'native', true)
   await lens.compile()
-  lens.render()
-  await new Promise<void>((r) => requestAnimationFrame(() => r()))
-  lens.render()
-  const url = canvas.toDataURL('image/webp', 0.9)
+  // The offline site cards see the live optics after two complete jitter
+  // cycles. Capture on the last submission, before the browser presents it.
+  renderer.frameAutoUpdate = false
+  for (let i = 0; i <= 16; i++) {
+    renderer.updateFrame(1 / 60)
+    lens.render(undefined, i ? 1 / 60 : 0)
+    if (i < 16) await renderer.device.queue.onSubmittedWorkDone()
+  }
+  const url = canvas.toDataURL('image/webp', 0.93)
   lens.dispose()
   probe.dispose()
   scene.dispose()

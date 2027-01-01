@@ -33,7 +33,7 @@ node play.mjs
 
 浏览器打开 http://127.0.0.1:8787/soarfpv/ 。请启用硬件加速，需要可用的 WebGPU 设备。
 如果端口被占用，设置环境变量 PORT。用 Ctrl+C 退出。不需要 npm 安装或外部服务。
-建议从 MICA 3 → 零号机库 → 飞行练习开始。按 Enter 启动，解锁后按住 W，C 切换视角，P 打开菜单。
+建议从 MICA 3 → 零号机库 → 飞行练习开始。油门归零，按 E 或 Enter 启动，按住 W 爬升，C 切换视角，P 打开菜单。
 蓝牙手柄需先在操作系统配对，再在「控制器与标定」里自动识别四轴和采样。
 
 Extract this entire folder. In a terminal with Node.js 22.14+ or Node 24, run
@@ -41,7 +41,7 @@ node play.mjs
 
 Open http://127.0.0.1:8787/soarfpv/ in a hardware-accelerated WebGPU browser.
 Use PORT for a different port. Ctrl+C stops the local service. No npm install is needed.
-Try MICA 3 → Hangar Zero → Training. Press Enter and wait for arming, W to lift off,
+Try MICA 3 → Hangar Zero → Training. With throttle low press E or Enter to arm, W to lift off,
 C to cycle cameras and P for the menu. Pair a controller before opening Controls & calibration.
 
 本地启动器仅监听回环地址。局域网或公网多人部署请看官方仓库。

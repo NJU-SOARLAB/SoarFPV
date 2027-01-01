@@ -1,3 +1,4 @@
+import { MeshoptDecoder } from 'meshoptimizer/decoder'
 import { AssetError } from '../ui/errors'
 import * as T from 'three/webgpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -8,30 +9,18 @@ import { random } from '../sim/math'
 import type { Quality, Resources } from './landscape'
 import { batchPaint } from './models/palette'
 import { disposeTree } from './studio'
+import { appendTreeFoliage, syncCanopy } from './canopy'
+import { RegionStream } from './streaming'
+import { cargoPlacement } from './cargo-water'
+import type { Occlusion } from './occlusion'
+import { readModelIndices, shadowPixelScale, type ModelIndices } from './model-lod'
+import { ModelDraws, type ModelPart, type Placement } from './model-lod-draw'
 
-type Placement = {
-  pin: number
-  tilt?: T.Quaternion
-  x: number
-  y: number
-  z: number
-  w: number
-  h: number
-  d: number
-  yaw: number
-  shade: number
-  distance: number
-  radius: number
-  range: number
-}
-type Part = { mesh: T.InstancedMesh; shadow?: T.InstancedMesh; normalize: T.Matrix4 }
 type Batch = {
   spots: Placement[]
-  parts: Part[]
   budget: number
   nearby: Placement[]
-  visible: Placement[]
-  casting: Placement[]
+  draws?: ModelDraws
 }
 const turn = Math.PI / 2
 const byKind: Record<string, string> = {
@@ -69,91 +58,31 @@ const local = new T.Matrix4(),
 const axis = new T.Vector3(0, 1, 0),
   v = new T.Vector3(),
   size = new T.Vector3()
-const shade = new T.Color(),
-  bounds = new T.Sphere()
-
-function stream(src: T.Mesh, capacity: number, shadow = false) {
-  const mesh = new T.InstancedMesh(src.geometry, src.material, capacity)
-  mesh.count = 0
-  mesh.frustumCulled = false
-  mesh.castShadow = shadow
-  mesh.receiveShadow = !shadow
-  if (shadow) mesh.layers.set(1)
-  // Allocate before shader compilation, even for a species that is only
-  // encountered later in flight. Avoid pipeline changes when it first appears.
-  mesh.setColorAt(0, shade.setScalar(1))
-  return mesh
-}
-
-// Keep the camera and the sun's visibility lists independent. Objects outside
-// the FPV frustum can still cast shadows into the frame.
-function submit(
-  batch: Batch,
-  frustum: T.Frustum,
-  shadow: boolean,
-  shifts: T.StorageBufferAttribute | undefined,
-  terrainChanged: boolean,
-) {
-  const prior = shadow ? batch.casting : batch.visible
-  let i = 0,
-    dirty = false
-  for (const item of batch.nearby) {
-    const { x, z, w, h, d, yaw, shade: sh, radius } = item
-    const y = item.y + (item.pin && shifts ? shifts.array[item.pin] : 0)
-    bounds.center.set(x, y + 0.5 * h, z)
-    bounds.radius = radius
-    if (!frustum.intersectsSphere(bounds)) continue
-    if (item !== prior[i] || (item.pin && terrainChanged)) {
-      prior[i] = item
-      dirty = true
-      quat.setFromAxisAngle(axis, yaw)
-      if (item.tilt) quat.premultiply(item.tilt)
-      v.set(x, y, z)
-      size.set(w, h, d)
-      shade.setScalar(sh)
-      for (const part of batch.parts) {
-        const m = shadow ? part.shadow! : part.mesh
-        m.setMatrixAt(i, local.compose(v, quat, size).multiply(part.normalize))
-        m.setColorAt(i, shade)
-      }
-    }
-    ++i
-  }
-  if (!dirty && i === prior.length) return
-  prior.length = i
-  for (const part of batch.parts) {
-    const m = shadow ? part.shadow! : part.mesh
-    m.count = i
-    if (dirty) {
-      m.instanceMatrix.addUpdateRange(0, i * 16)
-      m.instanceMatrix.needsUpdate = true
-      m.instanceColor!.addUpdateRange(0, i * 3)
-      m.instanceColor!.needsUpdate = true
-    }
-  }
-}
 
 // Models come in different units, origins and orientations. Compose their
 // original node transforms with the world-space obstruction, preserving the
 // glTF vertex quantization transform. One instanced draw per rigid material.
 export class Library extends T.Group {
-  private loader = new GLTFLoader()
+  readonly stream: RegionStream
+  private loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   private batches = new Map<string, Batch>()
   private last = new T.Vector3(Infinity, Infinity, Infinity)
   private expired = false
   // Fixed vertex/index buffers and GPU-written draw counts are safe to
   // record. Other materials and the foliage shadow pass stay unbundled.
   readonly rocks = new T.BundleGroup()
-  private terrainVersion = -1
+  private readonly stereoRocks = new T.Group()
   private readonly rockIds = new Set<string>()
   private indexData?: Promise<Record<string, [number[], number[]]>>
   constructor(
     readonly site: Site,
     readonly quality: Quality,
     private visibility: Visibility,
-    private assets: Resources,
+    private assets: Pick<Resources, 'decoder' | 'add' | 'sunlight'>,
   ) {
     super()
+    this.stream = new RegionStream(assets, site)
+    this.loader.setKTX2Loader(assets.decoder)
     site.props.forEach((prop, i) => this.collect(prop, this.visibility.shifts ? i + 1 : 0))
     this.extras()
     if (this.rockIds.size) this.add(this.rocks)
@@ -175,7 +104,7 @@ export class Library extends T.Group {
   ) {
     let batch = this.batches.get(id)
     if (!batch) {
-      batch = { spots: [], parts: [], budget, nearby: [], visible: [], casting: [] }
+      batch = { spots: [], budget, nearby: [] }
       this.batches.set(id, batch)
     }
     let tilt: T.Quaternion | undefined
@@ -200,6 +129,9 @@ export class Library extends T.Group {
       distance: distance * distance,
       radius: (tilt ? 0.89 : 0.501) * Math.hypot(w, h, d),
       range: 0,
+      span: 0,
+      eyeLevel: 0,
+      sunLevel: 0,
     })
   }
   private collect(o: Prop, pin: number) {
@@ -295,15 +227,11 @@ export class Library extends T.Group {
       this.addModel('racking', x, y, z, d, h, w, Math.sign(x) * turn, 120, 0.84 + 0.28 * t)
     } else if (kind === 'forklift' && x > 0) {
       this.addModel('lift', x, y, z, w, h, d, Math.PI, 250)
-    } else if (
-      kind === 'ship' ||
-      kind === 'fire' ||
-      kind === 'tug' ||
-      kind === 'van' ||
-      kind === 'forklift' ||
-      kind === 'utility'
-    ) {
-      this.addModel(byKind[kind], x, y, z, d, h, w, quarter, kind === 'ship' ? 2200 : 312)
+    } else if (kind === 'ship') {
+      const hull = cargoPlacement(o, this.site.water ?? y + 0.2 * h)
+      this.addModel(byKind.ship, x, hull.y, z, d, hull.h, w, -hull.stern * turn, 2200)
+    } else if (kind === 'fire' || kind === 'tug' || kind === 'van' || kind === 'forklift' || kind === 'utility') {
+      this.addModel(byKind[kind], x, y, z, d, h, w, quarter, 312)
     } else if (kind === 'crane') {
       this.addModel('mesh-crane', x - 14, y, z, w, h, Math.min(19, d), 0, 1540)
     } else if (kind === 'house') {
@@ -509,10 +437,7 @@ export class Library extends T.Group {
   }
   private async load(id: string, b: Batch) {
     const rock = this.rockIds.has(id)
-    const [result, levels] = await Promise.all([
-      await this.loader.loadAsync('./models/' + id + '.glb'),
-      rock ? this.rockIndices() : undefined,
-    ]).catch((cause) => {
+    const result = await this.loader.loadAsync('./models/' + id + '.glb').catch((cause) => {
       throw new AssetError(cause)
     })
     const src = result.scene
@@ -520,7 +445,24 @@ export class Library extends T.Group {
       disposeTree(src)
       return
     }
-    if (['lift', 'racking', 'shed', 'bench', 'barn', 'lodge'].includes(id)) batchPaint(src)
+    let indices: ModelIndices = new Map()
+    let rocks: [number[], number[]] | undefined
+    try {
+      if (rock) {
+        rocks = (await this.rockIndices())[id]
+        if (!rocks) throw Error('Missing rock indices')
+      } else {
+        indices = await readModelIndices(src, result.parser)
+      }
+    } catch (cause) {
+      disposeTree(src)
+      throw new AssetError(cause)
+    }
+    if (this.expired) {
+      disposeTree(src)
+      return
+    }
+    if (['lift', 'racking', 'shed', 'bench', 'barn', 'lodge'].includes(id)) batchPaint(src, indices)
     src.updateMatrixWorld(true)
     const box = new T.Box3().setFromObject(src)
     const extent = box.getSize(new T.Vector3())
@@ -528,19 +470,15 @@ export class Library extends T.Group {
     normal
       .makeScale(1 / extent.x, 1 / extent.y, 1 / extent.z)
       .multiply(local.makeTranslation(-center.x, -box.min.y, -center.z))
+    const parts: ModelPart[] = []
     src.traverse((o) => {
       if (!(o instanceof T.Mesh)) return
-      if (rock) {
-        if (!levels?.[id]) throw new AssetError()
+      if (rocks) {
         if (o.material.map) o.material.map.anisotropy = 4
         o.material.envMapIntensity = 0.41
-        this.mountRocks(id, b, o, normal.clone().multiply(o.matrixWorld), levels[id])
+        this.mountRocks(id, b, o, normal.clone().multiply(o.matrixWorld), rocks)
         return
       }
-      const capacity = Math.min(b.budget, b.spots.length)
-      const mesh = stream(o, capacity)
-      const shadow = this.quality !== 'low' && id !== 'grass' ? stream(o, capacity, true) : undefined
-      if (shadow) this.add(shadow)
       if (o.material instanceof T.MeshStandardMaterial) {
         if (o.material.map && !o.geometry.hasAttribute('uv')) {
           // The scan's lowest trunk segment ships without UVs. Project the
@@ -584,20 +522,55 @@ export class Library extends T.Group {
           o.material.transparent = false
         }
         o.material.side = T.DoubleSide
+        if (o.material.userData.soarResolution) this.stream.register(id, o.material, b.spots)
       }
-      b.parts.push({ mesh, shadow, normalize: normal.clone().multiply(o.matrixWorld) })
-      this.add(mesh)
+      parts.push({ source: o, normalize: normal.clone().multiply(o.matrixWorld) })
     })
+    if (!parts.length) return
+    appendTreeFoliage(id, parts, this.visibility)
+    // The offline errors are relative to the source's largest dimension.
+    // Anisotropic placement can stretch a narrow axis more than that one.
+    const span = Math.max(extent.x, extent.y, extent.z)
+    for (const spot of b.spots) spot.span = span * Math.max(spot.w / extent.x, spot.h / extent.y, spot.d / extent.z)
+    const capacity = Math.min(b.budget, b.spots.length)
+    b.draws = new ModelDraws(this, parts, indices, capacity, this.quality !== 'low' && id !== 'grass')
     this.last.setScalar(Infinity)
   }
-  focus(pos: T.Vector3, view: T.Frustum, sun?: T.Frustum) {
+  focus(
+    pos: T.Vector3,
+    view: T.Frustum,
+    sun?: T.Frustum,
+    camera?: T.PerspectiveCamera,
+    pixelHeight = 0,
+    velocity?: T.Vector3,
+    dt = 0,
+    occlusion?: Occlusion,
+  ) {
+    if (this.expired) return
+    // ArrayCamera sets a viewport for each eye. GPURenderBundleEncoder
+    // cannot record setViewport. Reparent the existing indirect draws on
+    // entry/exit, keeping their storage, culling and shadow lists intact.
+    if (this.rockIds.size) {
+      const group = camera instanceof T.ArrayCamera ? this.stereoRocks : this.rocks
+      if (group.parent !== this) {
+        const old = group === this.rocks ? this.stereoRocks : this.rocks
+        this.remove(old)
+        if (old.children.length) group.add(...old.children)
+        this.add(group)
+        this.rocks.needsUpdate = true
+      }
+    }
+    // Legacy callers without a presentation size keep full-resolution geometry.
+    const projected = camera && pixelHeight > 0
+    if (projected) this.stream.update(camera, view, pixelHeight, velocity, dt)
+    const shadowScale = projected && sun ? shadowPixelScale(sun, this.quality === 'high' ? 2048 : 1024) : Infinity
     const shifts = this.visibility.shifts
-    const terrainChanged = !!shifts && this.terrainVersion !== shifts.version
-    if (shifts) this.terrainVersion = shifts.version
-    const moved = terrainChanged || this.last.distanceToSquared(pos) >= 5
+    // Range membership uses the static placements. Terrain shifts are
+    // applied and checked per visible row in ModelDraws every frame.
+    const moved = this.last.distanceToSquared(pos) >= 5
     if (moved) this.last.copy(pos)
     for (const b of this.batches.values()) {
-      if (!b.parts.length) continue
+      if (!b.draws) continue
       if (moved) {
         const list = b.nearby
         list.length = 0
@@ -613,11 +586,26 @@ export class Library extends T.Group {
           list.length = b.budget
         }
       }
-      submit(b, view, false, shifts, terrainChanged)
-      if (sun && b.parts[0].shadow) submit(b, sun, true, shifts, terrainChanged)
+      b.draws.submit(
+        b.nearby,
+        view,
+        sun,
+        camera,
+        pixelHeight,
+        shadowScale,
+        shifts,
+        occlusion?.active ? occlusion : undefined,
+      )
     }
+    if (moved) syncCanopy(this.visibility, this.batches)
   }
   release() {
+    if (this.expired) return
     this.expired = true
+    this.stream.dispose()
+    // Scene disposal traverses the attached meshes and frees all vertex,
+    // index and instance buffers together after the stream is stopped.
+    this.batches.clear()
+    this.indexData = undefined
   }
 }

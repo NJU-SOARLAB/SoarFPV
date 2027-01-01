@@ -1,0 +1,52 @@
+{
+  "models": {
+    "files": 66,
+    "byteIdentical": 66,
+    "changed": {}
+  },
+  "textures": {
+    "files": 37,
+    "byteIdentical": 37,
+    "changed": {}
+  },
+  "regions": {
+    "files": 42,
+    "byteIdentical": 40,
+    "changed": {
+      "forklift-tangent.ktx2": {
+        "levels": 12,
+        "differences": [
+          {
+            "level": "output_level0.png",
+            "width": 2048,
+            "height": 2048,
+            "pixels": 18,
+            "maxChannelDelta": 2,
+            "maxDegrees": 0.89911
+          }
+        ]
+      },
+      "mesh-cargo-tangent.ktx2": {
+        "levels": 12,
+        "differences": [
+          {
+            "level": "output_level0.png",
+            "width": 2048,
+            "height": 2048,
+            "pixels": 10,
+            "maxChannelDelta": 1,
+            "maxDegrees": 0.4282
+          },
+          {
+            "level": "output_level1.png",
+            "width": 1024,
+            "height": 1024,
+            "pixels": 3,
+            "maxChannelDelta": 1,
+            "maxDegrees": 0.52034
+          }
+        ]
+      }
+    }
+  }
+}

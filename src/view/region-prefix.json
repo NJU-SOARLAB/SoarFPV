@@ -1,0 +1,122 @@
+{
+  "forklift-base.ktx2": {
+    "boundary": 1306578,
+    "sha256": "b952039013cdb88bd3e36e6828c17f407153c76d614577250b15c63bf187cccb"
+  },
+  "forklift-tangent.ktx2": {
+    "boundary": 1289061,
+    "sha256": "94d21cc7c42a56e662b69760db65a612f5914e0ec22739fadc25e2e72b65269b"
+  },
+  "forklift-orm.ktx2": {
+    "boundary": 1283128,
+    "sha256": "3aa9bf89d211abc5f3e11df96c1dd41303ddb4000b14bb4e1646e68ca4a8f6b5"
+  },
+  "mesh-cargo-base.ktx2": {
+    "boundary": 1343320,
+    "sha256": "5e8991d374f0ba0582c838f17087082ed5e73c1e516829707badc28da1650a40"
+  },
+  "mesh-cargo-tangent.ktx2": {
+    "boundary": 1269583,
+    "sha256": "2e6680ea1092827b890ae9315aea6803a2c7f10848e4a0fa4a21872406189f8d"
+  },
+  "mesh-cargo-orm.ktx2": {
+    "boundary": 1238760,
+    "sha256": "2bed445704f22c1d827e4f5d67f339a674584a512d68287748891edb34e96b7e"
+  },
+  "mesh-crane-base.ktx2": {
+    "boundary": 1354191,
+    "sha256": "abd0967931bf31f578405e3f80097dce3294c44692915ac745ece05e76406ca2"
+  },
+  "mesh-crane-tangent.ktx2": {
+    "boundary": 1329832,
+    "sha256": "12cf457d6e18fe95f6dacbe2c70b096fb84e0490c7778ebd186ffb861aeddf37"
+  },
+  "mesh-crane-orm.ktx2": {
+    "boundary": 1316797,
+    "sha256": "3c12559b59f3e5dd029d3b28279de2424681469f3ad04ff410f79fa2ae8a15a5"
+  },
+  "mesh-fire-base.ktx2": {
+    "boundary": 739294,
+    "sha256": "1438d72af77dfdf6f74b563a3dbc5f9158d98548f738a196677ece8d4d172595"
+  },
+  "mesh-fire-tangent.ktx2": {
+    "boundary": 738316,
+    "sha256": "674faff35a6ecaaa142cbac4e53f86f3f6d0a7fd8616183089a5083894b1ba8e"
+  },
+  "mesh-fire-orm.ktx2": {
+    "boundary": 727352,
+    "sha256": "6a3ecddc17e2dee6b13f8f16f4184239d5e43c40fac13b4445eb157b66cbc332"
+  },
+  "mesh-lighthouse-base.ktx2": {
+    "boundary": 751258,
+    "sha256": "b1d22dafd532cbfd82d98637243a750b17df74cdf9cb046bc3ef98c5586f0dcb"
+  },
+  "mesh-lighthouse-tangent.ktx2": {
+    "boundary": 674198,
+    "sha256": "e193576f4206c1b83359f1174bf22d346a5bda57d49cf67f0a698549c86f0281"
+  },
+  "mesh-lighthouse-orm.ktx2": {
+    "boundary": 678141,
+    "sha256": "fbe05542994c887941d94ff1467661803016a76ce31be44adaaba0375a9dc8b1"
+  },
+  "mesh-satel-base.ktx2": {
+    "boundary": 742426,
+    "sha256": "9d5f5b9cf36bda8c1af3aa2dd99be8edda3e07826ab79703ec687453ab521f26"
+  },
+  "mesh-satel-tangent.ktx2": {
+    "boundary": 737811,
+    "sha256": "b21b66b4b7d1c5508cf1f93af884f51ec157217b1f3e09e9ac0981b52b43dd7e"
+  },
+  "mesh-satel-orm.ktx2": {
+    "boundary": 707500,
+    "sha256": "dfbe501ff2e32d3274fdc521970f29a2b67546226680651bd2c2a5b94165f012"
+  },
+  "mesh-tower-base.ktx2": {
+    "boundary": 1291901,
+    "sha256": "f29e335f250e89af4da0870e41aa7143f49779ff7a622ff81a43016801d695eb"
+  },
+  "mesh-tower-tangent.ktx2": {
+    "boundary": 1280167,
+    "sha256": "c49d4daefd626986ed7066ed406622379d0f4ffb086ac530cd217340353434e4"
+  },
+  "mesh-tower-orm.ktx2": {
+    "boundary": 1243202,
+    "sha256": "acb50a5dd0b640be9f173243212203200d6997905664e730895e8af8f3a6a27d"
+  },
+  "mesh-tug-base.ktx2": {
+    "boundary": 752220,
+    "sha256": "5ef4899fa9c5a0b11ad821681a9113b6c8668cdb4fa819bc0a323ca49041c39a"
+  },
+  "mesh-tug-tangent.ktx2": {
+    "boundary": 739196,
+    "sha256": "f82fdf26707724cde9e462706c98e08649be12bc6a0bf10a73b97e57ad0918ab"
+  },
+  "mesh-tug-orm.ktx2": {
+    "boundary": 705205,
+    "sha256": "bc7dcc4f438251b097ebee69b73102e69bbf17bc7ffb4e29d2c6b6584b9b7dbc"
+  },
+  "mesh-utility-base.ktx2": {
+    "boundary": 748362,
+    "sha256": "195b5a484650f21c5afe95ecb293ef6dcd61e581e1f54231bea0947beb009961"
+  },
+  "mesh-utility-tangent.ktx2": {
+    "boundary": 730669,
+    "sha256": "3e4365e0dfa912a95cb1a8498a45dd1fa65173efc8cae46bab634e210ef40f15"
+  },
+  "mesh-utility-orm.ktx2": {
+    "boundary": 705227,
+    "sha256": "aaab9e3fba8f899d33d0e2617d1263047caa33650e42c71e13e34defc4b446a4"
+  },
+  "mesh-villa-base.ktx2": {
+    "boundary": 763026,
+    "sha256": "5fbbaf19fc13452d387ab6a239484fff001e5a19a34ff4a63274eb8a2517134f"
+  },
+  "mesh-villa-tangent.ktx2": {
+    "boundary": 750464,
+    "sha256": "fe4d23f9e34bbbe6e0746fd6f7a4d0ac07c331fe67f822e5293edc96099b650f"
+  },
+  "mesh-villa-orm.ktx2": {
+    "boundary": 706856,
+    "sha256": "00e944352799a8a1425370ac3c031c7972e72de8e9de3c27362c8a45b1092cbb"
+  }
+}

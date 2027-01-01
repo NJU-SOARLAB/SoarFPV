@@ -20,7 +20,8 @@ import {
   float,
   wgslFn,
 } from 'three/tsl'
-import { bloom } from 'three/addons/tsl/display/BloomNode.js'
+import { contactShader } from './contact'
+import { SensorBloom } from './bloom'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import type { Flight } from '../sim/flight'
 import { prefs } from '../ui/common'
@@ -93,9 +94,24 @@ export function opticalPass(
   const frame = pass(scene, camera, { samples: renderer.sceneSamples })
   frame.setResolutionScale(scale)
   const sceneImage = frame.getTextureNode(),
-    depth = frame.getTextureNode('depth')
-  const temporal = stabilize && !low ? temporalResolve(renderer, camera, sceneImage, depth, scale) : null
-  const source: T.TextureNode = temporal?.surface ?? sceneImage
+    attachment = frame.getTextureNode('depth')
+  // Depth consumers use sample zero of the native multisample attachment.
+  // Copy precisely those 32-bit values once to make random horizon taps
+  // cache-friendly. No depth filtering, averaging or resolution reduction.
+  const plane =
+    high && renderer.device.features.has('float32-filterable')
+      ? rtt(vec4(attachment.r, 0, 0, 1), null, null, {
+          resolutionScale: scale,
+          depthBuffer: false,
+          type: T.FloatType,
+          format: T.RedFormat,
+          magFilter: T.NearestFilter,
+          minFilter: T.NearestFilter,
+        })
+      : null
+  if (plane) plane.name = 'receiverDepth'
+  const depth = plane ?? attachment
+  const access = plane ? 'r32' : renderer.sceneSamples > 1
   const pipeline = new T.RenderPipeline(renderer)
   const pupil = uniform(new T.Vector2(0.5, 0.5)),
     reflection = uniform(new T.Vector2(0.5, 0.5))
@@ -112,6 +128,40 @@ export function opticalPass(
   const lens = warp(screenUV, screenSize, bend, analog, clock) as T.Node<'vec3'>
   const uv = lens.xy
   const r = lens.z
+  const lampRay = uniform(new T.Vector3())
+  const occlusion = high ? ao(depth, null as unknown as T.Node, camera) : null
+  let illumination: T.Node<'float'> | undefined
+  if (occlusion) {
+    // Resolve illumination at the jittered receiver before the shutter
+    // and fisheye. Applying it after TAA makes the contact edges crawl.
+    const point = stabilize ? screenUV : uv
+    occlusion.resolutionScale = scale
+    occlusion.radius.value = site.indoor ? 0.81 : 1.38
+    occlusion.samples.value = 8
+    occlusion.thickness.value = site.indoor ? 0.42 : 0.85
+    occlusion.scale.value = 1.3
+    const texture = occlusion.getTextureNode()
+    const sample = (x: number, y: number) => texture.sample(point.add(vec2(x, y).div(screenSize))).r
+    const filtered = sample(-0.75, 0.5)
+      .add(sample(0.75, -0.5))
+      .add(sample(0.5, 0.75))
+      .add(sample(-0.5, -0.75))
+      .mul(0.25)
+    const contact = wgslFn<T.Node[]>(contactShader(access))
+    const visible = contact(
+      depth,
+      point,
+      projection,
+      lampRay,
+      float(site.indoor ? 0.32 : 0.56),
+      float(site.night ? 0.19 : site.indoor ? 0.245 : 0.295),
+    ) as T.Node<'float'>
+    illumination = mix(0.34, 1, filtered).mul(visible)
+  }
+
+  const temporal =
+    stabilize && !low ? temporalResolve(renderer, camera, sceneImage, attachment, scale, illumination) : null
+  const source: T.TextureNode = temporal?.surface ?? sceneImage
   const raw = source.sample(uv)
   // Lateral chromatic aberration is sub-pixel near the optical axis. In
   // analog mode red/blue have a horizontal chroma delay as well.
@@ -138,36 +188,21 @@ export function opticalPass(
     light = clear
   }
   if (!low) {
-    const sensor = wgslFn<T.Node[]>(exposureShader(high ? 15 : 7, renderer.sceneSamples > 1))
+    const sensor = wgslFn<T.Node[]>(exposureShader(high ? 15 : 7, access))
     light = sensor(source, sampler(source), depth, uv, light, projection, turn, travel, locked) as T.Node<'vec3'>
   }
-  const occlusion = high ? ao(depth, null as unknown as T.Node, camera) : null
-  if (occlusion) {
-    occlusion.resolutionScale = scale
-    occlusion.radius.value = site.indoor ? 0.81 : 1.38
-    occlusion.samples.value = 8
-    occlusion.thickness.value = site.indoor ? 0.42 : 0.85
-    occlusion.scale.value = 1.3
-    const texture = occlusion.getTextureNode()
-    const sample = (x: number, y: number) => texture.sample(uv.add(vec2(x, y).div(screenSize))).r
-    const filtered = sample(-0.75, 0.5)
-      .add(sample(0.75, -0.5))
-      .add(sample(0.5, 0.75))
-      .add(sample(-0.5, -0.75))
-      .mul(0.25)
-    light = light.mul(mix(0.34, 1, filtered))
-  }
+  if (!temporal && illumination) light = light.mul(illumination)
   const baseStrength = site.night ? 0.256 : site.indoor ? 0.135 : site.id === 'docks' ? 0.105 : 0.102
   const bloomPass = low
     ? null
-    : bloom(source, baseStrength, site.indoor ? 0.42 : 0.57, site.night ? 0.8 : site.indoor ? 1.38 : 1.6)
-  if (bloomPass) {
-    bloomPass.smoothWidth.value = site.night ? 0.42 : 0.77
-    bloomPass.setResolutionScale((high ? 0.5 : 0.3) * scale)
-    // r188 exposes the texture via getTextureNode; @types still calls it getTexture.
-    const blur = (bloomPass as unknown as { getTextureNode: () => T.TextureNode }).getTextureNode()
-    light = light.add(blur.sample(uv).rgb)
-  }
+    : new SensorBloom(
+        source,
+        (high ? 0.5 : 0.3) * scale,
+        site.night ? 0.8 : site.indoor ? 1.38 : 1.6,
+        site.night ? 0.42 : 0.77,
+        site.indoor ? 0.42 : 0.57,
+      )
+  if (bloomPass) light = light.add(bloomPass.getTextureNode().sample(uv).rgb)
   if (!site.indoor) {
     const visibility = (x: number, y: number) => {
       const coords = pupil.add(vec2(x, y).div(screenSize))
@@ -243,6 +278,7 @@ export function opticalPass(
       renderer.toneMappingExposure =
         (site.night ? 1.04 : site.indoor ? 0.97 : 0.94) * 2 ** clamp(prefs.exposure, -1.5, 1.5)
       if (bloomPass) bloomPass.strength.value = baseStrength * clamp(prefs.glow / 65, 0, 1.55)
+      if (high) lampRay.value.copy(direction).transformDirection(camera.matrixWorldInverse)
       solar.value = 0
       if (!site.indoor) {
         sun.copy(direction).transformDirection(camera.matrixWorldInverse)
@@ -270,6 +306,7 @@ export function opticalPass(
       display?.dispose()
       temporal?.dispose()
       occlusion?.dispose()
+      plane?.dispose()
       bloomPass?.dispose()
       shafts?.dispose()
       frame.dispose()

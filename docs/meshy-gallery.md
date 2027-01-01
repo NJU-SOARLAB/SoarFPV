@@ -26,27 +26,27 @@ These preview images came with the generated assets and were encoded as WebP. Th
 
 ## 入库情况 · Runtime conversion
 
-每份原始 GLB 都有 70,000 个三角形、1 个节点和 1 份材质。15 份场景模型从 525.91 MiB 打包为 19.47 MiB，共 334,334 个三角形。四架生成样机保留用于外观评估。林地使用基于实景扫描生成的多面树冠，配合实例剔除和地面遮蔽。
+每份原始 GLB 都有 70,000 个三角面。15 个场景模型的原件共 525.91 MiB，运行时基础 GLB 合计 19.33 MiB，近景合计 511,064 个三角面。14 套按需获取的高清 PBR 贴图另计 120.31 MiB。四架生成样机和一棵树仅供评估。实际植被采用公开扫描素材。
 
-Each original GLB contained a single node, a single material and 70,000 triangles. The table counts triangle primitives in the exported file once, before instancing or runtime LOD selection. Sizes are binary MiB on disk before HTTP transfer compression. Evaluation assets are excluded from the game download.
+Each original GLB has a single node, one material and 70,000 triangles. The table counts the highest-detail level once per asset. GLB sizes include embedded mip tails. The 120.31 MiB of separate regional textures are streamed by projected size and location. See [production details and editable sources](art-pipeline.md) and [per-asset measurements](art-survey.json).
 
-| Asset | Original MiB | Packed triangles | Packed MiB | In game |
+| Asset | Original MiB | Near triangles | Base GLB MiB | In game |
 | --- | ---: | ---: | ---: | --- |
-| 平衡重叉车 · Forklift | 32.71 | 37,800 | 2.68 | [forklift.glb](../public/models/forklift.glb) |
-| 机场消防车 · Fire tender | 32.79 | 31,000 | 1.56 | [mesh-fire.glb](../public/models/mesh-fire.glb) |
-| 牵引车 · Tug | 36.61 | 22,000 | 0.96 | [mesh-tug.glb](../public/models/mesh-tug.glb) |
-| 移动电源车 · Generator | 35.33 | 20,498 | 0.87 | [mesh-utility.glb](../public/models/mesh-utility.glb) |
-| 工具柜 · Tool cabinet | 31.46 | 12,998 | 0.53 | [mesh-cabinet.glb](../public/models/mesh-cabinet.glb) |
-| 塔台 · Tower | 37.01 | 28,498 | 2.24 | [mesh-tower.glb](../public/models/mesh-tower.glb) |
-| 雷达站 · Radar station | 38.46 | 21,000 | 1.40 | [mesh-satel.glb](../public/models/mesh-satel.glb) |
-| 厢式车 · Van | 24.32 | 18,998 | 0.71 | [mesh-van.glb](../public/models/mesh-van.glb) |
-| 双门轿跑 · Coupé | 24.04 | 12,996 | 0.60 | [mesh-coupe.glb](../public/models/mesh-coupe.glb) |
-| 掀背车 · Hatchback | 24.56 | 14,498 | 0.65 | [mesh-hatch.glb](../public/models/mesh-hatch.glb) |
-| 山地木屋 · Lodge | 45.35 | 19,000 | 0.99 | [mesh-villa.glb](../public/models/mesh-villa.glb) |
-| 灯塔 · Lighthouse | 38.30 | 22,998 | 1.34 | [mesh-lighthouse.glb](../public/models/mesh-lighthouse.glb) |
-| 集装箱船 · Container ship | 36.16 | 33,998 | 2.33 | [mesh-cargo.glb](../public/models/mesh-cargo.glb) |
-| 码头吊机 · Harbour crane | 43.41 | 31,998 | 1.91 | [mesh-crane.glb](../public/models/mesh-crane.glb) |
-| 砂岩 · Sandstone | 45.42 | 6,054 | 0.71 | [mesh-rock.glb](../public/models/mesh-rock.glb) |
+| 平衡重叉车 · Forklift | 32.71 | 58,144 | 1.78 | [forklift.glb](../public/models/forklift.glb) |
+| 机场消防车 · Fire tender | 32.79 | 41,100 | 1.24 | [mesh-fire.glb](../public/models/mesh-fire.glb) |
+| 牵引车 · Tug | 36.61 | 29,000 | 1.05 | [mesh-tug.glb](../public/models/mesh-tug.glb) |
+| 移动电源车 · Generator | 35.33 | 24,100 | 0.97 | [mesh-utility.glb](../public/models/mesh-utility.glb) |
+| 工具柜 · Tool cabinet | 31.46 | 19,099 | 1.21 | [mesh-cabinet.glb](../public/models/mesh-cabinet.glb) |
+| 塔台 · Tower | 37.01 | 37,099 | 1.48 | [mesh-tower.glb](../public/models/mesh-tower.glb) |
+| 雷达站 · Radar station | 38.46 | 42,331 | 1.18 | [mesh-satel.glb](../public/models/mesh-satel.glb) |
+| 厢式车 · Van | 24.32 | 36,258 | 1.39 | [mesh-van.glb](../public/models/mesh-van.glb) |
+| 双门轿跑 · Coupé | 24.04 | 15,699 | 1.20 | [mesh-coupe.glb](../public/models/mesh-coupe.glb) |
+| 掀背车 · Hatchback | 24.56 | 16,600 | 1.21 | [mesh-hatch.glb](../public/models/mesh-hatch.glb) |
+| 山地木屋 · Lodge | 45.35 | 39,432 | 1.24 | [mesh-villa.glb](../public/models/mesh-villa.glb) |
+| 灯塔 · Lighthouse | 38.30 | 41,848 | 1.11 | [mesh-lighthouse.glb](../public/models/mesh-lighthouse.glb) |
+| 集装箱船 · Container ship | 36.16 | 42,100 | 1.64 | [mesh-cargo.glb](../public/models/mesh-cargo.glb) |
+| 码头吊机 · Harbour crane | 43.41 | 62,200 | 1.98 | [mesh-crane.glb](../public/models/mesh-crane.glb) |
+| 砂岩 · Sandstone | 45.42 | 6,054 | 0.65 | [mesh-rock.glb](../public/models/mesh-rock.glb) |
 | 针叶树 · Fir tree | 47.43 | — | — | 仅评估 · Trial |
 | 5 寸机样品 · 5″ quad | 35.43 | — | — | 仅评估 · Trial |
 | 高翼练习机 · Trainer | 21.57 | — | — | 仅评估 · Trial |

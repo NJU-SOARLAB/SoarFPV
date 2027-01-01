@@ -102,7 +102,7 @@ def mosaic(name, x, y, angle, crs, paths, dest):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--cache", type=Path, default=Path("build/naip"))
-    parser.add_argument("--out", type=Path, default=Path("public/textures"))
+    parser.add_argument("--out", type=Path, default=Path("build/source-textures"))
     args = parser.parse_args()
     args.cache.mkdir(parents=True, exist_ok=True)
     args.out.mkdir(parents=True, exist_ok=True)

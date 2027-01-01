@@ -55,7 +55,7 @@ export function stall(ship: Flight) {
   )
 }
 export class Instruments {
-  private g: CanvasRenderingContext2D
+  private g!: CanvasRenderingContext2D
   private w = 0
   private h = 0
   private small = false
@@ -63,9 +63,7 @@ export class Instruments {
   constructor(
     readonly canvas: HTMLCanvasElement,
     readonly site: Site,
-  ) {
-    this.g = canvas.getContext('2d')!
-  }
+  ) {}
   resize(w: number, h: number) {
     this.w = w
     this.h = h
@@ -73,6 +71,11 @@ export class Instruments {
     this.ratio = Math.min(devicePixelRatio, 2)
     this.canvas.width = w * this.ratio
     this.canvas.height = h * this.ratio
+    // Large transparent surfaces with many small, shadowed glyphs can stall
+    // the scene queue. Prefer a CPU-backed 2D surface above four megapixels.
+    // Keep normal layer synchronization, every glyph and the full pixel grid.
+    const large = this.canvas.width * this.canvas.height > 4 * 1024 * 1024
+    this.g ??= this.canvas.getContext('2d', large ? { willReadFrequently: true } : undefined)!
     this.g.setTransform(this.ratio, 0, 0, this.ratio, 0, 0)
   }
   private txt(

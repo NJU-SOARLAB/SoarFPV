@@ -1,0 +1,477 @@
+{
+  "browser": "156.0.8078.4",
+  "runs": [
+    {
+      "benchmark": "offscreen-stereo",
+      "headsetMeasured": false,
+      "siteId": "hangar",
+      "frame": "whoop3",
+      "camera": "fpv",
+      "quality": "high",
+      "simulatedHz": 120,
+      "simulatedSeconds": 2,
+      "warmup": 48,
+      "frames": 240,
+      "inFlight": 2,
+      "renders": 240,
+      "warps": 0,
+      "completedPairsPerSecond": 221.361,
+      "wallMs": 1084.2,
+      "drainMs": 9.9,
+      "frameMs": {
+        "p50": 4.3,
+        "p95": 9,
+        "max": 16.1
+      },
+      "cpuMs": {
+        "p50": 1.2,
+        "p95": 4.6,
+        "max": 5.8
+      },
+      "pipeline": {
+        "width": 2160,
+        "height": 2160,
+        "layers": 2,
+        "hdr": [
+          4320,
+          2160
+        ],
+        "samples": 4,
+        "shadowSize": 2048,
+        "hud": true,
+        "reversedDepth": true,
+        "webgpu": true,
+        "ipdMm": 64,
+        "fovY": 90
+      },
+      "probe": {
+        "pixelsPerEye": 25920,
+        "lumaRange": [
+          236,
+          235.25
+        ],
+        "changedPixels": 18347,
+        "meanAbsRgb": 7.594
+      },
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "description": "",
+        "isFallbackAdapter": false
+      }
+    },
+    {
+      "benchmark": "offscreen-stereo",
+      "headsetMeasured": false,
+      "siteId": "field",
+      "frame": "spark5",
+      "camera": "fpv",
+      "quality": "high",
+      "simulatedHz": 120,
+      "simulatedSeconds": 2,
+      "warmup": 48,
+      "frames": 240,
+      "inFlight": 2,
+      "renders": 240,
+      "warps": 0,
+      "completedPairsPerSecond": 190.537,
+      "wallMs": 1259.6,
+      "drainMs": 10.6,
+      "frameMs": {
+        "p50": 4.5,
+        "p95": 10.4,
+        "max": 46.5
+      },
+      "cpuMs": {
+        "p50": 1.7,
+        "p95": 4.8,
+        "max": 6.3
+      },
+      "pipeline": {
+        "width": 2160,
+        "height": 2160,
+        "layers": 2,
+        "hdr": [
+          4320,
+          2160
+        ],
+        "samples": 4,
+        "shadowSize": 2048,
+        "hud": true,
+        "reversedDepth": true,
+        "webgpu": true,
+        "ipdMm": 64,
+        "fovY": 90
+      },
+      "probe": {
+        "pixelsPerEye": 25920,
+        "lumaRange": [
+          235.75,
+          235.75
+        ],
+        "changedPixels": 18209,
+        "meanAbsRgb": 11.574
+      },
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "description": "",
+        "isFallbackAdapter": false
+      }
+    },
+    {
+      "benchmark": "offscreen-stereo",
+      "headsetMeasured": false,
+      "siteId": "garage",
+      "frame": "whoop3",
+      "camera": "fpv",
+      "quality": "high",
+      "simulatedHz": 120,
+      "simulatedSeconds": 2,
+      "warmup": 48,
+      "frames": 240,
+      "inFlight": 2,
+      "renders": 240,
+      "warps": 0,
+      "completedPairsPerSecond": 306.357,
+      "wallMs": 783.4,
+      "drainMs": 10.4,
+      "frameMs": {
+        "p50": 3.4,
+        "p95": 5.9,
+        "max": 11.6
+      },
+      "cpuMs": {
+        "p50": 0.8,
+        "p95": 3.4,
+        "max": 4.9
+      },
+      "pipeline": {
+        "width": 2160,
+        "height": 2160,
+        "layers": 2,
+        "hdr": [
+          4320,
+          2160
+        ],
+        "samples": 4,
+        "shadowSize": 2048,
+        "hud": true,
+        "reversedDepth": true,
+        "webgpu": true,
+        "ipdMm": 64,
+        "fovY": 90
+      },
+      "probe": {
+        "pixelsPerEye": 25920,
+        "lumaRange": [
+          248.75,
+          248.75
+        ],
+        "changedPixels": 14125,
+        "meanAbsRgb": 4.18
+      },
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "description": "",
+        "isFallbackAdapter": false
+      }
+    },
+    {
+      "benchmark": "offscreen-stereo",
+      "headsetMeasured": false,
+      "siteId": "sierra",
+      "frame": "spark5",
+      "camera": "fpv",
+      "quality": "high",
+      "simulatedHz": 120,
+      "simulatedSeconds": 2,
+      "warmup": 48,
+      "frames": 240,
+      "inFlight": 2,
+      "renders": 240,
+      "warps": 0,
+      "completedPairsPerSecond": 196.175,
+      "wallMs": 1223.4,
+      "drainMs": 11,
+      "frameMs": {
+        "p50": 4.5,
+        "p95": 8.7,
+        "max": 55.6
+      },
+      "cpuMs": {
+        "p50": 1.6,
+        "p95": 4.5,
+        "max": 6.6
+      },
+      "pipeline": {
+        "width": 2160,
+        "height": 2160,
+        "layers": 2,
+        "hdr": [
+          4320,
+          2160
+        ],
+        "samples": 4,
+        "shadowSize": 2048,
+        "hud": true,
+        "reversedDepth": true,
+        "webgpu": true,
+        "ipdMm": 64,
+        "fovY": 90
+      },
+      "probe": {
+        "pixelsPerEye": 25920,
+        "lumaRange": [
+          220,
+          220
+        ],
+        "changedPixels": 18576,
+        "meanAbsRgb": 11.226
+      },
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "description": "",
+        "isFallbackAdapter": false
+      }
+    },
+    {
+      "benchmark": "offscreen-stereo",
+      "headsetMeasured": false,
+      "siteId": "docks",
+      "frame": "spark5",
+      "camera": "fpv",
+      "quality": "high",
+      "simulatedHz": 120,
+      "simulatedSeconds": 2,
+      "warmup": 48,
+      "frames": 240,
+      "inFlight": 2,
+      "renders": 240,
+      "warps": 0,
+      "completedPairsPerSecond": 227.251,
+      "wallMs": 1056.1,
+      "drainMs": 9.2,
+      "frameMs": {
+        "p50": 3.9,
+        "p95": 8,
+        "max": 68
+      },
+      "cpuMs": {
+        "p50": 1.2,
+        "p95": 3.7,
+        "max": 4.8
+      },
+      "pipeline": {
+        "width": 2160,
+        "height": 2160,
+        "layers": 2,
+        "hdr": [
+          4320,
+          2160
+        ],
+        "samples": 4,
+        "shadowSize": 2048,
+        "hud": true,
+        "reversedDepth": true,
+        "webgpu": true,
+        "ipdMm": 64,
+        "fovY": 90
+      },
+      "probe": {
+        "pixelsPerEye": 25920,
+        "lumaRange": [
+          251.5,
+          251.5
+        ],
+        "changedPixels": 16050,
+        "meanAbsRgb": 7.15
+      },
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "description": "",
+        "isFallbackAdapter": false
+      }
+    },
+    {
+      "benchmark": "offscreen-stereo",
+      "headsetMeasured": false,
+      "siteId": "islands",
+      "frame": "spark5",
+      "camera": "fpv",
+      "quality": "high",
+      "simulatedHz": 120,
+      "simulatedSeconds": 2,
+      "warmup": 48,
+      "frames": 240,
+      "inFlight": 2,
+      "renders": 240,
+      "warps": 0,
+      "completedPairsPerSecond": 189.454,
+      "wallMs": 1266.8,
+      "drainMs": 10.9,
+      "frameMs": {
+        "p50": 4.4,
+        "p95": 10.4,
+        "max": 71.8
+      },
+      "cpuMs": {
+        "p50": 1.9,
+        "p95": 4.9,
+        "max": 21.6
+      },
+      "pipeline": {
+        "width": 2160,
+        "height": 2160,
+        "layers": 2,
+        "hdr": [
+          4320,
+          2160
+        ],
+        "samples": 4,
+        "shadowSize": 2048,
+        "hud": true,
+        "reversedDepth": true,
+        "webgpu": true,
+        "ipdMm": 64,
+        "fovY": 90
+      },
+      "probe": {
+        "pixelsPerEye": 25920,
+        "lumaRange": [
+          232.25,
+          231.75
+        ],
+        "changedPixels": 17876,
+        "meanAbsRgb": 12.325
+      },
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "description": "",
+        "isFallbackAdapter": false
+      }
+    },
+    {
+      "benchmark": "offscreen-stereo",
+      "headsetMeasured": false,
+      "siteId": "canyon",
+      "frame": "spark5",
+      "camera": "fpv",
+      "quality": "high",
+      "simulatedHz": 120,
+      "simulatedSeconds": 2,
+      "warmup": 48,
+      "frames": 240,
+      "inFlight": 2,
+      "renders": 240,
+      "warps": 0,
+      "completedPairsPerSecond": 198.446,
+      "wallMs": 1209.4,
+      "drainMs": 12.1,
+      "frameMs": {
+        "p50": 4.3,
+        "p95": 9.6,
+        "max": 40.4
+      },
+      "cpuMs": {
+        "p50": 1.4,
+        "p95": 4.3,
+        "max": 29.7
+      },
+      "pipeline": {
+        "width": 2160,
+        "height": 2160,
+        "layers": 2,
+        "hdr": [
+          4320,
+          2160
+        ],
+        "samples": 4,
+        "shadowSize": 2048,
+        "hud": true,
+        "reversedDepth": true,
+        "webgpu": true,
+        "ipdMm": 64,
+        "fovY": 90
+      },
+      "probe": {
+        "pixelsPerEye": 25920,
+        "lumaRange": [
+          236.75,
+          236.75
+        ],
+        "changedPixels": 16297,
+        "meanAbsRgb": 10.069
+      },
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "description": "",
+        "isFallbackAdapter": false
+      }
+    },
+    {
+      "benchmark": "offscreen-stereo",
+      "headsetMeasured": false,
+      "siteId": "metro",
+      "frame": "spark5",
+      "camera": "fpv",
+      "quality": "high",
+      "simulatedHz": 120,
+      "simulatedSeconds": 2,
+      "warmup": 48,
+      "frames": 240,
+      "inFlight": 2,
+      "renders": 240,
+      "warps": 0,
+      "completedPairsPerSecond": 218.759,
+      "wallMs": 1097.1,
+      "drainMs": 10.1,
+      "frameMs": {
+        "p50": 3.9,
+        "p95": 9.9,
+        "max": 76.1
+      },
+      "cpuMs": {
+        "p50": 1.3,
+        "p95": 3.9,
+        "max": 7.4
+      },
+      "pipeline": {
+        "width": 2160,
+        "height": 2160,
+        "layers": 2,
+        "hdr": [
+          4320,
+          2160
+        ],
+        "samples": 4,
+        "shadowSize": 2048,
+        "hud": true,
+        "reversedDepth": true,
+        "webgpu": true,
+        "ipdMm": 64,
+        "fovY": 90
+      },
+      "probe": {
+        "pixelsPerEye": 25920,
+        "lumaRange": [
+          243,
+          243
+        ],
+        "changedPixels": 14914,
+        "meanAbsRgb": 6.445
+      },
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "description": "",
+        "isFallbackAdapter": false
+      }
+    }
+  ]
+}

@@ -29,6 +29,7 @@ import { clamp } from '../sim/math'
 import { Site } from '../world/site'
 import { $, notify, prefs, savePrefs, views, fullscreen, type CameraMode } from '../ui/common'
 import { colours } from '../ui/lobby'
+import { LandingShadow } from './landing-shadow'
 import { Aircraft } from './models'
 import { Stage } from './scene'
 import { opticalPass } from './optics'
@@ -47,6 +48,7 @@ export class Game {
   readonly scene: Stage
   readonly camera: Observer
   readonly aircraft: Aircraft
+  private readonly landingShadow: LandingShadow
   private ghost?: Aircraft
   readonly remote = new Map<string, Aircraft>()
   private environment?: T.CubeRenderTarget
@@ -99,11 +101,12 @@ export class Game {
     this.canvas = $<HTMLCanvasElement>('#view')
     this.renderer = new FlightRenderer(device, this.canvas, prefs.quality)
     if (device.features.has('timestamp-query')) this.timer = new T.GPUTimer(this.renderer)
-    this.scene = new Stage(site, prefs.quality, site.activeCourse)
+    this.scene = new Stage(site, prefs.quality, site.activeCourse, device)
     this.camera = new Observer(site, this.canvas)
     this.hud = new Instruments($<HTMLCanvasElement>('#hud'), site)
     this.aircraft = new Aircraft(site.frame, net?.me ? colours[net.me.slot] : site.frame.paint)
-    this.scene.add(this.aircraft, this.feedback, this.goals)
+    this.landingShadow = new LandingShadow(site, this.scene.terrain)
+    this.scene.add(this.aircraft, this.feedback, this.goals, this.landingShadow)
     if (ctx) this.audio = new EngineSound(ctx, site.frame, site.indoor)
     this.resize = new ResizeObserver(() => this.size())
     this.resize.observe(this.canvas)
@@ -120,6 +123,7 @@ export class Game {
   xrStats?: StereoSummary
   private xrStarting = false
   private lastInput = 0
+  private xrDrawSeconds = 0
   private readonly upright = new T.PerspectiveCamera()
   private readonly xrEuler = new T.Euler(0, 0, 0, 'YXZ')
   get immersive() {
@@ -131,6 +135,8 @@ export class Game {
   async enterHeadset(config: HeadsetOptions) {
     if (this.disposed || !this.ready || this.immersive) return
     this.xrStarting = true
+    this.xrStats = undefined
+    this.xrDrawSeconds = 0
     let session: XRSession | undefined
     try {
       const start = beginImmersion(this.renderer.device)
@@ -152,6 +158,9 @@ export class Game {
         return
       }
       this.xr = xr
+      // Native runtimes can suspend window RAF while the session owns the display.
+      // Advance Three's per-frame nodes on the same clock as the stereo pair.
+      this.renderer.frameAutoUpdate = false
       this.lastInput = 0
       this.canvas.dataset.xr = xr.transport
       this.canvas.dataset.xrInput = config.source
@@ -189,6 +198,8 @@ export class Game {
       }
     }
     this.xr = undefined
+    this.xrDrawSeconds = 0
+    this.renderer.frameAutoUpdate = true
     delete this.canvas.dataset.xr
     delete this.canvas.dataset.xrInput
     delete this.canvas.dataset.xrMenu
@@ -223,6 +234,7 @@ export class Game {
     if (!xr) return
     this.menuOpen = show
     this.paused = show && !this.net
+    if (this.paused) this.xrDrawSeconds = 0
     this.controls.clear()
     this.controls.enabled = !show
     this.audio?.volume(0)
@@ -241,8 +253,8 @@ export class Game {
       xr.recenter()
       return
     }
-    if (xr.sticks && !xr.sample?.connected) {
-      this.xrMenu(true, tr('VR 手柄已断开'))
+    if (xr.sticks && !xr.sample?.ready) {
+      this.xrMenu(true, xr.sample?.connected ? tr('请将两个摇杆回中后继续') : tr('VR 手柄已断开'))
       return
     }
     if (!xr.sticks && this.controls.device === 'gamepad' && !this.controls.gp) {
@@ -262,15 +274,18 @@ export class Game {
     // Headset browsers suspend the window animation clock. Poll the same
     // physical transmitter from XR's frame callback while it owns the view.
     if (!xr.sticks) c.poll()
-    const dt = this.last ? clamp((now - this.last) / 1000, 0, 0.1) : 0
     const inputSeconds = this.lastInput ? clamp((now - this.lastInput) * 0.001, 0, 0.1) : 0
     this.lastInput = now
     const sample = xr.poll(inputSeconds, this.ship, c)
     if (xr.ending || this.disposed) return
-    if (xr.sticks && !sample.connected && !xr.menu) this.xrMenu(true, tr('VR 手柄已断开'))
+    if (xr.sticks && !sample.ready && !xr.menu)
+      this.xrMenu(true, sample.connected ? tr('请将两个摇杆回中后继续') : tr('VR 手柄已断开'))
+    const dt = this.last ? clamp((now - this.last) / 1000, 0, 0.1) : 0
     this.last = now
-    if (!this.paused) this.fly(dt, sample)
-    else this.camera.follow(this.ship, 0, prefs, this.aiming, this.mission?.hoverTarget?.goal)
+    if (!this.paused) {
+      this.xrDrawSeconds += dt
+      this.fly(dt, sample)
+    } else this.camera.follow(this.ship, 0, prefs, this.aiming, this.mission?.hoverTarget?.goal)
     if (!xr.menu && !this.net) {
       if (this.ship.phase === 'crashed') {
         this.vibrate(0.86)
@@ -298,12 +313,20 @@ export class Game {
     // queued. Only count actual stereo renders towards the FPS display.
     const redraw = !this.frames.busy || !stereo.hasScene
     if (redraw) {
+      // Simulation and controls tick on every pose. Water, wind, shadows
+      // and stream retention advance once by the accumulated interval.
+      const elapsed = this.xrDrawSeconds
+      this.xrDrawSeconds = 0
+      this.renderer.updateFrame(elapsed)
       this.scene.update(
         stereo.rig.camera,
-        this.paused ? 0 : dt,
+        elapsed,
         this.mission?.index ?? this.net?.me?.next ?? 0,
         this.ship.time,
+        stereo.height,
+        this.ship.vel,
       )
+      this.placeContact()
       this.scene.cull(this.renderer)
     }
     const probe = redraw && prefs.fps && this.timer && this.frames.beginProbe(now) ? this.timer : null
@@ -348,6 +371,12 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(dpi, limit / w))
     this.renderer.setSize(w, h, false)
     this.hud.resize(w, h)
+    // Leaving fullscreen XR can resize an already paused display. Resize
+    // clears both buffers, so redraw once without advancing the flight.
+    if (this.ready && this.paused) {
+      this.first = true
+      this.last = 0
+    }
   }
   async launch(progress?: (message: string, done?: number, total?: number) => void) {
     this.scene.assets.add(this.aircraft.ready)
@@ -370,7 +399,12 @@ export class Game {
     this.scene.freezeScenery()
     progress?.(tr('编译 WebGPU 着色器'))
     this.camera.follow(this.ship, 0, prefs, this.aiming, this.mission?.hoverTarget?.goal)
-    this.scene.update(this.camera, 0)
+    this.updateModel(0)
+    this.scene.update(this.camera, 0, 0, 0, this.canvas.height, this.ship.vel)
+    this.placeContact()
+    // The embedded mip tails and streamed maps have the same sampler,
+    // UV set and channel layout, so compilation can overlap transcoding.
+    const nearby = this.scene.library.stream.ready()
     this.scene.cull(this.renderer)
     this.lens = opticalPass(this.renderer, this.scene, this.camera, prefs.upscale, prefs.temporal)
     this.renderer.compilationProgress = ({ loaded, total }) => {
@@ -382,6 +416,9 @@ export class Game {
     } finally {
       this.renderer.compilationProgress = undefined
     }
+    if (this.disposed) return
+    progress?.(tr('读取近景材质'))
+    await nearby
     if (this.disposed) return
     progress?.(tr('准备首帧和飞行仪表'))
     this.lens.render(this.ship)
@@ -859,21 +896,18 @@ export class Game {
       this.lastView = prefs.camera
     }
     this.camera.follow(a, dt, prefs, this.aiming, this.mission?.hoverTarget?.goal)
-    this.aircraft.position.copy(a.pos)
-    this.aircraft.quaternion.copy(a.q)
-    this.aircraft.visible = (prefs.camera !== 'fpv' || a.f.kind === 'wing') && !this.net?.me?.respawn
-    this.aircraft.move(
-      dt,
-      a.dyn.rotor,
-      a.dyn.surfaces,
-      a.f.kind === 'quad' || isTiltrotor(a.f) ? a.dyn.motors : undefined,
-      a.dyn.flap,
-      a.dyn.gear,
-      a.dyn.onGround ? a.vel.length() : 0,
-      a.dyn.nacelle,
-      a.dyn.collective,
-    )
-    if (!this.xr) this.scene.update(this.camera, dt, mission?.index ?? this.net?.me?.next ?? 0, a.time)
+    this.updateModel(dt)
+    if (!this.xr) {
+      this.scene.update(
+        this.camera,
+        dt,
+        mission?.index ?? this.net?.me?.next ?? 0,
+        a.time,
+        this.canvas.height,
+        a.vel,
+      )
+      this.placeContact()
+    }
     if (this.audio) {
       const phase = this.net?.state?.phase
       this.audio.volume(
@@ -902,14 +936,40 @@ export class Game {
       })
     }
   }
+  private updateModel(dt: number) {
+    const a = this.ship
+    this.aircraft.position.copy(a.pos)
+    this.aircraft.quaternion.copy(a.q)
+    this.aircraft.visible = (prefs.camera !== 'fpv' || a.f.kind === 'wing') && !this.net?.me?.respawn
+    this.aircraft.move(
+      dt,
+      a.dyn.rotor,
+      a.dyn.surfaces,
+      a.f.kind === 'quad' || isTiltrotor(a.f) ? a.dyn.motors : undefined,
+      a.dyn.flap,
+      a.dyn.gear,
+      a.dyn.onGround ? a.vel.length() : 0,
+      a.dyn.nacelle,
+      a.dyn.collective,
+    )
+  }
+  private placeContact() {
+    this.landingShadow.update(this.ship, !!this.net?.me?.respawn, this.aircraft.visible && this.scene.sun.castShadow)
+  }
   private loop = (now: number) => {
     if (this.disposed || this.xr) return
     this.frameHandle = requestAnimationFrame(this.loop)
     if (this.frames.busy || (this.paused && !this.first)) return
-    const dt = this.last ? clamp((now - this.last) / 1000, 0, 0.25) : 0
+    this.renderer.acquireSurface()
+    const dt = !this.paused && this.last ? clamp((now - this.last) / 1000, 0, 0.25) : 0
     this.last = now
     const before = this.ship.time
-    this.fly(dt)
+    if (this.paused) {
+      this.camera.follow(this.ship, 0, prefs, this.aiming, this.mission?.hoverTarget?.goal)
+      this.updateModel(0)
+      this.scene.update(this.camera, 0, this.mission?.index ?? 0, this.ship.time, this.canvas.height, this.ship.vel)
+      this.placeContact()
+    } else this.fly(dt)
     this.scene.cull(this.renderer)
     const f = this.ship.f
     // An interpolated peer or a tracking gimbal moves on the render clock.
@@ -953,6 +1013,7 @@ export class Game {
       this.tickUi = 0.066
     }
     this.first = false
+    if (this.paused) return
     if (this.ship.phase === 'crashed') {
       this.vibrate(0.86)
       this.menuOpen = false

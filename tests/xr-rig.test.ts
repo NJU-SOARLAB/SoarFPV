@@ -216,3 +216,17 @@ test('infinite far depth falls back to the scene range and viewport resizing ret
   }
   assert.ok(Number.isFinite(rig.center.far))
 })
+
+test('XR rejects duplicated, coincident and swapped optical origins, but accepts symmetric projections while rolled', () => {
+  const rig = new XRRig()
+  const pose = stereo(transform(0.44, 1.7, 0, level(0.3, 0.2, Math.PI)), 0.064, 0)
+  for (const view of pose.views) view.projectionMatrix.set(pose.views[0].projectionMatrix)
+  const [r, l] = pose.views
+  assert.ok(rig.inspect(pose))
+  assert.equal(rig.inspect({ ...pose, views: [l, l] }), null)
+  assert.equal(rig.inspect({ ...pose, views: [r, r] }), null)
+  assert.equal(rig.inspect(stereo(undefined, 0)), null)
+  assert.equal(rig.inspect(stereo(undefined, -0.064)), null)
+  assert.equal(rig.inspect({ ...pose, views: [l, { ...r, transform: l.transform }] }), null)
+  assert.ok(rig.inspect({ ...pose, views: [l, r] }))
+})

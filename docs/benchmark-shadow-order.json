@@ -1,0 +1,175 @@
+{
+  "browser": "156.0.8078.4",
+  "results": [
+    {
+      "temporal": false,
+      "still": {
+        "full": [
+          0,
+          0
+        ],
+        "hangars": [
+          0,
+          0
+        ],
+        "trees": [
+          0,
+          0
+        ],
+        "runway": [
+          0,
+          0
+        ]
+      },
+      "roll": {
+        "full": [
+          5.272,
+          7.181
+        ],
+        "hangars": [
+          9.821,
+          15.501
+        ],
+        "trees": [
+          5.087,
+          6.697
+        ],
+        "runway": [
+          5.524,
+          6.939
+        ]
+      },
+      "regions": {
+        "full": [
+          0,
+          0,
+          1280,
+          720
+        ],
+        "hangars": [
+          260,
+          275,
+          985,
+          395
+        ],
+        "trees": [
+          884,
+          134,
+          1275,
+          318
+        ],
+        "runway": [
+          270,
+          411,
+          992,
+          705
+        ]
+      },
+      "adapter": "lovelace"
+    },
+    {
+      "temporal": true,
+      "still": {
+        "full": [
+          1.207,
+          2.078
+        ],
+        "hangars": [
+          1.774,
+          3.029
+        ],
+        "trees": [
+          2.143,
+          3.701
+        ],
+        "runway": [
+          0.553,
+          0.935
+        ]
+      },
+      "roll": {
+        "full": [
+          2.286,
+          2.574
+        ],
+        "hangars": [
+          2.939,
+          4.044
+        ],
+        "trees": [
+          2.655,
+          3.765
+        ],
+        "runway": [
+          2.588,
+          1.98
+        ]
+      },
+      "regions": {
+        "full": [
+          0,
+          0,
+          1280,
+          720
+        ],
+        "hangars": [
+          260,
+          275,
+          985,
+          395
+        ],
+        "trees": [
+          884,
+          134,
+          1275,
+          318
+        ],
+        "runway": [
+          270,
+          411,
+          992,
+          705
+        ]
+      },
+      "markers": [
+        {
+          "pitch": 0,
+          "bank": 0,
+          "tilt": 0,
+          "fish": 0,
+          "mode": "ground",
+          "hits": 103,
+          "errorPx": 0.126
+        },
+        {
+          "pitch": 0.3,
+          "bank": 0.6,
+          "tilt": 38,
+          "fish": 100,
+          "mode": "ground",
+          "hits": 224,
+          "errorPx": 0.269
+        },
+        {
+          "pitch": -0.8,
+          "bank": -1.9,
+          "tilt": -8,
+          "fish": 60,
+          "mode": "air",
+          "hits": 240,
+          "errorPx": 0.302
+        },
+        {
+          "pitch": 0.2,
+          "bank": 3.141592653589793,
+          "tilt": 30,
+          "fish": 42,
+          "mode": "air",
+          "hits": 206,
+          "errorPx": 0.049
+        }
+      ],
+      "adapter": "lovelace"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # 飞行实拍 · In-engine flights
 
-下图取自浏览器里运行的游戏，包含飞行仪表。每段只设置初始机位、飞机状态和操纵输入，后续轨迹由 120 Hz 的飞行模型计算。练习机和 ZMO 从冷启动开始，其余片段从各自的空中起点开始。游戏实时帧率另见[性能测量](performance.md)。
+下图取自浏览器里运行的游戏，包含飞行仪表。全部 16 张画面在原生极高画质、1920 × 1080 英文界面下采集。每段只设置初始机位、飞机状态和操纵输入，后续轨迹由 120 Hz 的飞行模型计算。练习机和 ZMO 从冷启动开始，其余片段从各自的空中起点开始。游戏实时帧率另见[性能测量](performance.md)。
 
 These are browser captures with the flight instruments on. The [input scripts](../tools/sorties.mjs) set initial conditions and pilot commands. The integrator produces the motion, RPM, control surfaces, scores and impacts. The original twelve shots span 60 seconds. The full schedule, including the four additional aircraft, is sampled on a fixed clock that can run slower than real time. [Wall-clock measurements](performance.md) are recorded separately.
 
@@ -32,6 +32,7 @@ Start the development server as described in the [English README](../README.md).
 
 ```sh
 npx playwright install chromium
+LOCALE=en-US node tools/capture-flight.mjs --stills
 node tools/capture-flight.mjs --stills hangar canopy ridge
 node tools/capture-flight.mjs --stills gimbal lab inverted tilt
 node tools/capture-flight.mjs
@@ -39,7 +40,7 @@ node tools/capture-flight.mjs --resume
 LOCALE=en-US FPS=30 WIDTH=1280 HEIGHT=720 OUTPUT=build/flight-en node tools/capture-flight.mjs
 ```
 
-The default profile is 1920 × 1080, Ultra, 60 samples/s, Simplified Chinese and stereo at 48 kHz. `--stills` advances physics to the requested view without rendering every earlier frame. The gallery uses WebP exports at the capture size. The four new shots were sampled with `--stills`. For a fresh capture after source changes, omit `--resume` or use an empty `OUTPUT` directory.
+The default profile is 1920 × 1080, Ultra, 60 samples/s, Simplified Chinese and stereo at 48 kHz. `--stills` advances physics to the requested view without rendering every earlier frame. The gallery uses WebP exports at the capture size. All 16 images here were captured using `LOCALE=en-US` and `--stills` with two eight-sample temporal cycles leading into the capture. The monitor uses the default optical settings and native resolution. For a fresh capture after source changes, omit `--resume` or use an empty `OUTPUT` directory.
 
 [Capture code](../tools/capture-flight.mjs) records only the game viewport. The same [Web Audio graph](../src/view/sound.ts) renders from each frame's telemetry and events into an OfflineAudioContext. The reel joins the original PCM before a single AAC encode. No microphone, desktop audio, backing music or external sound files are used. Shot timing is reproducible. Noise, GPU rasterization and codecs can vary.
 

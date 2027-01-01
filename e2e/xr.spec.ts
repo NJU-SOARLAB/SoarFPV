@@ -1,9 +1,15 @@
 import { test, expect, type Page } from '@playwright/test'
+import { readPerformance } from './report'
 import { readFile, writeFile } from 'node:fs/promises'
 
 // Use IWER as a development-only sensor and compositor. Tests run the
 // production build against real WebGPU; no XR emulator is shipped.
-async function setup(page: Page, bridge: boolean, lang: 'en' | 'zh' = 'en') {
+async function setup(
+  page: Page,
+  bridge: boolean,
+  lang: 'en' | 'zh' = 'en',
+  place: 'hangar' | 'field' | 'canyon' = 'hangar',
+) {
   const bad: string[] = []
   page.on('pageerror', (e) => bad.push(e.message))
   page.on('console', (m) => {
@@ -27,7 +33,7 @@ async function setup(page: Page, bridge: boolean, lang: 'en' | 'zh' = 'en') {
  if (${bridge}) Object.defineProperty(window,'XRGPUBinding',{configurable:true,value:undefined})
  const request=navigator.xr.requestSession.bind(navigator.xr)
  navigator.xr.requestSession=async(...args)=>{return window.activeSession=await request(...args)}
- localStorage.setItem("soar.fpv.prefs",JSON.stringify({mode:'free',place:'hangar',frame:'whoop3',camera:'fpv',quality:'medium',muted:true,wind:0,air:false,assist:true,fps:true}))
+ localStorage.setItem("soar.fpv.prefs",JSON.stringify({mode:'free',place:'${place}',frame:'${place === 'hangar' ? 'whoop3' : 'spark5'}',camera:'fpv',quality:'${place === 'hangar' ? 'medium' : 'high'}',muted:true,wind:0,air:false,assist:true,fps:true}))
  localStorage.setItem("soar.fpv.language",'${lang}')
  window.stereoFrames=0
  window.warpFrames=0
@@ -69,7 +75,7 @@ async function checkStereo(page: Page, name: string, forceLate = false) {
     })
     await page.waitForFunction((n) => (window as any).warpFrames > n, warps, { timeout: 15000 })
   }
-  const image = await page.screenshot()
+  const image = await layer.screenshot()
   const stats = await page.evaluate(
     async (url) => {
       const canvas = document.createElement('canvas'),
@@ -82,24 +88,34 @@ async function checkStereo(page: Page, name: string, forceLate = false) {
       g.drawImage(image, 0, 0)
       const { width: w, height: h } = canvas
       const bytes = g.getImageData(0, 0, w, h).data
-      let sum = 0,
-        squared = 0,
+      const half = Math.floor(w / 2)
+      let sumLeft = 0,
+        sumRight = 0,
+        leftSquared = 0,
+        rightSquared = 0,
         n = 0,
         diff = 0
       for (let y = 20; y < h - 20; y += 3)
-        for (let x = 16; x < w / 2 - 16; x += 3) {
+        for (let x = 16; x < half - 16; x += 3) {
           const a = bytes[(y * w + x) * 4 + 1],
-            b = bytes[(y * w + x + w / 2) * 4 + 1]
-          sum += a + b
-          squared += a * a + b * b
+            b = bytes[(y * w + x + w - half) * 4 + 1]
+          sumLeft += a
+          sumRight += b
+          leftSquared += a * a
+          rightSquared += b * b
           diff += Math.abs(a - b)
           n++
         }
-      return { contrast: Math.sqrt(squared / (n * 2) - (sum / (n * 2)) ** 2), disparity: diff / n }
+      return {
+        left: Math.sqrt(leftSquared / n - (sumLeft / n) ** 2),
+        right: Math.sqrt(rightSquared / n - (sumRight / n) ** 2),
+        disparity: diff / n,
+      }
     },
     'data:image/png;base64,' + image.toString('base64'),
   )
-  expect(stats.contrast).toBeGreaterThan(16)
+  expect(stats.left).toBeGreaterThan(16)
+  expect(stats.right).toBeGreaterThan(16)
   expect(stats.disparity).toBeGreaterThan(0.2)
   expect(stats.disparity).toBeLessThan(42)
   if (process.env.RADIO_PROOFS) await writeFile(process.env.RADIO_PROOFS + '/' + name + '.png', image)
@@ -201,7 +217,28 @@ test('WebXR compositor bridge flies on the XR sticks, cycles modes and pauses on
   await expect(page.locator('#view')).toHaveAttribute('data-xr-menu', 'true')
   await page.keyboard.press('p')
   await expect(page.locator('#view')).toHaveAttribute('data-xr-menu', 'true')
-  await connect(true)
+  // A reconnect while airborne must not release the pause with one stick
+  // still deflected. A trigger already held on arrival must not select Exit.
+  await page.evaluate(() => {
+    const d = (window as any).device
+    d.quaternion.set(Math.sin(-0.066 / 2), 0, 0, Math.cos(-0.066 / 2))
+    d.controllers.right.updateAxes('thumbstick', 0.8, 0)
+  })
+  await frames(page)
+  await page.evaluate(() => {
+    const left = (window as any).device.controllers.left
+    left.connected = true
+    left.updateButtonValue('trigger', 1)
+  })
+  await frames(page)
+  await page.keyboard.press('p')
+  await expect(page.locator('#view')).toHaveAttribute('data-xr-menu', 'true')
+  await page.evaluate(() => {
+    const d = (window as any).device
+    d.quaternion.set(0, 0, 0, 1)
+    d.controllers.left.updateButtonValue('trigger', 0)
+    d.controllers.right.updateAxes('thumbstick', 0, 0)
+  })
   await frames(page)
   await page.keyboard.press('p')
   await expect(page.locator('#view')).toHaveAttribute('data-xr-menu', 'false')
@@ -273,6 +310,50 @@ test('radio latch keeps authority on the XR animation clock and disarms across a
   expect(bad).toEqual([])
 })
 
+// The rock draws use GPU-written indirect counts. A viewport change
+// cannot be encoded inside a GPURenderBundleEncoder. Exercise switching
+// twice so stale bundles on return to the desktop cannot go unnoticed.
+for (const [site, bridge] of [
+  ['field', false],
+  ['canyon', true],
+] as const) {
+  test('outdoor stereo keeps terrain and indirect rock draws across VR sessions on ' + site, async ({ page }) => {
+    const bad = await setup(page, bridge, bridge ? 'zh' : 'en', site)
+    await enter(page, bridge, false)
+    await checkStereo(page, 'xr-' + site)
+    for (let i = 0; i < 2; i++) {
+      await frames(page, 4)
+      await page.evaluate(() => (window as any).activeSession.end())
+      await expect(page.locator('dialog[data-kind=pause]')).toBeVisible()
+      if (!i) {
+        const report = await readPerformance(page)
+        expect(report.scene).toBe(site)
+        expect(report.aircraft).toBe('spark5')
+        expect(report.desktop).toBeNull()
+        expect(report.xr?.stereoRenders).toBeGreaterThan(4)
+        expect(report.xr?.window?.count).toBeGreaterThan(2)
+        expect(report.xr?.layer).toBe(bridge ? 'XRWebGLLayer' : 'XRGPUBinding')
+        expect(report.xr?.perEye.width).toBeGreaterThan(0)
+      }
+      await page.click('dialog [data-do=resume]')
+      await page.keyboard.press('c')
+      await expect(page.locator('#cam')).not.toHaveText('')
+      await page.waitForFunction(() => {
+        const node = document.querySelector('#view')
+        return node && !node.hasAttribute('data-xr')
+      })
+      await page.waitForTimeout(400)
+      if (!i) {
+        await page.keyboard.press('p')
+        await page.click('dialog [data-do=vr]')
+        await page.click('[data-do=immerse]')
+        await frames(page, 4)
+      }
+    }
+    expect(bad).toEqual([])
+  })
+}
+
 test('a rejected headset request returns to the preserved aircraft on the monitor', async ({ page }) => {
   const bad = await setup(page, false)
   await page.click('.vr-entry')
@@ -288,5 +369,65 @@ test('a rejected headset request returns to the preserved aircraft on the monito
   await page.click('dialog [data-do=resume]')
   await page.keyboard.press('e')
   await expect(page.locator('[data-armed]')).toHaveAttribute('data-armed', 'true')
+  expect(bad).toEqual([])
+})
+
+test('XR waits for a complete pair before simulating and reacquires both eyes after tracking or output loss', async ({
+  page,
+}) => {
+  const bad = await setup(page, true)
+  await enter(page, true, false)
+  // Only inject faults in the application's session callback. The emulator
+  // must continue to receive its normal display ticks and compositor poses.
+  await page.evaluate(() => {
+    const w = window as any,
+      session = w.activeSession as XRSession
+    const request = session.requestAnimationFrame.bind(session)
+    const layer = session.renderState.baseLayer!
+    const viewport = layer.getViewport.bind(layer)
+    layer.getViewport = (view) => (w.eyeFault === 'viewport' && view.eye === 'right' ? undefined : viewport(view))
+    session.requestAnimationFrame = (draw) =>
+      request((now, frame) => {
+        if (!w.eyeFault) return draw(now, frame)
+        const previous = w.stereoFrames + w.warpFrames
+        const altered = {
+          getViewerPose(space: XRReferenceSpace) {
+            const pose = frame.getViewerPose(space)
+            if (!pose || w.eyeFault === 'viewport') return pose
+            const left = pose.views.find((v) => v.eye === 'left')!
+            const right = pose.views.find((v) => v.eye === 'right')!
+            const other =
+              w.eyeFault === 'duplicate'
+                ? left
+                : {
+                    eye: 'right',
+                    transform: left.transform,
+                    projectionMatrix: right.projectionMatrix,
+                  }
+            return { transform: pose.transform, views: [left, other] }
+          },
+        }
+        draw(now, altered as XRFrame)
+        if (previous !== w.stereoFrames + w.warpFrames) w.invalidSubmit = true
+      })
+  })
+  for (const fault of ['duplicate', 'coincident', 'viewport']) {
+    await page.evaluate((kind) => {
+      ;(window as any).eyeFault = kind
+    }, fault)
+    await expect(page.locator('#view')).toHaveAttribute('data-xr-menu', 'true')
+    await page.evaluate(() => {
+      ;(window as any).eyeFault = ''
+    })
+    await frames(page)
+    await expect(page.locator('#view')).toHaveAttribute('data-xr-menu', 'true')
+    await page.keyboard.press('p')
+    await expect(page.locator('#view')).toHaveAttribute('data-xr-menu', 'false')
+    await frames(page)
+  }
+  expect(await page.evaluate(() => !!(window as any).invalidSubmit)).toBe(false)
+  await checkStereo(page, 'xr-recovered')
+  await page.evaluate(() => (window as any).activeSession.end())
+  await expect(page.locator('dialog[data-kind=pause]')).toBeVisible()
   expect(bad).toEqual([])
 })
