@@ -1,5 +1,7 @@
 # SoarFPV
 
+**[在 SOARLAB 官网开始飞行](https://www.soar-lab.org/SoarFPV/)**　·　免安装，使用支持 WebGPU 的浏览器
+
 [English](README.en.md) · 简体中文　|　[GPL-3.0-only](LICENSE)　|　[机体与气动](docs/flight-model.md)　|　[联机协议](docs/multiplayer.md)　|　[素材来源](docs/assets.md)
 
 ![SoarFPV 概念封面](public/art/cover.webp)
@@ -88,9 +90,17 @@ npm run dev
 - **自由飞行**可以冷启动或从空中开始，可调风速、风向、视场角、相机仰角和杆量。
 - **飞行练习**按机型引导悬停、侧移、返场，或起飞、转弯、进近与着陆。
 - **穿门计时**按方向穿越黄绿色当前门，青色标记下一门。成绩、星级和最佳航迹保存在本机。**定向打靶**需要在时限内击中十个浮标。
-- **联机对战**支持 2–8 人。房主选好地图、机型和赛制，再把六位房间码交给同伴。所有人加载完成后由房主开始。竞速三圈，空战先得十分获胜。服务器负责运动、遮挡、命中、重生和计分。对局中打开菜单不会暂停其他玩家。
+- **联机对战**支持 2–8 人。房主选好地图、机型和赛制，再把六位房间码交给同伴。所有人加载完成后由房主开始。竞速三圈，空战先得十分获胜。对局主机统一计算运动、遮挡、命中、重生和计分。对局中打开菜单不会暂停其他玩家。
+
+## 官网与联机
+
+[官网版](https://www.soar-lab.org/SoarFPV/)支持单人模式和 2–8 人 WebRTC 联机。约好在同一版游戏中输入六位房间码。官网由房主浏览器运行对局，房主需要保持页面在前台，退出将结束房间。创建或加入房间才会使用 PeerJS Cloud 和 STUN/TURN 服务。网络受限时可能无法连接，直连时其他飞手可能看到你的 IP 地址。只与信任的朋友分享房间码。
 
 ## 构建和部署
+
+**静态网站**　运行 `npm ci` 和 `npm run build:pages`，将 `dist/pages/` 部署到 HTTPS 站点。主分支通过 [GitHub Actions](.github/workflows/pages.yml) 发布。只上传公开客户端、对局线程、素材和许可资料。
+
+**自建服务器**　使用下列命令构建。WebSocket 房间由 Node 服务运行，房主退出时可以交接。两种部署的房间互相独立。
 
 ```sh
 npm run build
@@ -106,7 +116,7 @@ docker build -t soarfpv:local .
 docker run --rm --read-only --cap-drop ALL -p 127.0.0.1:8787:8787 soarfpv:local
 ```
 
-默认监听 `127.0.0.1:8787`，可通过 `HOST` 和 `PORT` 调整。远程玩家使用同一 HTTPS 域名访问 `/soarfpv/`，反向代理须保留路径、Host 和 Origin，将 `/soarfpv/ws` 升级为同源 WebSocket，并传递正确的外层协议。健康检查为 `/soarfpv/healthz`。单机部署的房间保存在服务进程内，重启会结束对局。静态托管不能提供联机服务。内网门户可在入口另加登录验证。参见[部署和协议细节](docs/multiplayer.md)。
+默认监听 `127.0.0.1:8787`，可通过 `HOST` 和 `PORT` 调整。远程玩家使用同一 HTTPS 域名访问 `/soarfpv/`，反向代理须保留路径、Host 和 Origin，将 `/soarfpv/ws` 升级为同源 WebSocket，并传递正确的外层协议。健康检查为 `/soarfpv/healthz`。服务端房间保存在进程内，重启会结束对局。静态网站请使用上面的官网构建。内网门户可在入口另加登录验证。参见[部署和协议细节](docs/multiplayer.md)。
 
 ## 美术与模型
 
@@ -119,6 +129,7 @@ npm run typecheck
 npm test
 npx playwright install chromium
 npm run e2e
+npm run e2e:pages
 ```
 
 端到端测试会自动构建并临时启动生产服务。音频检查、资源预览和帧时测试在另一个终端对已运行的开发服务执行。

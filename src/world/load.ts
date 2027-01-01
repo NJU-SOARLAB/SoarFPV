@@ -13,8 +13,7 @@ export function horizon(place: Locale) {
 export async function loadTerrain(place: Locale) {
   if (!hasGround(place)) return
   const tasks: Promise<void>[] = []
-  if (place.dem && !hasDEM(place.id))
-    tasks.push(download('dem', place.id).then((data) => registerDEM(place.id, data)))
+  if (place.dem) tasks.push(loadElevation(place))
   if (!sunlight.has(place.id))
     tasks.push(
       download('light', place.id).then((data) => {
@@ -28,8 +27,12 @@ export async function loadTerrain(place: Locale) {
     throw new AssetError(cause)
   }
 }
-async function download(folder: string, id: string) {
-  const response = await fetch('./' + folder + '/' + id + '.gz')
+// The room worker needs the same collision heights, without loading lighting or textures.
+export async function loadElevation(place: Locale, root = './') {
+  if (place.dem && !hasDEM(place.id)) registerDEM(place.id, await download('dem', place.id, root))
+}
+async function download(folder: string, id: string, root = './') {
+  const response = await fetch(root + folder + '/' + id + '.gz')
   if (!response.ok || !response.body) throw new Error('地形下载失败，请重试')
   // Some static servers assign Content-Encoding to .gz. The browser already
   // decoded those responses. Inspect the gzip header, not the URL.

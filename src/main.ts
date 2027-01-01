@@ -351,10 +351,12 @@ async function start(action: 'go' | 'create' | 'join') {
       loc = p
     if (multi) {
       progress(tr('正在连接房间'))
+      const dial = import.meta.env.MODE === 'pages' ? (await import('./net/direct')).openDirect : undefined
+      if (id !== epoch) return
       const room =
         action === 'create'
-          ? await net.create({ alias: prefs.alias.trim(), map: p.id, airframe: f.id, mode })
-          : await net.join(code.trim(), prefs.alias.trim())
+          ? await net.create({ alias: prefs.alias.trim(), map: p.id, airframe: f.id, mode }, dial)
+          : await net.join(code.trim(), prefs.alias.trim(), dial)
       if (id !== epoch) return
       frame = frameById(room.airframe)!
       loc = placeById(room.map)!

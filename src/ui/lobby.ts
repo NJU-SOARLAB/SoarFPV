@@ -78,6 +78,7 @@ export function home(f: Frame, p: Locale) {
     <footer class="bottombar">
       <button data-do="help">${icon('keyboard', 16)} ${tr('操作指南')} <kbd>H</kbd></button>
       <button data-do="controls">${icon('sliders', 15)} ${tr('手柄标定')}</button>
+      ${import.meta.env.MODE === 'pages' ? `<a class="lab-link" href="${isEnglish() ? '/open-source/' : '/zh/open-source/'}">SOARLAB ${icon('open', 14)}</a>` : ''}
       <a href="https://github.com/NJU-SOARLAB/SoarFPV" target="_blank" rel="noopener noreferrer">GPLv3　·　GitHub ${icon('open', 14)}</a>
     </footer></div>`
 }
@@ -198,7 +199,7 @@ export function online(mode: Mode, f: Frame, p: Locale, code: string) {
      <div class="join-rule"></div><h3>${icon('users')} ${tr('已有房间码')}</h3>
      <label>${tr('房间码')}<input maxlength="6" autocomplete="off" id="code" value="${esc(code)}" placeholder="${tr('6 位房间码')}" autocapitalize="characters"></label>
      <button data-do="join" class="secondary">${tr('加入房间')} ${icon('arrow')}</button>
-     <small>${tr('同一房间使用相同机型和场地，飞手昵称仅在对局中展示。')}</small>
+     <small>${import.meta.env.MODE === 'pages' ? tr('官网房间由房主浏览器运行，房主退出即结束。创建或加入时使用 PeerJS Cloud 和 STUN/TURN，直连时飞手可能看到彼此的 IP 地址。') : tr('同一房间使用相同机型和场地，飞手昵称仅在对局中展示。')}</small>
     </section>
    </div>
   </section>`
@@ -224,6 +225,7 @@ export function waiting(room: RoomState, id: string, ready: boolean) {
   <div class="room-top"><div><span class="eyebrow">${result ? tr('本局结束') : tr('房间码')}</span><h2>${result ? (winner ? esc(winner.alias) + tr(' 获胜') : tr('平局')) : room.code}</h2></div>
     ${result ? '' : button('copy', 'copy', tr('复制房间码'))}</div>
   <p>${tr(modes[room.mode].title)}　·　${tr(p.name)}　·　${f.name}</p>
+  ${import.meta.env.MODE === 'pages' && host ? `<p>${tr('你是房主。请保持此页面打开并留在前台。')}</p>` : ''}
   <div class="roster">${standings(room, id)}</div>
   <p>${room.players.length} / ${MAX_PLAYERS} ${tr('人')}　${room.players.length < 2 ? tr('等待另一位飞手加入') : !ready ? tr('等待其他飞手加载场景') : host ? tr('可以开始比赛') : tr('等待房主开始')}</p>
   <div class="dialog-actions"><button class="secondary" data-do="leave">${tr('退出房间')}</button>

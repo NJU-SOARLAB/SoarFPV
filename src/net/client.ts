@@ -5,6 +5,19 @@ import type { ArenaEvent, ClientPacket, CreateRoom, RoomState, ServerPacket } fr
 
 export type { ArenaEvent, Mode, Phase, PlayerState, RoomState } from './protocol'
 
+export type ConnectionRequest = Extract<ClientPacket, { type: 'create' | 'join' }>
+export type Link = {
+  readonly readyState: number
+  readonly bufferedAmount: number
+  send(text: string): void
+  close(): void
+}
+export type Dial = (
+  request: ConnectionRequest,
+  receive: (data: string) => void,
+  fail: (message: string) => void,
+) => Link
+
 function openSocket() {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
   return new WebSocket(`${scheme}://${location.host}${ARENA_PATH}`)
@@ -40,7 +53,7 @@ export class ArenaClient {
   onError?: (message: string) => void
   onClose?: () => void
 
-  private socket?: WebSocket
+  private socket?: Link
   private pending?: { resolve: (room: RoomState) => void; reject: (error: Error) => void }
   private timeout?: ReturnType<typeof setTimeout>
   private previous: RoomState | null = null
@@ -57,13 +70,16 @@ export class ArenaClient {
     return this.state?.players.find((p) => p.id === this.id)
   }
 
-  create(options: CreateRoom) {
+  create(options: CreateRoom, dial?: Dial) {
     const { alias, map, airframe, mode } = options
-    return this.connect({ type: 'create', alias, map, airframe, mode, loading: this.loadBeforeMatch || undefined })
+    return this.connect(
+      { type: 'create', alias, map, airframe, mode, loading: this.loadBeforeMatch || undefined },
+      dial,
+    )
   }
 
-  join(code: string, alias: string) {
-    return this.connect({ type: 'join', code, alias, loading: this.loadBeforeMatch || undefined })
+  join(code: string, alias: string, dial?: Dial) {
+    return this.connect({ type: 'join', code, alias, loading: this.loadBeforeMatch || undefined }, dial)
   }
 
   ready() {
@@ -120,34 +136,19 @@ export class ArenaClient {
     return age >= 0.025 ? predicted : blend(project(old.pose, span + age), predicted, age / 0.025)
   }
 
-  private connect(request: ClientPacket) {
+  private connect(request: ConnectionRequest, dial?: Dial) {
     this.leave()
     return new Promise<RoomState>((resolve, reject) => {
       this.pending = { resolve, reject }
-      let socket: WebSocket
-      try {
-        socket = this.open()
-      } catch {
-        this.disconnect('无法建立联机连接')
-        return
+      let socket: Link
+      const fail = (message: string) => {
+        if (socket === this.socket) this.disconnect(message)
       }
-      this.socket = socket
-      this.timeout = setTimeout(() => this.disconnect('连接超时'), 8000)
-      socket.onopen = () => {
-        if (socket === this.socket) this.send(request)
-      }
-      socket.onclose = (event) => {
-        if (socket !== this.socket) return
-        this.disconnect(event.reason === 'Idle timeout' ? '房间空闲超时' : '与联机服务器的连接已断开')
-      }
-      socket.onerror = () => {
-        if (socket === this.socket) this.disconnect('无法连接联机服务器')
-      }
-      socket.onmessage = (event) => {
+      const receive = (data: string) => {
         if (socket !== this.socket) return
         let packet: ServerPacket
         try {
-          packet = JSON.parse(event.data)
+          packet = JSON.parse(data)
         } catch {
           this.disconnect('联机数据格式错误')
           return
@@ -172,6 +173,26 @@ export class ArenaClient {
           this.onState?.(packet.state)
           for (const effect of packet.events) this.onEvent?.(effect)
         } else this.disconnect('联机协议不匹配')
+      }
+      try {
+        if (dial) socket = dial(request, receive, fail)
+        else {
+          const ws = this.open()
+          socket = ws
+          ws.onopen = () => {
+            if (ws === this.socket) this.send(request)
+          }
+          ws.onclose = (event) => fail(event.reason === 'Idle timeout' ? '房间空闲超时' : '与联机服务器的连接已断开')
+          ws.onerror = () => fail('无法连接联机服务器')
+          ws.onmessage = (event) => receive(event.data)
+        }
+        this.socket = socket
+        this.timeout = setTimeout(
+          () => fail(dial ? '无法建立直连，请检查网络并重试' : '连接超时'),
+          dial ? 30000 : 8000,
+        )
+      } catch {
+        this.disconnect('无法建立联机连接')
       }
     })
   }

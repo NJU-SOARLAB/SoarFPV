@@ -1,10 +1,12 @@
 # SoarFPV
 
+**[Fly SoarFPV on the SOARLAB website](https://www.soar-lab.org/SoarFPV/)** · Requires WebGPU · No installation
+
 English · [简体中文](README.md)　|　[GPL-3.0-only](LICENSE)　|　[Flight model](docs/flight-model.md)　|　[Performance](docs/performance.md)　|　[Asset credits](docs/assets.md)
 
 ![Concept illustration for SoarFPV](public/art/cover.webp)
 
-Fly a three-inch quad between warehouse racks, practice a landing circuit in a high-wing trainer, or start a race with friends. SoarFPV is an open browser simulator by SOAR Lab with nine aircraft, eight sites, four solo activities and two online game modes. The same installation serves the client and the multiplayer arena.
+Fly a three-inch quad between warehouse racks, practice a landing circuit in a high-wing trainer, or start a race with friends. SoarFPV is an open browser simulator by SOAR Lab with nine aircraft, eight sites, four solo activities and two online game modes. The public site supports solo flight and WebRTC rooms. The self-hosted build includes a WebSocket server.
 
 ## In flight
 
@@ -88,13 +90,21 @@ Pair Bluetooth devices with the operating system or connect a USB controller. A 
 - **Free flight** supports a cold start or an airborne start, wind, rates, camera angle and field of view.
 - **Training** uses different tasks for rotorcraft and fixed wings. Practice hovering, translation and landing, or fly a circuit back to the runway.
 - **Time trials** track directional gate crossings. Lime marks the current gate and cyan the next. Personal times, stars and best-run ghosts stay in local storage. **Target runs** require ten hits before timeout.
-- **Online** rooms host 2–8 pilots. Choose a site, airframe and ruleset, then share the six-character room code. The host can start when every player has loaded. Race for three laps or score ten aerial eliminations. The server owns flight integration, line of sight, hits, respawns and scoring. Opening the menu keeps the match running.
+- **Online** rooms host 2–8 pilots. Choose a site, airframe and ruleset, then share the six-character room code. The host can start when every player has loaded. Race for three laps or score ten aerial eliminations. One host computes flight dynamics, line of sight, hits, respawns and scores for all pilots. Opening the menu keeps the match running.
 
 ## Models and artwork
 
 See the [20 Meshy samples](docs/meshy-gallery.md) and [five studio comparisons](docs/mesh-comparison.md) for asset selection and geometry checks. You can [export all nine airframes to Blender](docs/assets.md#blender) with separate surface, wheel and rotor pivots.
 
+## Public website
+
+[Fly in your browser](https://www.soar-lab.org/SoarFPV/). For multiplayer, share a six-character code with trusted friends on the same site. The host's browser runs the match. Keep that tab in the foreground. Closing it ends the game. Creating or joining a room contacts PeerJS Cloud and its ICE services (STUN/TURN). Direct connections may reveal IP addresses to other pilots. Restrictive networks can prevent a connection.
+
 ## Production
+
+**Static website**. Run `npm ci` and `npm run build:pages` and publish `dist/pages/` over HTTPS. The [Pages workflow](.github/workflows/pages.yml) deploys from main. Its WebRTC rooms are independent of rooms on a self-hosted server.
+
+**Self-hosted server**. Use the commands below for same-origin WebSocket multiplayer, including transfer of host privileges when a pilot leaves.
 
 ```sh
 npm run build
@@ -110,7 +120,7 @@ docker build -t soarfpv:local .
 docker run --rm --read-only --cap-drop ALL -p 127.0.0.1:8787:8787 soarfpv:local
 ```
 
-The Node server defaults to `127.0.0.1:8787`. Set `HOST` and `PORT` to override it. For remote play, serve `/soarfpv/` over HTTPS and proxy same-origin WebSocket upgrades on `/soarfpv/ws`. Preserve the original Host, Origin and path, and set X-Forwarded-Proto to the outer protocol. The health endpoint is `/soarfpv/healthz`. A static file host alone cannot run matches. Rooms live in one server process and close on restart. Operators can add session checks at their reverse proxy. See [the protocol and proxy example](docs/multiplayer.md).
+The Node server defaults to `127.0.0.1:8787`. Set `HOST` and `PORT` to override it. For remote play, serve `/soarfpv/` over HTTPS and proxy same-origin WebSocket upgrades on `/soarfpv/ws`. Preserve the original Host, Origin and path, and set X-Forwarded-Proto to the outer protocol. The health endpoint is `/soarfpv/healthz`. Rooms live in one server process and close on restart. Operators can add session checks at their reverse proxy. See [the protocol and proxy example](docs/multiplayer.md).
 
 ## Verification
 
@@ -119,6 +129,7 @@ npm run typecheck
 npm test
 npx playwright install chromium
 npm run e2e
+npm run e2e:pages
 ```
 
 Enable **Show frame rate** during flight to see recent timing. On wide screens the graph and P95 readout cover up to 120 frame intervals.

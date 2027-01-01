@@ -454,4 +454,13 @@ export const english: Readonly<Record<string, string>> = {
     'No WebGPU adapter available. Check your graphics driver and browser settings.',
   '显卡连接已断开，请返回大厅重试。': 'The GPU connection was lost. Return to the lobby and try again.',
   此设备暂不支持飞行: 'Flight unavailable on this device',
+  '官网房间由房主浏览器运行，房主退出即结束。创建或加入时使用 PeerJS Cloud 和 STUN/TURN，直连时飞手可能看到彼此的 IP 地址。':
+    'The host runs the room. It closes when they leave. Creating or joining uses PeerJS Cloud and STUN/TURN. Direct connections may expose your IP address to other pilots.',
+  '你是房主。请保持此页面打开并留在前台。': 'You are hosting. Keep this tab open and in the foreground.',
+  '无法建立直连，请检查网络并重试': 'Could not establish a peer connection. Check your network and try again.',
+  '房间信令服务暂不可用，请稍后再试': 'Room signaling is unavailable. Try again later.',
+  '当前浏览器不支持 WebRTC 联机': 'This browser does not support WebRTC multiplayer.',
+  房主已离开或连接中断: 'The host left or the connection was lost.',
+  '场地载入失败，请重试': 'Could not load the flight site. Try again.',
+  '房间码冲突，请重新建房': 'Room code taken. Please create a new room.',
 }

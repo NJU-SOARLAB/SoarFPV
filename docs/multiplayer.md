@@ -1,6 +1,20 @@
 # SoarFPV 联机对局
 
-## 接入浏览器
+## 官网房间 · Public website
+
+[官网](https://www.soar-lab.org/SoarFPV/)在静态文件托管上运行。`npm run build:pages` 使用相对路径，只有选择创建或加入时才加载 [WebRTC 连接模块](../src/net/direct.ts)。[PeerJS Cloud](https://peerjs.com/docs/) 负责信令，浏览器会联系 PeerJS 默认配置中的 Google STUN 和 PeerJS TURN 服务器。直连时双方能接触到对方的网络地址，无法直连时数据可能经中继。房间不需要网站账号、摄像头或麦克风权限。不要在昵称中放敏感资料。
+
+房主通过 [Web Worker](../src/net/room-worker.ts) 运行与 Node 服务相同的 [ArenaRoom](../server/arena-game.ts)。访客通过有序、可靠的 [RTCDataChannel](https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API/Using_data_channels) 发送操纵输入。房主分配玩家编号，验证输入并广播快照。玩家只能加入自己所用版本的房间。房主可以控制本地运行环境，适合朋友间的练习，正式比赛建议用独立服务器。保持房主页在前台，关闭该页面会结束对局。官网房间不向其他玩家移交物理计算。
+
+The static build loads networking only when you create or join. Its PeerJS Cloud signaling ID contains a random code. Player aliases and gameplay packets travel through WebRTC data channels. ICE uses Google's STUN and PeerJS TURN services. Peers may learn network addresses and a relay may carry traffic. Restrictive networks and service availability can affect connections. A worker on the host tab runs the simulation. Keep that tab in the foreground. Exiting closes the room. Use trusted peers or run an independent server for competition.
+
+本地执行 `npm run e2e:pages` 可使用两个独立浏览器上下文和本地信令测试单人起飞、竞速、空战及离房。使用 `LIVE_ROOMS=1 npm run e2e:pages` 会通过公开信令服务和 ICE 服务器建立真实连接。
+
+## 自建服务器 · WebSocket rooms
+
+以下内容适用于默认的 Node 构建和内网门户。
+
+### 接入浏览器
 
 `src/net/client.ts` 导出 `ArenaClient`。协议类型和容量常量在 `src/net/protocol.ts`，飞行数据沿用 `src/sim/arena.ts`。建房和加入都会自动连接本站的 `/soarfpv/ws`，成功收到首帧后返回房间状态。加入只需要房间码和昵称。进入房间后，所有人按服务器返回的 `map` 和 `airframe` 加载场景与机型。
 
@@ -84,7 +98,7 @@ const stopArena = attachArena(server, factory)
 // 关服时先 stopArena()，再 server.close()。
 ```
 
-`factory(map, airframe)` 对未知组合应返回 `undefined`。服务端只接管 `/soarfpv/ws` 的 WebSocket 升级，作为库使用时其他路径交给原有服务。仓库内的独立服务器关闭其余升级请求，开发模式也没有启用 Vite 热更新。用 `npm run dev` 本地开发，生产环境先 `npm run build`，再 `npm start`。局域网玩家应从同一台服务器打开网页，静态文件托管本身无法运行对局。
+`factory(map, airframe)` 对未知组合应返回 `undefined`。服务端只接管 `/soarfpv/ws` 的 WebSocket 升级，作为库使用时其他路径交给原有服务。仓库内的独立服务器关闭其余升级请求，开发模式也没有启用 Vite 热更新。用 `npm run dev` 本地开发，生产环境先 `npm run build`，再 `npm start`。局域网玩家应从同一台服务器打开网页，单独托管默认构建的前端无法提供 WebSocket 房间。
 
 连接使用同源 `ws` 或 `wss`，必须携带与页面协议、主机名和端口匹配的浏览器 `Origin`。如由反向代理终止 TLS，请保留原始 `Host`（含非默认端口），由代理覆盖 `X-Forwarded-Proto` 并转发升级头，后端仅允许可信代理访问。以下 Nginx 片段假定已定义名为 `soarfpv` 的上游，指向同一个 Node 进程。
 

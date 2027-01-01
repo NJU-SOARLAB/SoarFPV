@@ -522,6 +522,17 @@ kbd {
   margin-left: auto;
   font: 500 12px var(--mono);
 }
+.bottombar .lab-link + a {
+  margin-left: 0;
+}
+@media (max-width: 650px) {
+  .bottombar .lab-link {
+    display: none;
+  }
+  .bottombar .lab-link + a {
+    margin-left: auto;
+  }
+}
 .bottombar kbd {
   color: var(--muted);
   border-color: var(--line);
