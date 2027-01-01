@@ -1,3 +1,7 @@
+import { commands, isCommand, keyFor, keyText, loadKeys, type KeyAction, type Action, type Command } from './keys'
+import { SwitchBank, sourceLabel, type Switches } from './switches'
+import type { FlightMode } from './rates'
+export { commands, buttonLabel, type Action } from './keys'
 import { clamp, track } from './math'
 import { save, saved } from './mission'
 import type { Controls, Phase } from './flight'
@@ -6,68 +10,44 @@ import { cold, neutral } from './aero'
 
 export const axes = ['throttle', 'yaw', 'pitch', 'roll'] as const
 export type Axis = (typeof axes)[number]
-export const commands = ['arm', 'view', 'assist', 'reset', 'pause', 'fire', 'brake', 'flaps', 'gear'] as const
-export type Action = (typeof commands)[number] | 'power' | 'help' | 'hud' | 'start' | 'fullscreen' | 'mute'
 export type Channel = { axis: number; reverse: boolean; low: number; center: number; high: number }
-export type Mapping = {
+export type Mapping = Switches & {
   dead: number
   expo: number
   channels: Record<Axis, Channel>
-  buttons: Record<(typeof commands)[number], number>
   spring: boolean
 }
-export const binding: Record<string, Action> = {
-  KeyB: 'power',
-  KeyE: 'arm',
-  KeyM: 'assist',
-  KeyF: 'flaps',
-  KeyL: 'gear',
-  KeyC: 'view',
-  KeyP: 'pause',
-  Escape: 'pause',
-  KeyR: 'reset',
-  KeyH: 'help',
-  KeyU: 'hud',
-  KeyV: 'mute',
-  Enter: 'start',
-  KeyX: 'fullscreen',
-  Space: 'fire',
-  KeyG: 'brake',
-}
-const reserved = [
-  ...Object.keys(binding),
-  'ArrowUp',
-  'ArrowDown',
-  'ArrowLeft',
-  'ArrowRight',
-  'KeyW',
-  'KeyA',
-  'KeyS',
-  'KeyD',
-  'Digit0',
-  'Digit5',
-  'ShiftLeft',
-]
 export const axisLabel = { throttle: '油门 / 总距', yaw: '偏航', pitch: '俯仰', roll: '横滚' }
-export const buttonLabel = {
-  arm: '解锁',
-  view: '切换视角',
-  assist: '自稳 / 手动',
-  reset: '复位',
-  pause: '暂停',
-  fire: '发射',
-  brake: '刹车',
-  flaps: '襟翼',
-  gear: '起落架',
-}
 export function defaultMap(buttons = Infinity): Mapping {
   const channel = (axis: number, reverse = false) => ({ axis, reverse, low: -1, center: 0, high: 1 })
   const mapping: Mapping = {
     dead: 0.06,
-    expo: 0.24,
+    expo: 0,
+    aux: {},
+    operation: {},
     spring: true,
     channels: { throttle: channel(1, true), yaw: channel(0), pitch: channel(3), roll: channel(2) },
-    buttons: { arm: 0, view: 1, assist: 2, reset: 3, pause: 9, fire: 7, brake: 6, flaps: 4, gear: 5 },
+    buttons: {
+      arm: 0,
+      view: 1,
+      assist: 2,
+      reset: 3,
+      pause: 9,
+      fire: 7,
+      brake: 6,
+      flaps: 4,
+      gear: 5,
+      power: 8,
+      start: -1,
+      angle: -1,
+      horizon: -1,
+      acro: -1,
+      disarm: -1,
+      help: -1,
+      hud: -1,
+      fullscreen: -1,
+      mute: -1,
+    },
   }
   for (const key of commands) if (mapping.buttons[key] >= buttons) mapping.buttons[key] = -1
   return mapping
@@ -87,7 +67,10 @@ export function loadProfile(gp: Gamepad): Mapping {
   try {
     // Existing pilot mappings predate retracts. Don't steal an assigned button.
     if (m.buttons.gear === undefined) m.buttons.gear = Object.values(m.buttons).includes(5) ? -1 : 5
-    for (const key of commands) if (m.buttons[key] >= gp.buttons.length) m.buttons[key] = -1
+    m.aux ??= {}
+    m.operation ??= {}
+    for (const key of commands)
+      if (m.buttons[key] === undefined || m.buttons[key] >= gp.buttons.length) m.buttons[key] = -1
     if (validate(m, gp.axes.length) === '') return m
   } catch {
     /* Incomplete saved profile. */
@@ -111,8 +94,29 @@ export function validate(m: Mapping, count: number) {
     if (!(c.high - c.low > 0.5 && c.center - c.low > 0.12 && c.high - c.center > 0.12))
       return axisLabel[key] + ' 行程不足，请重新采样'
   }
+  const taken = new Set(channels.map((c) => c.axis))
   const used = new Set<number>()
   for (const key of commands) {
+    const aux = m.aux[key],
+      kind = m.operation[key] ?? 'press'
+    if (
+      kind !== 'press' &&
+      !(kind === 'latch' && (key === 'arm' || key === 'assist')) &&
+      !(key === 'assist' && kind === 'three' && aux)
+    )
+      return '请检查开关类型'
+    if (aux) {
+      if (
+        !Number.isInteger(aux.axis) ||
+        aux.axis < 0 ||
+        aux.axis >= count ||
+        typeof aux.reverse !== 'boolean' ||
+        m.buttons[key] !== -1
+      )
+        return '请选择有效的轴'
+      if (taken.has(aux.axis)) return '辅助开关不能与摇杆或其他开关共用同一轴'
+      taken.add(aux.axis)
+    }
     const code = m.buttons[key]
     if (!Number.isInteger(code) || code < -1) return '请检查按键分配'
     if (code === -1) continue
@@ -167,7 +171,24 @@ export class Inputs {
   device: Device = matchMedia('(pointer:coarse)').matches ? 'touch' : 'keyboard'
   mapping = defaultMap()
   code = ''
-  readonly keys = new Set<string>()
+  keymap = loadKeys()
+  readonly keys = new Set<KeyAction>()
+  hint(k: KeyAction) {
+    return (this.device === 'gamepad' && isCommand(k) && sourceLabel(this.mapping, k)) || keyText(this.keymap[k])
+  }
+  armThrottle() {
+    if (this.device === 'gamepad') return this.gp ? readSticks(this.gp, this.mapping).throttle : 1
+    return this.device === 'touch' ? this.touch.throttle : this.stick.throttle
+  }
+  setMode(mode: FlightMode, air: boolean, manualThrottle: number) {
+    const s = this.stick
+    if (this.device === 'keyboard' && air && s.assist !== (mode === 'angle')) {
+      this.hover = true
+      s.throttle = mode === 'angle' ? 0.5 : clamp(manualThrottle)
+    }
+    s.assist = mode === 'angle'
+    s.horizon = mode === 'horizon' || undefined
+  }
   readonly stick: Controls = cold()
   readonly touch = cold()
   firing = false
@@ -177,9 +198,11 @@ export class Inputs {
     this.shotPressed = true
   }
   enabled = false
-  private down = new Set<number>()
-  private spare = new Set<number>()
-  private initialized = false
+  private bank = new SwitchBank()
+  private send = (key: Action) => {
+    if (key === 'fire') this.trigger()
+    else this.onCommand(key)
+  }
   private hover = false
   private lastId = -1
   onCommand: (a: Action) => void = () => {}
@@ -188,30 +211,24 @@ export class Inputs {
 
   constructor() {
     window.addEventListener('keydown', (ev) => {
-      if (
-        ev.defaultPrevented ||
-        !this.enabled ||
-        ev.altKey ||
-        ev.metaKey ||
-        ev.ctrlKey ||
-        !reserved.includes(ev.code)
-      )
-        return
+      if (ev.defaultPrevented || !this.enabled || ev.altKey || ev.metaKey || ev.ctrlKey || !ev.code) return
       if ((ev.target as Element)?.matches?.('input,select,textarea,[contenteditable=true]')) return
+      const k = keyFor(this.keymap, ev.code)
+      if (!k) return
       ev.preventDefault()
-      this.keys.add(ev.code)
+      this.keys.add(k)
       // A tap can start and finish between two RAF callbacks. Apply the
       // discrete command now, including when arming before the next frame.
-      if (this.device === 'keyboard' && (ev.code === 'Digit0' || ev.code === 'Digit5')) {
-        this.hover = ev.code === 'Digit5'
+      if (this.device === 'keyboard' && (k === 'zero' || k === 'half')) {
+        this.hover = k === 'half'
         this.stick.throttle = this.hover ? 0.5 : 0
       }
-      if (!ev.repeat && binding[ev.code]) {
-        if (binding[ev.code] === 'fire') this.trigger()
-        else this.onCommand(binding[ev.code])
-      }
+      if (!ev.repeat && isCommand(k)) this.send(k)
     })
-    window.addEventListener('keyup', (ev) => this.keys.delete(ev.code))
+    window.addEventListener('keyup', (ev) => {
+      const k = keyFor(this.keymap, ev.code)
+      if (k) this.keys.delete(k)
+    })
     window.addEventListener('blur', () => this.clear())
   }
 
@@ -221,7 +238,6 @@ export class Inputs {
     this.code = deviceKey(gp)
     this.mapping = loadProfile(gp)
     this.device = 'gamepad'
-    this.initialized = false
     this.clear()
   }
   clear() {
@@ -230,14 +246,14 @@ export class Inputs {
     this.touchFire = false
     this.touch.roll = this.touch.yaw = this.touch.pitch = 0
     this.firing = false
-    this.down.clear()
-    this.initialized = false
+    this.bank.clear()
   }
   reset(frame: Frame, air: boolean, assist: boolean) {
     this.clear()
     this.hover = air
     Object.assign(this.stick, air ? neutral(frame) : cold(), {
       assist,
+      horizon: undefined,
       flaps: false,
       brake: false,
       gearUp: air && retractable(frame),
@@ -260,30 +276,16 @@ export class Inputs {
     this.gp = selected ?? null
     if (changed) this.onChange()
     if (this.device !== 'gamepad' || !this.gp) return
-    const gp = this.gp
-    const now = this.spare
-    now.clear()
-    for (const key of commands) {
-      const id = this.mapping.buttons[key]
-      if (!gp.buttons[id]?.pressed) continue
-      now.add(id)
-      if (this.enabled && this.initialized && !this.down.has(id)) {
-        if (key === 'fire') this.trigger()
-        else this.onCommand(key)
-      }
-    }
-    this.spare = this.down
-    this.down = now
-    this.initialized = true
+    this.bank.sample(this.gp, this.mapping, this.enabled, this.send)
   }
   read(dt: number, frame: Frame, phase: Phase, onGround: boolean) {
     const s = this.stick,
       gp = this.gp
     const rotor = frame.kind !== 'wing'
-    const k = (code: string) => Number(this.keys.has(code))
-    const btn = (id: number) => this.down.has(id) && this.device === 'gamepad'
-    s.brake = !!k('KeyG') || btn(this.mapping.buttons.brake)
-    this.firing = this.shotPressed || !!k('Space') || btn(this.mapping.buttons.fire) || this.touchFire
+    const k = (code: KeyAction) => Number(this.keys.has(code))
+    const btn = (id: Command) => this.device === 'gamepad' && this.bank.held(id)
+    s.brake = !!k('brake') || btn('brake')
+    this.firing = this.shotPressed || !!k('fire') || btn('fire') || this.touchFire
     this.shotPressed = false
     if (this.device === 'gamepad' && !gp) {
       // Never repeat a last-known full-throttle or full-deflection packet.
@@ -301,24 +303,24 @@ export class Inputs {
     } else if (this.device === 'touch') {
       for (const key of axes) s[key] = this.touch[key]
     } else if (this.device === 'keyboard') {
-      const gain = k('ShiftLeft') ? 1 : s.assist ? 0.72 : 0.51
-      s.yaw = track(s.yaw, gain * (k('KeyD') - k('KeyA')), dt, 0.105)
-      s.roll = track(s.roll, gain * (k('ArrowRight') - k('ArrowLeft')), dt, 0.13)
-      s.pitch = track(s.pitch, gain * (k('ArrowDown') - k('ArrowUp')), dt, 0.13)
+      const gain = k('full') ? 1 : 0.72
+      s.yaw = track(s.yaw, gain * (k('rightYaw') - k('leftYaw')), dt, 0.105)
+      s.roll = track(s.roll, gain * (k('right') - k('left')), dt, s.assist ? 0.13 : 0.075)
+      s.pitch = track(s.pitch, gain * (k('back') - k('forward')), dt, s.assist ? 0.13 : 0.075)
       if (phase === 'live' && rotor && s.assist) {
-        if (k('KeyW')) this.hover = true
-        if (onGround && k('KeyS')) this.hover = false
-        const strength = k('ShiftLeft') ? 0.46 : 0.226
-        const aim = this.hover ? 0.5 + strength * (k('KeyW') - k('KeyS')) : 0
+        if (k('more')) this.hover = true
+        if (onGround && k('less')) this.hover = false
+        const strength = k('full') ? 0.46 : 0.226
+        const aim = this.hover ? 0.5 + strength * (k('more') - k('less')) : 0
         s.throttle = track(s.throttle, aim, dt, 0.098)
       } else {
-        s.throttle = clamp(s.throttle + dt * (k('KeyW') - k('KeyS')) * (rotor ? 0.4 : 0.6))
+        s.throttle = clamp(s.throttle + dt * (k('more') - k('less')) * (rotor ? 0.4 : 0.6))
       }
-      if (k('Digit0')) {
+      if (k('zero')) {
         s.throttle = 0
         this.hover = false
       }
-      if (k('Digit5')) {
+      if (k('half')) {
         s.throttle = 0.5
         this.hover = true
       }

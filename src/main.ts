@@ -1,7 +1,9 @@
+import { keyFor, keyText } from './sim/keys'
 import { tr, language, setLanguage, preferredLanguage, languageKey, type Language } from './ui/i18n'
 import { GpuError, AssetError } from './ui/errors'
 import './ui/ui.css'
 import './ui/flight.css'
+import './ui/pilot.css'
 import { ArenaClient, type Mode, type RoomState } from './net/client'
 import { fleet, frameById, supported, type Frame } from './sim/fleet'
 import { deviceKey, Inputs, pads, type Action, type Device } from './sim/input'
@@ -174,9 +176,9 @@ function openSettings() {
       `<button class="primary wide" data-do="apply">${tr('完成')}</button>`,
   )
 }
-function openControls() {
+function openControls(tuning = false) {
   modalBox('controls', tr('控制器与标定'), '')
-  controlsPanel = new ControlsPanel($('.dialog-content', dialog), input, () => {
+  controlsPanel = new ControlsPanel($('.dialog-content', dialog), input, game?.site.frame ?? f, tuning, () => {
     preferredDevice = input.device
     preferredPad = input.code
     if (game) {
@@ -196,7 +198,7 @@ function showMenu(menu: Menu) {
     return
   }
   if (menu === 'help') {
-    modalBox('help', tr('操作指南'), manual())
+    modalBox('help', tr('操作指南'), manual(input))
     return
   }
   if (menu === 'settings') {
@@ -232,7 +234,7 @@ function showMenu(menu: Menu) {
     <button data-do="help" class="secondary">${icon('help', 18)} ${tr('操作指南')}</button>`
         : ''
     }
-    <button data-do="retry" class="${failed || result ? 'primary' : 'secondary'}">${icon('restart', 18)} ${g.net ? tr('复位') : result ? tr('再飞一次') : tr('重新开始')} <kbd>R</kbd></button>
+    <button data-do="retry" class="${failed || result ? 'primary' : 'secondary'}">${icon('restart', 18)} ${g.net ? tr('复位') : result ? tr('再飞一次') : tr('重新开始')} <kbd>${keyText(input.keymap.reset)}</kbd></button>
     <button data-do="leave" class="secondary">${icon('exit', 18)} ${g.net ? tr('退出房间') : tr('返回大厅')}</button>
   </div>`,
   )
@@ -429,13 +431,19 @@ function action(key: string) {
     net.start()
     return
   }
+  if (key === 'tune') {
+    if (game && !modal) game.pause('pause')
+    openControls(true)
+    return
+  }
   if (key === 'controls') {
+    if (game && !modal) game.pause('pause')
     openControls()
     return
   }
   if (key === 'help') {
     if (game) game.pause('help')
-    else modalBox('help', tr('操作指南'), manual())
+    else modalBox('help', tr('操作指南'), manual(input))
     return
   }
   if (key === 'options') {
@@ -517,6 +525,15 @@ document.addEventListener('click', (ev) => {
     refreshLanguage()
     return
   }
+  if (d.choice === 'flight' && modal === 'settings') {
+    prefs.assist = d.val === 'angle'
+    prefs.horizon = d.val === 'horizon'
+    target
+      .closest('.choices')!
+      .querySelectorAll('button')
+      .forEach((b) => b.setAttribute('aria-pressed', String(b === target)))
+    savePrefs()
+  }
   if (d.choice === 'quality' || d.choice === 'camera') {
     Object.assign(prefs, { [d.choice]: d.val })
     target
@@ -541,11 +558,15 @@ document.addEventListener('input', (ev) => {
   savePrefs()
 })
 document.addEventListener('keydown', (e) => {
+  if (controlsPanel?.captureKey(e)) return
   if (e.repeat || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
   const edit = (e.target as Element)?.matches?.('input,textarea,select')
   const btn = (e.target as Element)?.closest?.('button')
   if (modal) {
-    if (e.code === 'KeyR' && ['pause', 'result', 'crash', 'timeout'].includes(modal)) {
+    if (modal === 'pause' && keyFor(input.keymap, e.code) === 'pause' && e.code !== 'Escape') {
+      e.preventDefault()
+      action('resume')
+    } else if (keyFor(input.keymap, e.code) === 'reset' && ['pause', 'result', 'crash', 'timeout'].includes(modal)) {
       e.preventDefault()
       action('retry')
     }
@@ -570,7 +591,7 @@ function loseFocus() {
 function refreshLanguage() {
   game?.translate()
   if (modal === 'settings') openSettings()
-  else if (modal === 'help') modalBox('help', tr('操作指南'), manual())
+  else if (modal === 'help') modalBox('help', tr('操作指南'), manual(input))
   else if (modal === 'room' && net.state) {
     roomKey = ''
     roomView(net.state)
@@ -602,7 +623,10 @@ window.addEventListener('pagehide', () => {
   disposeStudio()
 })
 input.onCommand = (a) => {
-  if (!modal) game?.act(a)
+  if (!game?.ready || pending) return
+  if (!modal) game.act(a)
+  else if (a === 'pause' && modal === 'pause') action('resume')
+  else if (a === 'reset' && ['pause', 'result', 'crash', 'timeout'].includes(modal)) action('retry')
 }
 input.onDisconnect = () => {
   if (game?.ready && !modal) game.pause('lost')

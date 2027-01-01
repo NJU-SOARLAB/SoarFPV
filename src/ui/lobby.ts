@@ -1,3 +1,5 @@
+import { flightMode } from '../sim/rates'
+import { keyActions, keyLabels, keyText } from '../sim/keys'
 import { tr, isEnglish, language } from './i18n'
 import { fleet, types, type Frame, wingspeed, spanLabel } from '../sim/fleet'
 import { places, type Locale } from '../world/terrain'
@@ -52,7 +54,7 @@ const subtitle = (p: Locale) =>
 export function setupCards(f: Frame, p: Locale, online = false) {
   return `<button class="setup vehicle" data-do="fleet"><span class="eyebrow">${tr('飞行器')}</span><b>${f.name}</b><small>${planeLabel(f)}</small>${img(f.id)}${icon('open', 16)}</button>
     <button class="setup location" data-do="maps">${img(p.id)}<span class="eyebrow">${tr('飞行场地')}</span><b>${tr(p.name)}</b><small>${subtitle(p)}</small>${icon('open', 16)}</button>
-    ${online ? '' : `<button class="setup conditions" data-do="options"><span class="eyebrow">${tr('飞行设置')}</span><b>${prefs.assist ? tr('自稳') : tr('手动')} · ${prefs.camera === 'fpv' ? 'FPV' : tr(views[prefs.camera])}</b><small>${prefs.mode === 'free' ? (prefs.air ? tr('空中起飞') : tr('冷启动')) : prefs.mode === 'school' ? tr('冷启动') : tr('空中起飞')}　${!p.indoor && prefs.wind ? prefs.wind + ' m/s' : tr('无风')}</small>${icon('open', 16)}</button>`}`
+    ${online ? '' : `<button class="setup conditions" data-do="options"><span class="eyebrow">${tr('飞行设置')}</span><b>${prefs.assist ? tr('自稳') : flightMode(prefs, f) === 'horizon' ? 'HORIZON' : f.kind === 'quad' ? 'ACRO' : tr('手动')} · ${prefs.camera === 'fpv' ? 'FPV' : tr(views[prefs.camera])}</b><small>${prefs.mode === 'free' ? (prefs.air ? tr('空中起飞') : tr('冷启动')) : prefs.mode === 'school' ? tr('冷启动') : tr('空中起飞')}　${!p.indoor && prefs.wind ? prefs.wind + ' m/s' : tr('无风')}</small>${icon('open', 16)}</button>`}`
 }
 export function home(f: Frame, p: Locale) {
   const mode = prefs.mode
@@ -77,7 +79,8 @@ export function home(f: Frame, p: Locale) {
     </section>
     <footer class="bottombar">
       <button data-do="help">${icon('keyboard', 16)} ${tr('操作指南')} <kbd>H</kbd></button>
-      <button data-do="controls">${icon('sliders', 15)} ${tr('手柄标定')}</button>
+      <button data-do="controls">${icon('sliders', 15)} ${tr('键位与遥控器')}</button>
+      <button data-do="tune">${icon('activity', 15)} ${tr('摇杆与角速度')}</button>
       ${import.meta.env.MODE === 'pages' ? `<a class="lab-link" href="${isEnglish() ? '/open-source/' : '/zh/open-source/'}">SOARLAB ${icon('open', 14)}</a>` : ''}
       <a href="https://github.com/NJU-SOARLAB/SoarFPV" target="_blank" rel="noopener noreferrer">GPLv3　·　GitHub ${icon('open', 14)}</a>
     </footer></div>`
@@ -137,11 +140,12 @@ export function settings(f: Frame, p: Locale, inGame = false) {
     ${choices('language', language, { auto: tr('跟随系统'), zh: '简体中文', en: 'English' })}
     <h3>${tr('视角与操纵')}</h3>
     ${choices('camera', prefs.camera, views)}
-    ${toggle('assist', tr('自稳辅助'), prefs.assist, f.kind === 'wing' ? tr('松杆回平，辅助协调转弯') : tr('松杆回平，油门居中保持升降率为零'))}
+    <h3>${tr('飞行模式')}</h3>
+    ${choices<string>('flight', flightMode(prefs, f), f.kind === 'quad' ? { angle: tr('自稳'), horizon: 'Horizon', acro: 'Acro' } : { angle: tr('自稳'), acro: tr('手动') })}
+    <button class="secondary wide tuning-link" data-do="tune">${icon('activity', 17)} ${tr('摇杆与角速度')}</button>
     ${!inGame && prefs.mode === 'free' ? toggle('air', tr('直接在空中开始'), prefs.air, tr('关闭时从地面完成冷启动')) : ''}
     ${slider('fov', tr('FPV 水平视场角'), prefs.fov, 70, 135, '°')}
     ${slider('tilt', tr('FPV 相机上仰角'), prefs.tilt ?? f.tilt, -12, 55, '°')}
-    ${slider('rates', tr('摇杆灵敏度'), prefs.rates, 30, 150, '%')}
     ${
       !inGame
         ? `<h3>${tr('画面与环境')}</h3>
@@ -154,7 +158,9 @@ export function settings(f: Frame, p: Locale, inGame = false) {
     ${slider('volume', tr('音量'), prefs.volume, 0, 100, '%')}
   </div>`
 }
-export function manual() {
+export function manual(input: Inputs) {
+  const k = (id: keyof typeof input.keymap) => keyText(input.keymap[id])
+
   const key = (comb: string, info: string) =>
     `<div>${comb
       .split(' ')
@@ -162,20 +168,15 @@ export function manual() {
       .join(' ')}<span>${info}</span></div>`
   return `<div class="manual">
   <h3>${tr('首次起飞')}</h3>
-  <p>${tr('按')} <kbd>Enter</kbd> ${tr('连续完成通电、自检和解锁。手动启动用')} <kbd>B</kbd> ${tr('通电，等自检结束，再按')} <kbd>E</kbd>${tr('。启动期间油门保持最低，等待“已解锁”或动力运行提示。')}</p>
-  <p><b>${tr('多旋翼 / 直升机')}</b>　${tr('按住 W 爬升，自稳模式松开后悬停。按 ↑ 低头前飞。手动模式下用 W / S 增减油门或总距，松开时保持当前值。')}</p>
-  <p><b>${tr('固定翼')}</b>　${tr('按住 W 滑跑，速度足够后轻按 ↓ 抬头。落地前减速对正跑道，轻拉杆接地，再按 G 刹车。')}</p>
+  <p><kbd>${k('start')}</kbd> ${tr('一键启动')} · <kbd>${k('power')}</kbd> ${tr('手动通电')} · <kbd>${k('arm')}</kbd> ${tr('解锁 / 上锁')} · <kbd>${k('disarm')}</kbd> ${tr('立即上锁')}</p>
+  <p>${tr('启动期间油门保持最低，等到动力就绪。自稳模式下多旋翼松杆悬停，手动模式松杆保持当前油门。')}</p>
+  <p><kbd>${k('angle')}</kbd> ${tr('自稳')} · <kbd>${k('horizon')}</kbd> Horizon · <kbd>${k('acro')}</kbd> Acro · <kbd>${k('assist')}</kbd> ${tr('自稳 / 手动')}</p>
+  <p>${tr('Horizon 中杆回平，大杆可翻滚。Acro 松杆保持姿态，需反向打杆改平。两者都手动控制油门。')}</p>
   <h3>${tr('飞行仪表')}</h3>
   <p>${tr('FPV 中的青色圆标指示实际运动方向，中心十字指向镜头。空速相对空气，GS 为水平地速。青色箭头随风向转动。电压与电流为模拟值。')}</p>
   <h3>${tr('键盘')}</h3><div class="key-list">
-    ${key('W S', tr('增加 / 减小油门'))}${key('A D', tr('向左 / 向右偏航'))}
-    ${key('↑ ↓', tr('低头 / 抬头'))}${key('← →', tr('左右横滚'))}
-    ${key('C', tr('切换三种视角'))}${key('M', tr('自稳 / 手动'))}
-    ${key('R', tr('重新开始 / 复位'))}${key(tr('空格'), tr('发射'))}
-    ${key('0 5', tr('油门归零 / 居中'))}${key('F G', tr('襟翼 / 按住刹车'))}
-    ${key('L', tr('涵道与涡喷收放起落架'))}
-    ${key('Shift', tr('按住加大舵量'))}${key('U', tr('显示 / 隐藏仪表'))}
-    ${key('P Esc', tr('暂停 / 菜单'))}${key('X V', tr('全屏 / 静音'))}
+    ${keyActions.map((a) => key(k(a), tr(keyLabels[a]))).join('')}
+    ${key('Esc', tr('暂停 / 菜单'))}
   </div>
   <h3>${tr('手柄与触屏')}</h3>
   <p>${tr('默认美国手。左杆控制油门和偏航，右杆控制俯仰和横滚。先在系统里连接蓝牙或 USB 设备，按一下按键，再到“手柄标定”选择设备。弹簧回中手柄在解锁前请持续拉低左杆。')}</p>

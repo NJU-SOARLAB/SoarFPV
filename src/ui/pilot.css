@@ -1,0 +1,516 @@
+dialog[data-kind='controls'] {
+  width: 690px;
+}
+.control-tabs,
+.rate-stage,
+.rate-axes,
+.rate-presets,
+.tune-top,
+.scope-header,
+.bind-row label,
+.keyboard-map button,
+.bind-row button,
+.rate-field > div,
+.flight-info button,
+#pilot-keys button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.control-tabs {
+  margin-top: 9px;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.control-tabs button {
+  flex: 1;
+  min-height: 44px;
+  font-size: 14px;
+  border-bottom: 2px solid transparent;
+  color: #adb9c2;
+}
+.control-tabs [aria-pressed='true'] {
+  border-color: var(--acid);
+  color: var(--acid);
+}
+.keyboard-map,
+.bind-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 15px;
+  margin-top: 14px;
+}
+.keyboard-map button,
+.bind-row {
+  justify-content: space-between;
+  background: #0c1217;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  min-height: 40px;
+  padding: 6px 12px;
+  font-size: 13px;
+  color: #d4dde6;
+}
+.keyboard-map button:is(:hover, [aria-pressed='true']),
+.learn[aria-pressed='true'] {
+  color: var(--acid);
+  border-color: var(--acid);
+}
+.keyboard-map kbd,
+#pilot-keys kbd,
+.flight-info kbd {
+  color: inherit;
+  font: 500 12px var(--mono);
+  background: #ffffff12;
+  border: 1px solid #ffffff30;
+}
+dialog .binding-note,
+dialog .rate-note {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #a0afba;
+}
+.binding-note + .binding-note {
+  margin-top: 4px;
+}
+.bind-list {
+  grid-template-columns: 1fr;
+  gap: 5px;
+}
+.bind-row {
+  display: grid;
+  grid-template-columns: minmax(145px, 1fr) minmax(95px, 0.7fr) 86px 126px;
+  gap: 10px;
+  align-items: center;
+  padding-block: 7px;
+}
+.bind-row select {
+  width: 100%;
+  min-width: 0;
+  padding: 6px;
+}
+.bind-row label i,
+.flight-info i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: #98a4ae;
+  border-radius: 50%;
+}
+.bind-row label i[data-level='1'],
+.flight-info [data-armed='true'] i {
+  background: var(--acid);
+  box-shadow: 0 0 7px #d4fa3a77;
+}
+.bind-row label i[data-level='0'] {
+  background: #ffc267;
+}
+.bind-row button {
+  font-size: 13px;
+  justify-content: center;
+  min-height: 32px;
+  border-radius: 5px;
+  border: 1px solid #d4fa3a45;
+  background: #d4fa3a09;
+  color: var(--acid);
+}
+.bind-row button[aria-pressed='true'] {
+  color: #101915;
+  background: var(--acid);
+}
+dialog[data-kind='controls'] .dialog-content {
+  padding-bottom: 0;
+}
+dialog button[data-pad='save'] {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: 15px 0 18px;
+  box-shadow:
+    0 10px 0 9px #12191f,
+    0 -12px 18px #12191f85;
+}
+.tune {
+  display: grid;
+  gap: 12px;
+}
+.tuning-link {
+  margin-top: 12px;
+}
+.tune-top {
+  justify-content: space-between;
+}
+.tune-top b {
+  font: 700 22px var(--sport);
+  letter-spacing: 0.04em;
+}
+.tune-top small {
+  color: var(--muted);
+}
+.rate-presets button,
+.rate-stage button,
+.rate-axes button {
+  flex: 1;
+  font-size: 13px;
+  border-radius: 6px;
+  padding: 7px 4px;
+  border: 1px solid var(--line);
+  background: #ffffff03;
+  color: #b7c1ca;
+}
+.rate-presets button:hover,
+.control-tabs button:hover,
+.rate-axes button:hover {
+  color: white;
+  background: #ffffff0c;
+}
+.rate-stage button[aria-pressed='true'],
+.rate-presets button[aria-pressed='true'] {
+  color: var(--acid);
+  background: #d4fa3a0d;
+  border-color: #d4fa3a88;
+}
+.rate-stage span {
+  color: var(--muted);
+}
+.rate-axes button {
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  --trace: #d4fa3a;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+}
+.rate-axes button:nth-child(2) {
+  --trace: #50d7ff;
+}
+.rate-axes button:nth-child(3) {
+  --trace: #ff9264;
+}
+.rate-axes button:nth-child(4) {
+  --trace: #ffc24a;
+}
+.rate-axes button:before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--trace);
+}
+.rate-axes button[aria-pressed='true'] {
+  border-color: var(--trace);
+  color: white;
+}
+.scope {
+  padding: 7px 14px 10px;
+  background: #090f14;
+  border-radius: 9px;
+  border: 1px solid #ffffff18;
+}
+.scope-header {
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+  gap: 2px;
+}
+.scope-header b,
+.scope-header strong {
+  font: 500 14px var(--mono);
+  padding-left: 4px;
+  color: #f3f8fa;
+}
+.scope svg {
+  width: 100%;
+  max-height: 235px;
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+  fill: none;
+}
+.scope .grid {
+  stroke: #ffffff19;
+}
+.scope text {
+  fill: #94a8b4;
+  font: 12px var(--mono);
+}
+.scope .probe {
+  stroke: #fff9;
+  stroke-dasharray: 3 4;
+  fill: none;
+}
+.rate-field {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 130px 1fr 102px;
+  gap: 12px;
+  min-height: 39px;
+}
+.rate-field > div {
+  color: var(--muted);
+  font: 500 12px var(--mono);
+}
+.rate-field input[type='number'] {
+  width: 65px;
+  border: 1px solid var(--line);
+  background: #0b1116;
+  font: 500 13px var(--mono);
+  border-radius: 5px;
+  color: #fff;
+  padding: 6px;
+}
+.rate-field input[type='range'] {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--acid);
+}
+.tune .text-btn {
+  margin: 0;
+  justify-self: start;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.flight-info {
+  min-height: 39px;
+  height: auto;
+  gap: 0;
+  padding-inline: 11px 4px;
+}
+.flight-info button {
+  height: 33px;
+  padding: 4px 9px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+.flight-info button:hover,
+#pilot-keys button:hover {
+  background: #ffffff21;
+}
+.flight-info button[data-armed] {
+  border-left: 1px solid #ffffff29;
+  border-radius: 0;
+}
+.flight-info kbd,
+#pilot-keys kbd {
+  height: 18px;
+  min-width: 18px;
+  padding: 0 4px;
+  font-size: 10px;
+  letter-spacing: 0;
+}
+#pilot-keys {
+  left: clamp(14px, 2.1vw, 40px);
+  top: calc(max(15px, env(safe-area-inset-top)) + 45px);
+  gap: 1px;
+  border-radius: 7px;
+  padding: 2px;
+  border: 1px solid #ffffff26;
+  background: #081217bc;
+  backdrop-filter: blur(5px);
+}
+#pilot-keys button {
+  color: #e0e8ef;
+  font-size: 12px;
+  padding: 4px 7px;
+  min-height: 27px;
+  border-radius: 4px;
+  gap: 5px;
+}
+#pilot-keys button[aria-pressed='true'] {
+  color: var(--acid);
+  background: #d4fa3a1c;
+}
+#pilot-keys button[aria-pressed='true'] kbd {
+  background: var(--acid);
+  color: #101915;
+}
+#pilot-keys small {
+  font-size: 11px;
+}
+#pilot-keys em {
+  color: #ffc24a;
+  font-size: 11px;
+  padding: 0 7px;
+}
+#flight .flight-actions .icon-btn {
+  gap: 3px;
+}
+#flight:has(#pilot-keys) #stats {
+  top: 104px;
+}
+@media (max-width: 1180px) {
+  #flight-note {
+    top: 107px;
+  }
+}
+@media (max-width: 770px), (max-height: 480px) {
+  .flight-info {
+    min-height: 32px;
+    padding-inline: 6px 2px;
+    gap: 0;
+  }
+  .flight-info button {
+    min-height: 29px;
+    height: 29px;
+    gap: 4px;
+    padding: 2px 5px;
+    font-size: 11px;
+  }
+  #pilot-keys {
+    top: 44px;
+    left: 8px;
+  }
+  #pilot-keys button {
+    font-size: 11px;
+    padding: 2px 5px;
+    min-height: 24px;
+  }
+  #flight-note {
+    top: 80px;
+  }
+  #flight:has(#pilot-keys) #stats {
+    top: 117px;
+  }
+}
+@media (max-width: 600px) {
+  .bottombar {
+    gap: 10px;
+  }
+  .bottombar button {
+    white-space: nowrap;
+  }
+  .bottombar a {
+    font-size: 10px;
+  }
+  .bottombar button svg {
+    display: none;
+  }
+  .keyboard-map {
+    gap: 5px;
+    grid-template-columns: 1fr;
+  }
+  .rate-field {
+    grid-template-columns: minmax(73px, 1fr) 1fr 75px;
+    gap: 6px;
+  }
+  .controller .rate-field label,
+  .controller .bind-row label,
+  .control-tabs button,
+  .rate-presets button,
+  .rate-stage button,
+  .rate-axes button {
+    font-size: 12px;
+  }
+  .rate-axes {
+    gap: 1px;
+  }
+  .rate-axes button {
+    padding: 7px 1px;
+    gap: 3px;
+  }
+  .rate-field input[type='number'] {
+    width: 49px;
+    padding: 5px 1px 5px 3px;
+    appearance: textfield;
+  }
+  .rate-field > div {
+    font-size: 10px;
+    gap: 2px;
+  }
+  .bind-row {
+    grid-template-columns: 1fr minmax(72px, 1fr) 74px;
+    gap: 5px;
+    padding: 6px 7px;
+  }
+  .bind-row select {
+    font-size: 12px;
+  }
+  .bind-row select[data-operation] {
+    grid-column: 2/-1;
+  }
+  .control-tabs {
+    gap: 6px;
+  }
+  .scope {
+    padding: 6px 4px;
+  }
+  .scope svg text {
+    font-size: 15px;
+  }
+  .scope-header {
+    font-size: 11px;
+  }
+  .scope-header b,
+  .scope-header strong {
+    font-size: 12px;
+  }
+  .flight-info span {
+    max-width: 56px;
+    font-size: 12px;
+    padding-right: 4px;
+  }
+  #flight .flight-actions {
+    gap: 3px;
+  }
+  #flight .flight-actions button {
+    padding-inline: 5px;
+  }
+  #flight #pilot-keys small {
+    display: none;
+  }
+  #flight .flight-info b {
+    max-width: none;
+  }
+}
+@media (max-width: 420px) {
+  .bottombar a:last-child {
+    display: none;
+  }
+  .bottombar {
+    justify-content: space-between;
+  }
+  .flight-info i,
+  .flight-actions .viewbtn kbd {
+    display: none;
+  }
+  .flight-actions .icon-btn[data-do='help'] {
+    display: none;
+  }
+  .flight-actions .viewbtn {
+    max-width: 68px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+}
+@media (max-width: 350px) {
+  .flight-actions .icon-btn[data-do='reset'] {
+    display: none;
+  }
+}
+
+@media (max-width: 469px) {
+  .flight-info {
+    max-width: calc(100vw - 152px);
+    overflow: hidden;
+  }
+  .flight-info span {
+    min-width: 10px;
+    flex-shrink: 1;
+  }
+  .flight-info button {
+    white-space: nowrap;
+  }
+  .flight-info kbd {
+    min-width: 13px;
+    padding: 0 2px;
+    font-size: 9px;
+  }
+}
+@media (max-width: 350px) {
+  .flight-info {
+    max-width: calc(100vw - 120px);
+  }
+}

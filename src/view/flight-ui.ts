@@ -1,3 +1,4 @@
+import { flightMode } from '../sim/rates'
 import { tr } from '../ui/i18n'
 import { button, esc, icon, prefs, views, $ } from '../ui/common'
 import type { Inputs } from '../sim/input'
@@ -12,8 +13,9 @@ export function flightShell() {
   return `<div id="flight">
     <canvas id="view" aria-label="${tr('三维飞行场景')}"></canvas><canvas id="hud" aria-label="${tr('飞行仪表')}"></canvas>
     <div class="in-game flight-info"></div>
+    <div class="in-game" id="pilot-keys"></div>
     <div class="in-game flight-actions">
-     <button class="viewbtn" data-do="view" aria-label="${tr('切换视角')}">${icon('video')}<span id="cam"></span><kbd>C</kbd></button>
+     <button class="viewbtn" data-do="view" aria-label="${tr('切换视角')}">${icon('video')}<span id="cam"></span><kbd id="cam-key"></kbd></button>
      ${button('restart', 'reset', tr('复位'))}${button('help', 'help', tr('操作指南'))}${button('pause', 'pause', tr('暂停与设置'))}
     </div>
     <div id="startup" class="in-game" aria-live="polite"></div>
@@ -61,12 +63,14 @@ export function progress(a: Flight, controls: Inputs) {
     if (a.flown || a.elapsed > 15) return ''
     const tip =
       f.kind === 'wing'
-        ? (keys ? tr('按住 W 加速，按 ↓ 抬头') : tr('推油门滑跑，轻拉俯仰杆')) +
+        ? (keys
+            ? tr('按住 W 加速，按 ↓ 抬头').replace('W', controls.hint('more')).replace('↓', controls.hint('back'))
+            : tr('推油门滑跑，轻拉俯仰杆')) +
           tr(' · 抬轮约 ') +
           Math.round(wingspeed(f) * 4.35) +
           ' km/h'
         : keys
-          ? tr('按住 W 升空，↑ 向前飞')
+          ? tr('按住 W 升空，↑ 向前飞').replace('W', controls.hint('more')).replace('↑', controls.hint('forward'))
           : tr('缓推左杆升空，前推右杆飞行')
     return `<div class="power-line">${icon('ok', 17)} ${tr(a.status())}　·　${tip}</div>`
   }
@@ -76,22 +80,35 @@ export function progress(a: Flight, controls: Inputs) {
   return `<div class="power-line">${icon('power', 17)}<strong>${tr(a.status())}</strong> · ${a.f.name}</div>
   ${
     off
-      ? `<div class="boot-action"><button class="primary" data-do="start">${tr('一键启动')} ${keys ? '↵' : ''}</button><button class="secondary" data-do="power">${tr('手动通电')} ${keys ? 'B' : ''}</button></div>`
+      ? `<div class="boot-action"><button class="primary" data-do="start">${tr('一键启动')} ${controls.hint('start')}</button><button class="secondary" data-do="power">${tr('手动通电')} ${controls.hint('power')}</button></div>`
       : wait
-        ? `<button class="primary" data-do="arm">${tr('解锁动力')} ${keys ? 'E' : ''}</button>`
+        ? `<button class="primary" data-do="arm">${tr('解锁动力')} ${controls.hint('arm')}</button>`
         : a.phase === 'ready'
           ? ''
           : `<progress max="100" value="${Math.round(ratio * 100)}"></progress>`
   }
-  <p>${!low ? tr('请保持油门最低') + (keys ? tr('，按 0 归零') : tr('，左杆拉到底')) : off ? tr('通电自检 → 低油门解锁 → ') + (f.kind === 'wing' && f.engine === 'jet' ? tr('点火与怠速') : tr('动力就绪')) : wait ? tr('自检通过，确认油门保持最低') : tr('启动中，保持油门最低')}</p>`
+  <p>${!low ? tr('请保持油门最低') + (keys ? ' · ' + controls.hint('zero') + ' ' + tr('油门归零') : tr('，左杆拉到底')) : off ? tr('通电自检 → 低油门解锁 → ') + (f.kind === 'wing' && f.engine === 'jet' ? tr('点火与怠速') : tr('动力就绪')) : wait ? tr('自检通过，确认油门保持最低') : tr('启动中，保持油门最低')}</p>`
 }
 export function instrumentText(a: Flight, control: Inputs, mission?: Mission, net?: ArenaClient) {
   const state = net?.state,
     me = net?.me
+  const mode = flightMode(control.stick, a.f)
+  const label =
+    mode === 'angle' ? tr('自稳') : mode === 'horizon' ? 'HORIZON' : a.f.kind === 'quad' ? 'ACRO' : tr('手动')
+  const armed = a.phase === 'live' || a.phase === 'start' || a.armPending
+  const hint = (k: Parameters<Inputs['hint']>[0]) =>
+    control.device === 'touch' ? '' : '<kbd>' + esc(control.hint(k)) + '</kbd>'
   put(
     '.flight-info',
-    `<span>${a.f.name}</span><b>${prefs.assist ? tr('自稳') : a.f.kind === 'quad' ? 'ACRO' : tr('手动')}${control.stick.brake ? tr(' · 刹车') : ''}</b>`,
+    `<span>${a.f.name}</span><button data-do="assist" data-flight-mode="${mode}" title="${tr('切换飞行模式')}"><b>${label}</b>${hint('assist')}</button>${state ? '' : `<button data-do="arm" data-armed="${armed}" title="${tr('解锁 / 上锁')}"><i></i>${armed ? tr('上锁') : tr('解锁')}${hint('arm')}</button>`}`,
   )
+  const manual = a.f.kind === 'quad' ? 'Acro' : tr('手动')
+  put(
+    '#pilot-keys',
+    `<button data-do="angle" aria-pressed="${mode === 'angle'}">${hint('angle')}${tr('自稳')}</button>${a.f.kind === 'quad' ? `<button data-do="horizon" aria-pressed="${mode === 'horizon'}">${hint('horizon')}Horizon</button>` : ''}<button data-do="acro" aria-pressed="${mode === 'acro'}">${hint('acro')}${manual}</button>
+  <button data-do="tune" title="${tr('摇杆与角速度')}" aria-label="${tr('摇杆与角速度')}">${icon('activity', 15)}<small>Rates</small></button>${control.stick.brake ? `<em>${tr('刹车')}</em>` : ''}`,
+  )
+  put('#cam-key', control.device === 'touch' ? '' : esc(control.hint('view')))
   put('#cam', prefs.camera === 'fpv' ? 'FPV' : tr(views[prefs.camera]))
   const gear = a.dyn.gear
   const status = gear === 1 ? tr('已放下') : gear === 0 ? tr('已收起') : Math.round(gear * 100) + '%'
@@ -100,8 +117,8 @@ export function instrumentText(a: Flight, control: Inputs, mission?: Mission, ne
     a.f.kind !== 'wing'
       ? ''
       : `
-    <button data-do="flaps" aria-pressed="${!!control.stick.flaps}">${tr('襟翼')} <kbd>F</kbd></button>
-    ${retractable(a.f) ? `<button data-do="gear" data-motion="${gear > 0 && gear < 1}">${tr('起落架')} · ${status} <kbd>L</kbd></button>` : ''}`,
+    <button data-do="flaps" aria-pressed="${!!control.stick.flaps}">${tr('襟翼')} ${hint('flaps')}</button>
+    ${retractable(a.f) ? `<button data-do="gear" data-motion="${gear > 0 && gear < 1}">${tr('起落架')} · ${status} ${hint('gear')}</button>` : ''}`,
   )
   put('#startup', state ? '' : progress(a, control))
   put(
@@ -138,8 +155,7 @@ export function instrumentText(a: Flight, control: Inputs, mission?: Mission, ne
     let hint = tr(mission.hint)
     if (mission.mode === 'target') {
       if (control.device === 'touch') hint = tr('瞄准橙色浮标，点按发射')
-      if (control.device === 'gamepad' && control.mapping.buttons.fire >= 0)
-        hint = tr('瞄准橙色浮标，发射键') + ' B' + control.mapping.buttons.fire
+      if (control.device !== 'touch') hint = tr('瞄准橙色浮标，发射键') + ' ' + control.hint('fire')
     }
     put(
       '#flight-note',

@@ -1,3 +1,9 @@
+import { assignKey, defaultKeys, keyActions, keyLabels, keyText, type KeyAction, type Command } from '../sim/keys'
+import { assignSource, SwitchLearn, switchLevel, type SwitchKind } from '../sim/switches'
+import type { Frame } from '../sim/fleet'
+import { storeTune, validTune } from '../sim/rates'
+import { tuneFor } from './common'
+import { TuneEditor } from './tuning'
 import { AxisGuide } from '../sim/axis-guide'
 import { tr } from './i18n'
 import {
@@ -29,6 +35,11 @@ const axisOptions = (n: number, active: number, button = false) => {
     .join('')
 }
 export class ControlsPanel {
+  private section: 'input' | 'switches' | 'tune'
+  private readonly tuner: TuneEditor
+  private keys = { ...defaultKeys }
+  private keyCapture?: KeyAction
+  private listen?: SwitchLearn
   private device: Device
   private gp: Gamepad | undefined
   private mapping: Mapping
@@ -44,8 +55,13 @@ export class ControlsPanel {
   constructor(
     readonly root: HTMLElement,
     readonly inputs: Inputs,
+    readonly frame: Frame,
+    tuning: boolean,
     readonly dismiss: () => void,
   ) {
+    this.section = tuning ? 'tune' : 'input'
+    this.tuner = new TuneEditor(frame, structuredClone(tuneFor(frame)))
+    this.keys = { ...inputs.keymap }
     this.device = inputs.device
     this.gp = inputs.gp ?? pads()[0]
     this.mapping = this.gp ? loadProfile(this.gp) : defaultMap()
@@ -53,9 +69,45 @@ export class ControlsPanel {
     this.root.onclick = (e) => {
       const target = (e.target as Element).closest('button')
       if (!target) return
+      const data = target.dataset
+      if (this.tuner.click(data)) {
+        this.redrawInPlace()
+        if (data.tuning === 'copy') notify(tr('已复制到横滚、俯仰和偏航'))
+        return
+      }
+      if (data.panel) {
+        this.cancelSampling()
+        this.listen = this.keyCapture = undefined
+        this.section = data.panel as typeof this.section
+        this.draw()
+        this.root.closest('dialog')!.scrollTop = 0
+        return
+      }
+      if (data.keyAction) {
+        this.keyCapture = this.keyCapture === data.keyAction ? undefined : (data.keyAction as KeyAction)
+        this.redrawInPlace()
+        return
+      }
+      if (data.pad === 'keys') {
+        this.keyCapture = undefined
+        this.keys = { ...defaultKeys }
+        this.redrawInPlace()
+        return
+      }
+      if (data.learn && this.gp) {
+        const k = data.learn as Command
+        this.listen =
+          this.listen?.key === k
+            ? undefined
+            : new SwitchLearn(this.gp, k, new Set(axes.map((a) => this.mapping.channels[a].axis)))
+        this.redrawInPlace()
+        return
+      }
       const val = target.dataset.val
       if (val) {
+        this.listen = this.keyCapture = undefined
         this.device = val as Device
+        if (this.section !== 'tune') this.section = 'input'
         this.cancelSampling()
         const active = pads().find((g) => g.index === this.gp?.index && deviceKey(g) === deviceKey(this.gp))
         if (!active) {
@@ -98,6 +150,14 @@ export class ControlsPanel {
         this.draw()
       }
       if (target.dataset.pad === 'save') {
+        if (this.listen || this.keyCapture) {
+          notify(tr('请先完成或取消绑定'))
+          return
+        }
+        if (!validTune(this.tuner.tune)) {
+          notify(tr('请检查死区和曲线'))
+          return
+        }
         if (this.device === 'gamepad') {
           const gp = this.gp
           if (!gp || !pads().some((p) => p.index === gp.index && deviceKey(p) === deviceKey(gp))) {
@@ -121,15 +181,31 @@ export class ControlsPanel {
           this.inputs.device = this.device
           this.inputs.clear()
         }
-        save('device', this.device)
+        this.inputs.keymap = { ...this.keys }
+        Object.assign(tuneFor(this.frame), this.tuner.tune)
+        const stored =
+          save('keys', this.keys) && storeTune(this.frame, this.tuner.tune) && save('device', this.device)
         this.dismiss()
-        notify(tr('已切换到') + tr(devices[this.device]))
+        notify(stored ? tr('已切换到') + tr(devices[this.device]) : tr('浏览器未允许保存，仅本次生效'))
       }
+    }
+    this.root.onchange = (e) => {
+      const el = e.target as HTMLInputElement
+      if (el.dataset.numeric) this.tuner.input(el, this.root, true)
     }
     this.root.oninput = (e) => {
       const input = e.target as HTMLInputElement
       const d = input.dataset,
         m = this.mapping
+      if (d.rate || d.numeric) {
+        this.tuner.input(input, this.root)
+        return
+      }
+      if (d.operation) {
+        m.operation[d.operation as Command] = input.value as SwitchKind
+        this.redrawInPlace()
+        return
+      }
       if (d.toggle === 'spring') m.spring = input.checked
       if (d.range) {
         const k = d.range as 'expo' | 'dead'
@@ -146,15 +222,84 @@ export class ControlsPanel {
           c.center = 0
         }
       }
-      if (d.btn) m.buttons[d.btn as keyof Mapping['buttons']] = Number(input.value)
+      if (d.btn) {
+        this.listen = undefined
+        const k = d.btn as Command,
+          v = input.value
+        const aux = v.startsWith('a') ? { axis: Number(v.slice(1, -1)), reverse: v.endsWith('-') } : undefined
+        this.bind(k, aux ? -1 : Number(v), aux)
+      }
       if (input.id === 'select-pad') {
         this.cancelSampling()
+        this.listen = undefined
         this.gp = pads().find((g) => g.index === Number(input.value))
         this.mapping = this.gp ? loadProfile(this.gp) : defaultMap()
         this.sampling = undefined
         this.draw()
       }
     }
+  }
+  private bind(k: Command, button: number, aux?: { axis: number; reverse: boolean }) {
+    const old = commands.find(
+      (c) =>
+        c !== k &&
+        ((button >= 0 && this.mapping.buttons[c] === button) || (aux && this.mapping.aux[c]?.axis === aux.axis)),
+    )
+    assignSource(this.mapping, k, button, aux)
+    this.redrawInPlace()
+    if (old) notify(tr(buttonLabel[old]) + tr('的原绑定已移除'))
+  }
+  private redrawInPlace() {
+    const dialog = this.root.closest('dialog')!,
+      top = dialog.scrollTop
+    this.draw()
+    dialog.scrollTop = top
+  }
+  captureKey(e: KeyboardEvent) {
+    if (!this.keyCapture) return false
+    e.preventDefault()
+    if (e.repeat) return true
+    if (e.code !== 'Escape') {
+      if (e.metaKey || e.altKey || e.ctrlKey || !assignKey(this.keys, this.keyCapture, e.code)) {
+        notify(tr('请选择字母、数字、方向键或常用按键'))
+        return true
+      }
+    }
+    this.keyCapture = undefined
+    this.redrawInPlace()
+    return true
+  }
+  private switches(gp: Gamepad) {
+    const m = this.mapping
+    const options = gp.axes.map((_, i) => i).filter((i) => !axes.some((a) => m.channels[a].axis === i))
+    return `<p class="binding-note">${tr('点击识别，再按按钮或拨动辅助开关。主摇杆轴不参与识别。')}</p>
+    <p class="binding-note">${tr('两段模式为自稳 / 特技，三段中间为半自稳。锁定式 ARM 在拨回时上锁。')}</p>
+    <div class="bind-list">${commands
+      .map((k) => {
+        const aux = m.aux[k],
+          active = aux ? 'a' + aux.axis + (aux.reverse ? '-' : '+') : '',
+          source = aux || m.buttons[k] >= 0
+        const kind = m.operation[k] ?? 'press',
+          learning = this.listen?.key === k
+        const choices =
+          axisOptions(gp.buttons.length, aux ? -2 : m.buttons[k], true) +
+          options
+            .flatMap((i) =>
+              ['+', '-'].map(
+                (sign) =>
+                  `<option value="a${i}${sign}" ${active === 'a' + i + sign ? 'selected' : ''}>${tr('轴 ')}${i} ${sign === '+' ? '↑' : '↓'}</option>`,
+              ),
+            )
+            .join('')
+        const behavior =
+          source && (k === 'arm' || k === 'assist')
+            ? `<select data-operation="${k}" aria-label="${tr(buttonLabel[k])} · ${tr('开关类型')}"><option value="press" ${kind === 'press' ? 'selected' : ''}>${tr('按下切换')}</option><option value="latch" ${kind === 'latch' ? 'selected' : ''}>${tr('两段开关')}</option>${k === 'assist' && aux ? `<option value="three" ${kind === 'three' ? 'selected' : ''}>${tr('三段开关')}</option>` : ''}</select>`
+            : ''
+        return `<div class="bind-row"><label for="bind-${k}"><i data-led="${k}"></i>${tr(buttonLabel[k])}</label>
+      <select id="bind-${k}" data-btn="${k}">${choices}</select>
+      <button class="learn" data-learn="${k}" aria-pressed="${learning}">${tr(learning ? '等待输入…' : '识别')}</button>${behavior}</div>`
+      })
+      .join('')}</div>`
   }
   draw() {
     const m = this.mapping,
@@ -182,18 +327,26 @@ export class ControlsPanel {
     }
     this.root.innerHTML = `
       ${choices('device', device, devices)}
+      <div class="control-tabs">
+       <button data-panel="input" aria-pressed="${this.section === 'input'}">${tr(device === 'gamepad' ? '摇杆标定' : device === 'keyboard' ? '键位设置' : '触屏双摇杆')}</button>
+       ${device === 'gamepad' ? `<button data-panel="switches" aria-pressed="${this.section === 'switches'}">${tr('按键与开关')}</button>` : ''}
+       <button data-panel="tune" aria-pressed="${this.section === 'tune'}">${tr('摇杆与角速度')}</button>
+      </div>
       <div class="controller">
       ${
-        device === 'keyboard'
-          ? `<div class="key-visual">
-        <div><kbd>W</kbd><br><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><p>${tr('油门 · 偏航')}</p></div>
-        <div><kbd>↑</kbd><br><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><p>${tr('俯仰 · 横滚')}</p></div>
-      </div><p>${tr('按 Enter 启动，C 切换视角，R 复位。按 H 查看完整键位。')}</p>`
-          : device === 'touch'
-            ? `<div class="key-visual"><div>${icon('touch', 52)}<p>${tr('左杆 · 油门与偏航')}</p></div><div>${icon('focus', 52)}<p>${tr('右杆 · 俯仰与横滚')}</p></div></div><p>${tr('双指控制两个摇杆。自稳多旋翼和直升机松开左杆后保持高度。建议横屏飞行。')}</p>`
-            : !gp
-              ? `<div class="pad-empty">${icon('gamepad', 52)}<h3>${tr('等待手柄或遥控器')}</h3><p>${!window.isSecureContext ? tr('请在 HTTPS 或 localhost 下打开游戏。') : !navigator.getGamepads ? tr('当前环境不支持 Gamepad API。') : tr('通过 USB 连接，或先在系统中配对蓝牙手柄。保持此页面在前台，按一次设备按键。')}</p><small>${tr('需向系统提供至少 4 个游戏控制轴。')}</small></div>`
-              : `<label class="device-select">${tr('当前设备')}<select id="select-pad">${devicesNow.map((g) => `<option value="${g.index}" ${g.index === gp.index ? 'selected' : ''}>#${g.index + 1} · ${esc(g.id)}</option>`).join('')}</select></label>
+        this.section === 'tune'
+          ? this.tuner.render()
+          : device === 'keyboard'
+            ? `<p class="binding-note">${tr('点键位后按新键，已占用的键将互换。Esc 取消录入，飞行时可暂停。')}</p>
+          <div class="keyboard-map">${keyActions.map((k) => `<button data-key-action="${k}" aria-pressed="${this.keyCapture === k}"><span>${tr(keyLabels[k])}</span><kbd>${this.keyCapture === k ? tr('请按键') : keyText(this.keys[k])}</kbd></button>`).join('')}</div>
+          <button class="text-btn" data-pad="keys">${tr('恢复默认键位')}</button>`
+            : device === 'touch'
+              ? `<div class="key-visual"><div>${icon('touch', 52)}<p>${tr('左杆 · 油门与偏航')}</p></div><div>${icon('focus', 52)}<p>${tr('右杆 · 俯仰与横滚')}</p></div></div><p>${tr('双指控制两个摇杆。自稳多旋翼和直升机松开左杆后保持高度。建议横屏飞行。')}</p>`
+              : !gp
+                ? `<div class="pad-empty">${icon('gamepad', 52)}<h3>${tr('等待手柄或遥控器')}</h3><p>${!window.isSecureContext ? tr('请在 HTTPS 或 localhost 下打开游戏。') : !navigator.getGamepads ? tr('当前环境不支持 Gamepad API。') : tr('通过 USB 连接，或先在系统中配对蓝牙手柄。保持此页面在前台，按一次设备按键。')}</p><small>${tr('需向系统提供至少 4 个游戏控制轴。')}</small></div>`
+                : this.section === 'switches'
+                  ? this.switches(gp)
+                  : `<label class="device-select">${tr('当前设备')}<select id="select-pad">${devicesNow.map((g) => `<option value="${g.index}" ${g.index === gp.index ? 'selected' : ''}>#${g.index + 1} · ${esc(g.id)}</option>`).join('')}</select></label>
        ${raw}
        ${this.sampling ? '' : `<div class="cal-box guide-entry"><p>${tr('先将各杆回中，非回中油门拉到底。按提示拨杆，自动匹配轴号和方向。')}</p><button data-pad="identify" class="secondary">${icon('gamepad', 17)} ${tr('自动识别四轴')}</button></div>`}
        <div class="pad-binds">${axes
@@ -211,17 +364,13 @@ export class ControlsPanel {
          <button class="secondary" data-pad="${this.sampling ? 'finish' : 'center'}">${icon('focus', 17)} ${this.sampling ? tr('完成行程采样') : tr('记录中位并开始标定')}</button>
        </div>
        <div class="curve">${slider('dead', tr('死区'), Math.round(m.dead * 100), 0, 32, '%')}${slider('expo', tr('曲线 Expo'), Math.round(m.expo * 100), 0, 85, '%')}</div>
-       <details><summary>${tr('按键分配')}　<span id="pressed"></span></summary><div class="button-grid">${commands
-         .map(
-           (k) =>
-             `<label>${tr(buttonLabel[k])}<select data-btn="${k}">${axisOptions(gp.buttons.length, m.buttons[k] < gp.buttons.length ? m.buttons[k] : -1, true)}</select></label>`,
-         )
-         .join('')}</div></details>
+       <button data-panel="switches" class="secondary wide">${tr('绑定 ARM 和飞行模式')} ${icon('arrow', 16)}</button>
        ${this.sampling ? `<button class="text-btn" data-pad="cancel">${tr('取消标定')}</button>` : ''}
        <button class="text-btn" data-pad="factory">${tr('恢复默认映射')}</button>`
       }
       </div>
-      <button data-pad="save" class="primary wide" ${device === 'gamepad' && !gp ? 'disabled' : ''}>${tr('使用')}${tr(devices[device])} ${icon('check', 16)}</button>`
+      <button data-pad="save" class="primary wide" ${device === 'gamepad' && !gp ? 'disabled' : ''}>${tr('保存并使用')}${tr(devices[device])} ${icon('check', 16)}</button>`
+    if (this.section === 'tune') this.tuner.plot(this.root)
   }
   tick(now: number) {
     if (this.device !== 'gamepad' || now - this.last < 42) return
@@ -229,6 +378,7 @@ export class ControlsPanel {
     const all = pads()
     const list = all.map((g) => g.index + deviceKey(g)).join()
     if (list !== this.list) {
+      this.listen = undefined
       this.cancelSampling()
       this.gp = all.find((g) => g.index === this.gp?.index) ?? all[0]
       this.mapping = this.gp ? loadProfile(this.gp) : defaultMap()
@@ -238,6 +388,25 @@ export class ControlsPanel {
     if (!this.gp) return
     const gp = (this.gp = all.find((g) => g.index === this.gp!.index))
     if (!gp) return
+    if (this.section === 'tune') {
+      this.tuner.probe(this.root, readSticks(gp, this.mapping)[this.tuner.axis])
+      return
+    }
+    if (this.section === 'switches') {
+      if (this.listen) {
+        const found = this.listen.sample(gp)
+        if (found) {
+          const k = this.listen.key
+          this.listen = undefined
+          this.bind(k, found.button, found.aux)
+        }
+      }
+      for (const k of commands) {
+        const led = $('[data-led="' + k + '"]', this.root)
+        if (led) led.dataset.level = String(switchLevel(gp, this.mapping, k))
+      }
+      return
+    }
     if (this.guide) {
       const guide = this.guide
       if (guide.sample(gp.axes)) {
@@ -263,9 +432,5 @@ export class ControlsPanel {
       $('output', row).textContent = v + '%'
     })
     $$<HTMLMeterElement>('.raw-axes meter', this.root).forEach((meter, i) => (meter.value = gp.axes[i]))
-    $('#pressed', this.root).textContent = gp.buttons
-      .map((b, i) => (b.pressed ? 'B' + i : ''))
-      .filter(Boolean)
-      .join(' ')
   }
 }

@@ -1,3 +1,4 @@
+import { loadTune, type Tune } from '../sim/rates'
 import { tr, isEnglish } from './i18n'
 import {
   createElement,
@@ -188,6 +189,7 @@ export type Prefs = {
   place: string
   mode: 'free' | 'school' | 'trial' | 'target'
   assist: boolean
+  horizon: boolean
   air: boolean
   camera: CameraMode
   fov: number
@@ -208,6 +210,7 @@ const defaults: Prefs = {
   place: 'field',
   mode: 'free',
   assist: true,
+  horizon: false,
   air: false,
   camera: 'fpv',
   fov: 98,
@@ -224,6 +227,11 @@ const defaults: Prefs = {
   fps: false,
 }
 export const prefs: Prefs = { ...defaults, ...saved<Partial<Prefs>>('prefs', {}) }
+const profiles = new Map<string, Tune>()
+export function tuneFor(f: Frame) {
+  if (!profiles.has(f.id)) profiles.set(f.id, loadTune(f, prefs.rates))
+  return profiles.get(f.id)!
+}
 export function savePrefs() {
   save('prefs', prefs)
 }

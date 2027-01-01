@@ -67,7 +67,8 @@ All eight cards use in-engine renders. Both indoor sites accept three- and five-
 
 | Input | Action |
 | --- | --- |
-| Enter / B / E | Automatic start / power / arm or disarm |
+| Enter / B / E / K | Auto start / power / arm toggle / disarm |
+| 1 / 2 / 3 | Angle / Horizon (quads) / Acro or manual |
 | W, S / 0, 5 | Increase or decrease throttle or collective / zero or centre |
 | A, D / ←, → | Yaw left or right / roll left or right |
 | ↑, ↓ / left Shift | Pitch forward or pull up / temporary full rates |
@@ -84,6 +85,14 @@ Pair Bluetooth devices with the operating system or connect a USB controller. A 
 2. Choose **Detect axes**. Raise throttle, yaw right, pull pitch back and roll right in turn. Hold each movement briefly and return to the starting position when prompted. For manual mapping, choose the axes and polarity and click **Capture center**.
 3. Sweep both sticks to their limits, finish calibration and check the live values. Set deadband, expo and buttons, then save the profile. Cancelling detection leaves the original mapping intact.
 4. Keep the throttle low through arming and spool-up. Disconnecting pauses solo flight and neutralizes online inputs. Another identical radio on a different port cannot take over mid-flight. Select your device again if its index changes on reconnection.
+
+### Radio switches and Acro
+
+Open **Controls**. Click a key to reassign it. Used keys swap places. On a transmitter, route your switches to USB joystick outputs. Calibrate the primary sticks first, then use **Buttons & AUX → Learn** on Arm and Assist. Choose a button, a positive or negative AUX axis, a two-position latch or a three-position mode switch. Only axes and buttons exposed by the OS are available. A high ARM switch at connection will not start the motors. Lower the switch and throttle before arming. Online rooms arm automatically.
+
+Press **M** to toggle assist, **2** for Horizon or **3** for Acro. In Acro the sticks command body rates. Release to hold attitude, manage throttle manually and press **1** to recover to Angle. Try a VOLT 5 roll at altitude with left Shift and an arrow key. The on-screen buttons show your active bindings.
+
+**Sticks & rates** saves settings per airframe. Set travel and stick expo before adjusting Actual Rates center sensitivity, max rate and expo on each axis. The graph shows the combined target, distinct from the physical response of the motors. Set stick expo to zero when your transmitter already shapes the signal. Throttle mid and expo apply to manual throttle. Fixed wings use direct surfaces. See [EdgeTX inputs](https://manual.edgetx.org/bw-radios/model-select/inputs-mixes-and-outputs/inputs), [Betaflight AUX](https://betaflight.com/docs/wiki/app/auxiliary-tab) and [Actual Rates](https://betaflight.com/docs/wiki/guides/current/Rate-Calculator).
 
 ## Activities
 

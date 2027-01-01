@@ -80,13 +80,22 @@ export class Dynamics {
     // Assisted flight adds velocity damping near neutral. Manual commands
     // are body rates with no horizon reference, including while inverted.
     const damping = (speed: number, stick: number) => clamp(speed * 0.045, -0.2, 0.2) * (1 - Math.abs(stick))
-    const dp = s.assist
-      ? clamp((s.pitch * scale * DEG - damping(this.bodyAir.z, s.pitch) - this.pitch) * 5.9, -4.5, 4.5)
-      : curve(s.pitch) * f.rates[0] * DEG
-    const dr = s.assist
-      ? clamp((s.roll * scale * DEG - damping(this.bodyAir.x, s.roll) - this.roll) * 5.9, -4.5, 4.5)
-      : curve(s.roll) * f.rates[2] * DEG
-    const dy = -curve(s.yaw) * f.rates[1] * DEG * (s.assist ? 0.48 : 1)
+    const blend = s.assist
+      ? 0
+      : s.horizon && f.kind === 'quad'
+        ? smooth(0.16, 0.78, Math.max(Math.abs(s.pitch), Math.abs(s.roll)))
+        : 1
+    const dp = mix(
+      clamp((s.pitch * scale * DEG - damping(this.bodyAir.z, s.pitch) - this.pitch) * 5.9, -4.5, 4.5),
+      (s.rates?.[1] ?? curve(s.pitch) * f.rates[0]) * DEG,
+      blend,
+    )
+    const dr = mix(
+      clamp((s.roll * scale * DEG - damping(this.bodyAir.x, s.roll) - this.roll) * 5.9, -4.5, 4.5),
+      (s.rates?.[0] ?? curve(s.roll) * f.rates[2]) * DEG,
+      blend,
+    )
+    const dy = -(s.rates?.[2] ?? curve(s.yaw) * f.rates[1] * (s.assist ? 0.48 : 1)) * DEG
     const ti = f.kind === 'heli' ? 0.165 : f.spool * 2.1
     const [ix, iy, iz] = f.inertia
     this.torque.set(

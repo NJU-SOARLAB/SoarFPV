@@ -9,6 +9,9 @@ export type Sticks = {
   pitch: number
   roll: number
   assist: boolean
+  horizon?: boolean
+  /** Pilot setpoints in degrees/s (roll, pitch, yaw). Never a change of attitude or pose. */
+  rates?: Vec
   flaps?: boolean
   brake?: boolean
   gearUp?: boolean

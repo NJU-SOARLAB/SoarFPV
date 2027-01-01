@@ -1,3 +1,5 @@
+import { flightMode, tuneSticks, type FlightMode, type Tune } from '../sim/rates'
+import { tuneFor } from '../ui/common'
 import { tr } from '../ui/i18n'
 import * as T from 'three/webgpu'
 import { FlightRenderer } from './gpu'
@@ -25,6 +27,7 @@ import { EngineSound } from './sound'
 export type Menu = 'pause' | 'help' | 'crash' | 'result' | 'timeout' | 'lost' | 'settings' | 'controls'
 const navColour = 0x41dffc
 export class Game {
+  readonly tuning: Tune
   readonly renderer: FlightRenderer
   readonly scene: Stage
   readonly camera: Observer
@@ -71,6 +74,7 @@ export class Game {
     readonly net?: ArenaClient,
     ctx?: AudioContext,
   ) {
+    this.tuning = tuneFor(site.frame)
     const type = net?.state?.mode ?? mode
     site.activeCourse = type === 'race' || type === 'trial'
     this.aiming = type === 'battle' || type === 'target'
@@ -175,6 +179,7 @@ export class Game {
       }
     }
     this.controls.reset(this.site.frame, this.ship.flown, prefs.assist)
+    this.syncMode(flightMode(prefs, this.ship.f))
     this.refreshTouch()
     this.goal = -1
     this.damage = this.gateFx = this.hit = this.tickAccum = this.tickUi = 0
@@ -229,11 +234,24 @@ export class Game {
     translateFlightShell()
     instrumentText(this.ship, this.controls, this.mission, this.net)
   }
+  private syncMode(mode: FlightMode) {
+    const { f, dyn } = this.ship
+    const manual = f.kind === 'quad' ? (dyn.rotor - 0.076) / 0.924 : (dyn.collective + 0.55) / 1.55
+    this.controls.setMode(mode, f.kind !== 'wing' && !dyn.onGround, manual)
+    if (
+      mode !== 'angle' &&
+      f.kind !== 'wing' &&
+      !dyn.onGround &&
+      this.controls.device === 'keyboard' &&
+      this.ship.time === 0
+    )
+      this.controls.stick.throttle = clamp(manual)
+  }
   resume() {
     this.paused = this.menuOpen = false
     this.controls.enabled = this.ready
     this.controls.clear()
-    this.controls.stick.assist = prefs.assist
+    this.syncMode(flightMode(prefs, this.ship.f))
     this.last = 0
     this.frames.reset()
     this.refreshTouch()
@@ -260,19 +278,36 @@ export class Game {
       this.reset()
       return
     }
-    if (this.net && ['start', 'power', 'arm'].includes(cmd)) return
+    if (this.net && ['start', 'power', 'arm', 'disarm', 'armOn'].includes(cmd)) {
+      notify(tr('联机由服务器统一解锁'), 1.5)
+      return
+    }
     switch (cmd) {
       case 'power':
         a.power()
         this.audio?.event('switch')
         break
+      case 'disarm':
+      case 'armOn':
       case 'start':
-        if (a.phase === 'off') a.power(true)
-        else if (a.phase === 'ready') a.arm(s.throttle)
+      case 'arm': {
+        const live = a.phase === 'live' || a.phase === 'start' || a.armPending
+        if (cmd === 'disarm' || (cmd === 'arm' && live)) {
+          a.disarm()
+          this.audio?.event('switch')
+          notify(tr('动力已上锁'), 1.2)
+        } else if (!live) {
+          const throttle = this.controls.armThrottle()
+          if (!Number.isFinite(throttle) || throttle > 0.04) {
+            if (a.phase === 'off') a.power()
+            notify(tr('油门归零后重新解锁'), 1.6)
+          } else {
+            a.arm(throttle)
+            this.audio?.event('switch')
+          }
+        }
         break
-      case 'arm':
-        a.arm(s.throttle)
-        break
+      }
       case 'view': {
         const modes = Object.keys(views) as CameraMode[]
         prefs.camera = modes[(modes.indexOf(prefs.camera) + 1) % modes.length]
@@ -281,10 +316,29 @@ export class Game {
       case 'fullscreen':
         void fullscreen()
         break
-      case 'assist':
-        s.assist = prefs.assist = !prefs.assist
-        notify(s.assist ? tr('自稳辅助') : tr('手动操纵'), 1.3)
+      case 'angle':
+      case 'horizon':
+      case 'acro':
+      case 'assist': {
+        const request = cmd === 'assist' ? (s.assist ? 'acro' : 'angle') : cmd
+        const next = request === 'horizon' && a.f.kind !== 'quad' ? 'angle' : request
+        if (next === flightMode(s, a.f)) return
+        prefs.assist = next === 'angle'
+        prefs.horizon = next === 'horizon'
+        this.syncMode(next)
+        notify(
+          next === 'angle'
+            ? tr('自稳辅助')
+            : next === 'horizon'
+              ? 'HORIZON · ' + tr('半自稳')
+              : a.f.kind === 'quad'
+                ? 'ACRO · ' + tr('角速度模式')
+                : tr('手动操纵'),
+          1.3,
+        )
+        this.audio?.event('switch')
         break
+      }
       case 'gear':
         if (retractable(a.f)) {
           if (a.dyn.onGround || !a.flown) {
@@ -337,6 +391,7 @@ export class Game {
     }
     if (ev.type === 'respawn' && self) {
       this.controls.reset(this.site.frame, true, prefs.assist)
+      this.syncMode(flightMode(prefs, this.ship.f))
       this.refreshTouch()
       this.camera.reset()
     }
@@ -418,14 +473,8 @@ export class Game {
       c = this.controls,
       mission = this.mission
     const stick = c.read(dt, this.site.frame, a.phase, a.dyn.onGround)
-    const scale = (v: number) => clamp((v * prefs.rates) / 100, -1, 1)
-    const input = {
-      ...stick,
-      brake: stick.brake || this.touchBrake,
-      pitch: scale(stick.pitch),
-      roll: scale(stick.roll),
-      yaw: scale(stick.yaw),
-    }
+    const input = tuneSticks(stick, a.f, this.tuning)
+    input.brake = stick.brake || this.touchBrake
     if (this.net) {
       this.net.input(this.menuOpen ? neutral(a.f) : input, !this.menuOpen && c.firing)
       this.netSync(dt)

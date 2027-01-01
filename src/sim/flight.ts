@@ -124,6 +124,13 @@ export class Flight implements Ship {
     else if (!auto) this.enter('off')
   }
 
+  get armPending() {
+    return this.automatic && (this.phase === 'check' || this.phase === 'ready')
+  }
+  disarm() {
+    this.automatic = false
+    if (this.phase === 'live' || this.phase === 'start') this.enter('ready')
+  }
   arm(throttle: number) {
     if (this.phase === 'off') {
       this.power(true)
@@ -178,6 +185,7 @@ export class Flight implements Ship {
       d.surfaces.setScalar(0)
       this.enter('ready')
     }
+    if (this.automatic && this.throttle > 0.04) this.automatic = false
     if (this.phase === 'ready' && this.automatic && this.throttle <= 0.04) this.arm(this.throttle)
     if (this.phase !== 'start') return
     if (this.throttle > 0.04) {

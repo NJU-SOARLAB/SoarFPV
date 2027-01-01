@@ -1,3 +1,4 @@
+import { rateLimit } from '../sim/rates'
 import { CODE_LENGTH, MAX_ALIAS, type ClientPacket } from './protocol'
 export const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
@@ -20,13 +21,23 @@ export function parseCommand(packet: unknown): ClientPacket | string {
   const size = Object.keys(packet).length
   if ((type === 'start' || type === 'reset' || type === 'ready') && size === 1) return { type }
   if (type === 'input' && size === 3 && object(sticks)) {
-    const { throttle, yaw, pitch, roll, assist, flaps, brake, gearUp } = sticks
+    const { throttle, yaw, pitch, roll, assist, flaps, brake, gearUp, horizon, rates } = sticks
     if (
       Object.keys(sticks).length !==
-      5 + Number(flaps !== undefined) + Number(brake !== undefined) + Number(gearUp !== undefined)
+      5 +
+        Number(flaps !== undefined) +
+        Number(brake !== undefined) +
+        Number(gearUp !== undefined) +
+        Number(horizon !== undefined) +
+        Number(rates !== undefined)
     )
       return invalid
     if (
+      (horizon !== undefined && (typeof horizon !== 'boolean' || (horizon && assist))) ||
+      (rates !== undefined &&
+        (!Array.isArray(rates) ||
+          rates.length !== 3 ||
+          !rates.every((v) => Number.isFinite(v) && Math.abs(v) <= rateLimit))) ||
       (flaps !== undefined && typeof flaps !== 'boolean') ||
       (brake !== undefined && typeof brake !== 'boolean') ||
       (gearUp !== undefined && typeof gearUp !== 'boolean')
@@ -40,7 +51,22 @@ export function parseCommand(packet: unknown): ClientPacket | string {
       typeof assist === 'boolean' &&
       typeof fire === 'boolean'
     ) {
-      return { type, sticks: { throttle, yaw, pitch, roll, assist, flaps, brake, gearUp }, fire }
+      return {
+        type,
+        sticks: {
+          throttle,
+          yaw,
+          pitch,
+          roll,
+          assist,
+          flaps,
+          brake,
+          gearUp,
+          horizon,
+          rates: rates as [number, number, number] | undefined,
+        },
+        fire,
+      }
     }
     return invalid
   }
